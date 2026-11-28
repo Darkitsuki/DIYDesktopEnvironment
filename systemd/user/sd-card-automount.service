@@ -1,6 +1,7 @@
 [Unit]
 Description=Auto-mount configured SD Card via udisks2 (optional)
 ConditionPathExists=%h/.config/machine-config.env
+PartOf=graphical-session.target
 After=graphical-session.target hyprpolkitagent.service
 
 [Service]
@@ -11,4 +12,4 @@ ExecStart=/usr/bin/bash -c 'if [ -z "${DIY_SD_CARD_UUID:-}" ]; then exit 0; fi; 
 ExecStartPost=-/usr/bin/pkill -RTMIN+12 waybar
 
 [Install]
-WantedBy=default.target
+WantedBy=graphical-session.target
