@@ -52,7 +52,7 @@ PanelWindow {
     readonly property var hoveredWindowRect: {
         if (!root.controller.isOpen || root.controller.activeMode !== "window")
             return null;
-        if (!canvasMouse.containsMouse || root.hoverX < 0 || root.hoverY < 0)
+        if (root.hoverX < 0 || root.hoverY < 0)
             return null;
 
         const mon = root.monitorInfo;
@@ -106,13 +106,30 @@ PanelWindow {
                 h: root.hoveredWindowRect.h
             };
         }
-        if (mode === "screen" && canvasMouse.containsMouse) {
+        if (mode === "screen" && (canvasMouse.containsMouse || (root.hoverX >= 0 && root.hoverY >= 0))) {
             return { x: 0, y: 0, w: root.width, h: root.height };
         }
         if (mode === "full") {
             return { x: 0, y: 0, w: root.width, h: root.height };
         }
         return null;
+    }
+
+    Connections {
+        target: root.controller
+        function onActiveModeChanged() {
+            root.isDragging = false;
+        }
+    }
+
+    function applyInitialCursor() {
+        const cx = root.controller.initialCursorX;
+        const cy = root.controller.initialCursorY;
+        const mon = root.monitorInfo;
+        if (cx >= mon.x && cx <= mon.x + root.width && cy >= mon.y && cy <= mon.y + root.height) {
+            root.hoverX = cx - mon.x;
+            root.hoverY = cy - mon.y;
+        }
     }
 
     function resetInteractionState() {
@@ -128,6 +145,7 @@ PanelWindow {
 
     onVisibleChanged: {
         if (visible && root.controller.isOpen) {
+            applyInitialCursor();
             if (root.isFocusedScreen) {
                 keyScope.forceActiveFocus();
                 focusTimer.restart();
@@ -284,7 +302,7 @@ PanelWindow {
             hoverEnabled: true
             preventStealing: true
             acceptedButtons: Qt.LeftButton | Qt.RightButton
-            cursorShape: Qt.CrossCursor
+            cursorShape: (root.controller.isOpen && !root.controller.forceHideNow) ? Qt.CrossCursor : Qt.ArrowCursor
 
             onPressed: function(mouse) {
                 if (mouse.button === Qt.RightButton) {

@@ -32,6 +32,8 @@ ShellRoot {
         property string pendingSubcommand: ""
         property string pendingArg: ""
         property bool userSwitchedMode: false
+        property real initialCursorX: -1
+        property real initialCursorY: -1
 
         readonly property string homeDir: Quickshell.env("HOME") || ""
         readonly property string stateFilePath: homeDir !== "" ? (homeDir + "/.local/state/quickshell-snipping-mode.txt") : ""
@@ -101,10 +103,8 @@ ShellRoot {
         }
 
         function stopFreeze() {
-            if (freezeActive) {
-                Quickshell.execDetached(["pkill", "-x", "hyprpicker"]);
-                freezeActive = false;
-            }
+            Quickshell.execDetached(["pkill", "-x", "hyprpicker"]);
+            freezeActive = false;
         }
 
         function openOverlay() {
@@ -113,6 +113,8 @@ ShellRoot {
             userSwitchedMode = false;
             pendingSubcommand = "";
             pendingArg = "";
+            initialCursorX = -1;
+            initialCursorY = -1;
             isOpen = false;
             forceHideNow = true;
 
@@ -125,6 +127,8 @@ ShellRoot {
                 monitorsProc.running = true;
             if (!clientsProc.running)
                 clientsProc.running = true;
+            if (!cursorPosProc.running)
+                cursorPosProc.running = true;
 
             mapAfterFreezeTimer.restart();
         }
@@ -249,9 +253,49 @@ ShellRoot {
             }
         }
 
+        Process {
+            id: cursorPosProc
+            command: ["hyprctl", "cursorpos", "-j"]
+            stdout: StdioCollector {
+                onStreamFinished: {
+                    try {
+                        const pos = JSON.parse(text);
+                        if (pos && pos.x !== undefined && pos.y !== undefined) {
+                            snippingController.initialCursorX = pos.x;
+                            snippingController.initialCursorY = pos.y;
+                        }
+                    } catch (e) {
+                        snippingController.initialCursorX = -1;
+                        snippingController.initialCursorY = -1;
+                    }
+                }
+            }
+        }
+
+        Process {
+            id: captureProc
+            stdout: StdioCollector {
+                onStreamFinished: {
+                    if (text.trim() !== "")
+                        console.info("[snipping]", text.trim());
+                }
+            }
+            stderr: StdioCollector {
+                onStreamFinished: {
+                    if (text.trim() !== "")
+                        console.warn("[snipping]", text.trim());
+                }
+            }
+            onExited: function(exitCode, exitStatus) {
+                snippingController.stopFreeze();
+                if (exitCode !== 0)
+                    console.warn("[snipping] hypr-screenshot exited with code", exitCode);
+            }
+        }
+
         Timer {
             id: mapAfterFreezeTimer
-            interval: 75
+            interval: 85
             repeat: false
             onTriggered: {
                 snippingController.forceHideNow = false;
@@ -271,32 +315,30 @@ ShellRoot {
                 if (!sub)
                     return;
 
-                // hypr-screenshot capture-* cleans up hyprpicker after grim writes the PNG.
-                snippingController.freezeActive = false;
-
                 if (snippingController.homeDir !== "") {
                     const cmd = [snippingController.homeDir + "/.local/bin/hypr-screenshot", sub];
                     if (arg !== "")
                         cmd.push(arg);
-                    Quickshell.execDetached(cmd);
+                    captureProc.command = cmd;
                 } else if (arg !== "") {
-                    Quickshell.execDetached([
+                    captureProc.command = [
                         "sh",
                         "-c",
                         "exec \"$HOME/.local/bin/hypr-screenshot\" \"$1\" \"$2\"",
                         "--",
                         sub,
                         arg
-                    ]);
+                    ];
                 } else {
-                    Quickshell.execDetached([
+                    captureProc.command = [
                         "sh",
                         "-c",
                         "exec \"$HOME/.local/bin/hypr-screenshot\" \"$1\"",
                         "--",
                         sub
-                    ]);
+                    ];
                 }
+                captureProc.running = true;
             }
         }
     }
