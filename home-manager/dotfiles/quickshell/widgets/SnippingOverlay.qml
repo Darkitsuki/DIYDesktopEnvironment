@@ -16,8 +16,6 @@ PanelWindow {
     property int hoveredIndex: -1
     property string pendingMode: ""
     property bool userNavigated: false
-    property string openIntent: ""
-    property bool fullArmed: false
 
     readonly property string homeDir: Quickshell.env("HOME") || ""
     readonly property string stateFilePath: root.homeDir !== "" ? (root.homeDir + "/.local/state/quickshell-snipping-mode.txt") : ""
@@ -74,8 +72,10 @@ PanelWindow {
         }
     }
 
-    function showSelector(fullClickCaptures) {
-        root.fullArmed = fullClickCaptures;
+    function openOverlay() {
+        captureTimer.stop();
+        root.userNavigated = false;
+        loadLastMode();
         root.hoveredIndex = -1;
         root.pendingMode = "";
         root.forceHideNow = false;
@@ -84,30 +84,12 @@ PanelWindow {
         focusTimer.restart();
     }
 
-    function openOverlay() {
-        captureTimer.stop();
-        root.userNavigated = false;
-        root.hoveredIndex = -1;
-        root.pendingMode = "";
-        root.fullArmed = false;
-        root.forceHideNow = true;
-        root.isOpen = false;
-        root.openIntent = "auto";
-        loadLastMode();
-    }
-
     function openMenu() {
-        captureTimer.stop();
-        root.userNavigated = false;
-        root.openIntent = "menu";
-        showSelector(false);
-        loadLastMode();
+        openOverlay();
     }
 
     function closeOverlay() {
         captureTimer.stop();
-        root.openIntent = "";
-        root.fullArmed = false;
         root.pendingMode = "";
         root.isOpen = false;
         root.hoveredIndex = -1;
@@ -128,8 +110,6 @@ PanelWindow {
         const modeObj = root.modes[index];
         root.selectedIndex = index;
         root.hoveredIndex = -1;
-        root.openIntent = "";
-        root.fullArmed = false;
         root.pendingMode = modeObj.id;
 
         saveModeProc.command = [
@@ -164,27 +144,10 @@ PanelWindow {
         ]
         stdout: StdioCollector {
             onStreamFinished: {
-                const raw = text.trim();
-                const idx = root.indexForModeId(raw);
-                const modeId = root.modes[idx].id;
-                const intent = root.openIntent;
-                root.openIntent = "";
-
-                if (intent === "auto") {
-                    root.selectedIndex = idx;
-                    if (modeId === "region" || modeId === "window" || modeId === "screen") {
-                        root.fullArmed = false;
-                        root.forceHideNow = true;
-                        root.isOpen = false;
-                        root.launchScreenshot(modeId);
-                    } else {
-                        root.showSelector(true);
-                    }
+                if (root.userNavigated || root.pendingMode !== "")
                     return;
-                }
-
-                if (!root.userNavigated && root.pendingMode === "")
-                    root.selectedIndex = idx;
+                const raw = text.trim();
+                root.selectedIndex = root.indexForModeId(raw);
             }
         }
     }
@@ -305,19 +268,12 @@ PanelWindow {
             }
         }
 
-        // In full-screen capture mode, left-click anywhere outside the pill triggers full capture;
-        // in menu mode (or right/middle click), clicking outside dismisses cleanly.
+        // Absorb pointer motion & click outside the floating pill to dismiss cleanly.
         MouseArea {
             anchors.fill: parent
             hoverEnabled: true
             acceptedButtons: Qt.LeftButton | Qt.RightButton | Qt.MiddleButton
-            cursorShape: root.fullArmed ? Qt.CrossCursor : Qt.ArrowCursor
-            onClicked: function(mouse) {
-                if (root.fullArmed && mouse.button === Qt.LeftButton)
-                    root.triggerMode(root.indexForModeId("full"));
-                else
-                    root.closeOverlay();
-            }
+            onClicked: root.closeOverlay()
         }
 
         Rectangle {
