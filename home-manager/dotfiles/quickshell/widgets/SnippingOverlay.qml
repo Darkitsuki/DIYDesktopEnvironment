@@ -302,7 +302,7 @@ PanelWindow {
             hoverEnabled: true
             preventStealing: true
             acceptedButtons: Qt.LeftButton | Qt.RightButton
-            cursorShape: (root.controller.isOpen && !root.controller.forceHideNow) ? Qt.CrossCursor : Qt.ArrowCursor
+            cursorShape: (root.controller.isOpen && !root.controller.forceHideNow) ? Qt.CrossCursor : Qt.BlankCursor
 
             onPressed: function(mouse) {
                 if (mouse.button === Qt.RightButton) {

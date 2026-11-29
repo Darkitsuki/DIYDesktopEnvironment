@@ -23,6 +23,7 @@ ShellRoot {
         id: snippingController
 
         property bool isOpen: false
+        property bool isOpening: false
         property bool forceHideNow: true
         property bool freezeActive: false
         property string activeMode: "region"
@@ -93,22 +94,37 @@ ShellRoot {
             setMode(modes[next].id);
         }
 
+        function setCursorCaptureSafe(hide) {
+            Quickshell.execDetached([
+                "hyprctl",
+                "eval",
+                hide
+                    ? "hl.config({ cursor = { invisible = true, no_hardware_cursors = 0 } })"
+                    : "hl.config({ cursor = { invisible = false, no_hardware_cursors = 2 } })"
+            ]);
+        }
+
         function startFreeze() {
             Quickshell.execDetached([
                 "sh",
                 "-c",
-                "pkill -x hyprpicker 2>/dev/null || true; exec hyprpicker -r -z >/dev/null 2>&1"
+                "pkill -x hyprpicker 2>/dev/null || true; ppm=\"${XDG_RUNTIME_DIR:-/tmp}/qs-snipping-freeze.ppm\"; rm -f \"$ppm\"; grim -t ppm \"$ppm\" >/dev/null 2>&1 || rm -f \"$ppm\"; exec hyprpicker -r -z >/dev/null 2>&1"
             ]);
             freezeActive = true;
         }
 
         function stopFreeze() {
-            Quickshell.execDetached(["pkill", "-x", "hyprpicker"]);
+            Quickshell.execDetached([
+                "sh",
+                "-c",
+                "pkill -x hyprpicker 2>/dev/null || true; rm -f \"${XDG_RUNTIME_DIR:-/tmp}/qs-snipping-freeze.ppm\"; hyprctl eval \"hl.config({ cursor = { invisible = false, no_hardware_cursors = 2 } })\" >/dev/null 2>&1 || true"
+            ]);
             freezeActive = false;
         }
 
         function openOverlay() {
             captureTimer.stop();
+            startFreezeTimer.stop();
             mapAfterFreezeTimer.stop();
             userSwitchedMode = false;
             pendingSubcommand = "";
@@ -117,11 +133,13 @@ ShellRoot {
             initialCursorY = -1;
             isOpen = false;
             forceHideNow = true;
+            isOpening = true;
 
             const mon = Hyprland.focusedMonitor;
             focusedMonitorName = mon ? mon.name : "";
 
-            startFreeze();
+            // Hide cursor and force hardware cursor plane before snapshotting t=0 frozen frame.
+            setCursorCaptureSafe(true);
             loadSavedMode();
             if (!monitorsProc.running)
                 monitorsProc.running = true;
@@ -130,10 +148,12 @@ ShellRoot {
             if (!cursorPosProc.running)
                 cursorPosProc.running = true;
 
-            mapAfterFreezeTimer.restart();
+            startFreezeTimer.restart();
         }
 
         function closeOverlay() {
+            isOpening = false;
+            startFreezeTimer.stop();
             mapAfterFreezeTimer.stop();
             captureTimer.stop();
             pendingSubcommand = "";
@@ -144,7 +164,7 @@ ShellRoot {
         }
 
         function toggleOverlay() {
-            if (isOpen || mapAfterFreezeTimer.running)
+            if (isOpen || isOpening || startFreezeTimer.running || mapAfterFreezeTimer.running)
                 closeOverlay();
             else
                 openOverlay();
@@ -153,12 +173,15 @@ ShellRoot {
         function triggerCapture(subcommand, arg) {
             if (pendingSubcommand !== "")
                 return;
+            isOpening = false;
+            startFreezeTimer.stop();
             mapAfterFreezeTimer.stop();
             pendingSubcommand = subcommand;
             pendingArg = arg || "";
-            // Hide overlay immediately before grim runs; keep hyprpicker alive until grim finishes.
+            // Hide overlay and cursor immediately before capture; hyprpicker stays alive until PNG is written.
             forceHideNow = true;
             isOpen = false;
+            setCursorCaptureSafe(true);
             captureTimer.restart();
         }
 
@@ -294,18 +317,34 @@ ShellRoot {
         }
 
         Timer {
-            id: mapAfterFreezeTimer
-            interval: 85
+            id: startFreezeTimer
+            interval: 40
             repeat: false
             onTriggered: {
+                if (!snippingController.isOpening)
+                    return;
+                snippingController.startFreeze();
+                mapAfterFreezeTimer.restart();
+            }
+        }
+
+        Timer {
+            id: mapAfterFreezeTimer
+            interval: 110
+            repeat: false
+            onTriggered: {
+                if (!snippingController.isOpening)
+                    return;
+                snippingController.isOpening = false;
                 snippingController.forceHideNow = false;
                 snippingController.isOpen = true;
+                snippingController.setCursorCaptureSafe(false);
             }
         }
 
         Timer {
             id: captureTimer
-            interval: 60
+            interval: 35
             repeat: false
             onTriggered: {
                 const sub = snippingController.pendingSubcommand;
