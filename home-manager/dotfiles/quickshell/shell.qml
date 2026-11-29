@@ -43,6 +43,10 @@ ShellRoot {
             snippingOverlay.openOverlay();
         }
 
+        function menu(): void {
+            snippingOverlay.openMenu();
+        }
+
         function close(): void {
             snippingOverlay.closeOverlay();
         }
