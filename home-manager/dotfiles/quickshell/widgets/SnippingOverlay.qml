@@ -120,6 +120,17 @@ PanelWindow {
         function onActiveModeChanged() {
             root.isDragging = false;
         }
+        function onIsOpenChanged() {
+            if (root.controller.isOpen) {
+                root.applyInitialCursor();
+                if (root.isFocusedScreen) {
+                    keyScope.forceActiveFocus();
+                    focusTimer.restart();
+                }
+            } else {
+                root.resetInteractionState();
+            }
+        }
     }
 
     function applyInitialCursor() {
@@ -166,7 +177,7 @@ PanelWindow {
     }
 
     screen: modelData
-    visible: !root.controller.forceHideNow && root.controller.isOpen
+    visible: !root.controller.forceHideNow && (root.controller.isOpen || root.controller.isPreCapturing)
     color: "transparent"
 
     WlrLayershell.namespace: "quickshell-snipping"
@@ -238,14 +249,14 @@ PanelWindow {
         // Full-screen dim scrim when no active cutout is shown.
         Rectangle {
             anchors.fill: parent
-            visible: root.activeSelectionRect === null
+            visible: root.controller.isOpen && root.activeSelectionRect === null
             color: "#7311111b"
         }
 
         // 4-rect scrim surrounding the active selection/window/screen cutout + border.
         Item {
             anchors.fill: parent
-            visible: root.activeSelectionRect !== null
+            visible: root.controller.isOpen && root.activeSelectionRect !== null
 
             readonly property real sx: root.activeSelectionRect ? root.activeSelectionRect.x : 0
             readonly property real sy: root.activeSelectionRect ? root.activeSelectionRect.y : 0
@@ -299,12 +310,15 @@ PanelWindow {
         MouseArea {
             id: canvasMouse
             anchors.fill: parent
+            enabled: root.controller.isOpen || root.controller.isPreCapturing
             hoverEnabled: true
             preventStealing: true
             acceptedButtons: Qt.LeftButton | Qt.RightButton
             cursorShape: (root.controller.isOpen && !root.controller.forceHideNow) ? Qt.CrossCursor : Qt.BlankCursor
 
             onPressed: function(mouse) {
+                if (!root.controller.isOpen)
+                    return;
                 if (mouse.button === Qt.RightButton) {
                     root.isDragging = false;
                     root.controller.closeOverlay();
@@ -336,7 +350,7 @@ PanelWindow {
             }
 
             onReleased: function(mouse) {
-                if (mouse.button !== Qt.LeftButton)
+                if (!root.controller.isOpen || mouse.button !== Qt.LeftButton)
                     return;
 
                 const mode = root.controller.activeMode;
@@ -381,7 +395,7 @@ PanelWindow {
         // Compact 4-icon floating mode selector bar on the focused monitor.
         Rectangle {
             id: pillCard
-            visible: root.isFocusedScreen
+            visible: root.controller.isOpen && root.isFocusedScreen
             anchors.top: parent.top
             anchors.topMargin: 56
             anchors.horizontalCenter: parent.horizontalCenter

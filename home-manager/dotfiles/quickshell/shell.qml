@@ -24,6 +24,7 @@ ShellRoot {
 
         property bool isOpen: false
         property bool isOpening: false
+        property bool isPreCapturing: false
         property bool forceHideNow: true
         property bool freezeActive: false
         property string activeMode: "region"
@@ -108,7 +109,7 @@ ShellRoot {
             Quickshell.execDetached([
                 "sh",
                 "-c",
-                "pkill -x hyprpicker 2>/dev/null || true; ppm=\"${XDG_RUNTIME_DIR:-/tmp}/qs-snipping-freeze.ppm\"; rm -f \"$ppm\"; grim -t ppm \"$ppm\" >/dev/null 2>&1 || rm -f \"$ppm\"; exec hyprpicker -r -z >/dev/null 2>&1"
+                "hyprctl eval \"hl.config({ cursor = { invisible = true, no_hardware_cursors = 0 } })\" >/dev/null 2>&1 || true; pkill -x hyprpicker 2>/dev/null || true; sleep 0.025; ppm=\"${XDG_RUNTIME_DIR:-/tmp}/qs-snipping-freeze.ppm\"; rm -f \"$ppm\"; grim -t ppm \"$ppm\" >/dev/null 2>&1 || rm -f \"$ppm\"; exec hyprpicker -r -z >/dev/null 2>&1"
             ]);
             freezeActive = true;
         }
@@ -132,13 +133,14 @@ ShellRoot {
             initialCursorX = -1;
             initialCursorY = -1;
             isOpen = false;
-            forceHideNow = true;
             isOpening = true;
+            // Phase 1: map 100% transparent BlankCursor pass to erase any idle software cursor on static apps.
+            isPreCapturing = true;
+            forceHideNow = false;
 
             const mon = Hyprland.focusedMonitor;
             focusedMonitorName = mon ? mon.name : "";
 
-            // Hide cursor and force hardware cursor plane before snapshotting t=0 frozen frame.
             setCursorCaptureSafe(true);
             loadSavedMode();
             if (!monitorsProc.running)
@@ -153,6 +155,7 @@ ShellRoot {
 
         function closeOverlay() {
             isOpening = false;
+            isPreCapturing = false;
             startFreezeTimer.stop();
             mapAfterFreezeTimer.stop();
             captureTimer.stop();
@@ -164,7 +167,7 @@ ShellRoot {
         }
 
         function toggleOverlay() {
-            if (isOpen || isOpening || startFreezeTimer.running || mapAfterFreezeTimer.running)
+            if (isOpen || isOpening || isPreCapturing || startFreezeTimer.running || mapAfterFreezeTimer.running)
                 closeOverlay();
             else
                 openOverlay();
@@ -174,6 +177,7 @@ ShellRoot {
             if (pendingSubcommand !== "")
                 return;
             isOpening = false;
+            isPreCapturing = false;
             startFreezeTimer.stop();
             mapAfterFreezeTimer.stop();
             pendingSubcommand = subcommand;
@@ -318,11 +322,13 @@ ShellRoot {
 
         Timer {
             id: startFreezeTimer
-            interval: 40
+            interval: 45
             repeat: false
             onTriggered: {
                 if (!snippingController.isOpening)
                     return;
+                snippingController.isPreCapturing = false;
+                snippingController.forceHideNow = true;
                 snippingController.startFreeze();
                 mapAfterFreezeTimer.restart();
             }
@@ -330,12 +336,13 @@ ShellRoot {
 
         Timer {
             id: mapAfterFreezeTimer
-            interval: 110
+            interval: 130
             repeat: false
             onTriggered: {
                 if (!snippingController.isOpening)
                     return;
                 snippingController.isOpening = false;
+                snippingController.isPreCapturing = false;
                 snippingController.forceHideNow = false;
                 snippingController.isOpen = true;
                 snippingController.setCursorCaptureSafe(false);
