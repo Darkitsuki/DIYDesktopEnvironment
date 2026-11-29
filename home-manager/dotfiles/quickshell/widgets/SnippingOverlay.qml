@@ -11,19 +11,20 @@ PanelWindow {
     id: root
 
     property bool isOpen: false
+    property bool forceHideNow: false
     property int selectedIndex: 0
     property int hoveredIndex: -1
-    property bool closeHovered: false
     property string pendingMode: ""
+    property bool userNavigated: false
 
-    readonly property string homeDir: Quickshell.env("HOME") || "/home/HoaHung"
-    readonly property string stateFilePath: homeDir + "/.local/state/quickshell-snipping-mode.txt"
+    readonly property string homeDir: Quickshell.env("HOME") || ""
+    readonly property string stateFilePath: root.homeDir !== "" ? (root.homeDir + "/.local/state/quickshell-snipping-mode.txt") : ""
 
     readonly property var modes: [
-        { id: "region", icon: "󰆞", label: "Kéo & chọn vùng" },
-        { id: "window", icon: "󰖯", label: "Chụp một cửa sổ" },
-        { id: "screen", icon: "󰍹", label: "Chụp màn hình hiện tại" },
-        { id: "full",   icon: "󰍺", label: "Chụp tất cả màn hình" }
+        { id: "region", icon: "󰆞" },
+        { id: "window", icon: "󰖯" },
+        { id: "screen", icon: "󰍹" },
+        { id: "full",   icon: "󰍺" }
     ]
 
     readonly property var focusedScreen: {
@@ -38,15 +39,6 @@ PanelWindow {
             }
         }
         return screens[0];
-    }
-
-    readonly property string activeTooltipText: {
-        if (root.closeHovered)
-            return "Đóng (Esc)";
-        const idx = root.hoveredIndex >= 0 ? root.hoveredIndex : root.selectedIndex;
-        if (idx >= 0 && idx < root.modes.length)
-            return root.modes[idx].label;
-        return root.modes[0].label;
     }
 
     Component.onCompleted: loadLastMode()
@@ -65,18 +57,22 @@ PanelWindow {
     }
 
     function openOverlay() {
+        captureTimer.stop();
+        root.userNavigated = false;
         loadLastMode();
         root.hoveredIndex = -1;
-        root.closeHovered = false;
         root.pendingMode = "";
+        root.forceHideNow = false;
         root.isOpen = true;
+        keyScope.forceActiveFocus();
         focusTimer.restart();
     }
 
     function closeOverlay() {
+        captureTimer.stop();
+        root.pendingMode = "";
         root.isOpen = false;
         root.hoveredIndex = -1;
-        root.closeHovered = false;
     }
 
     function toggleOverlay() {
@@ -87,18 +83,19 @@ PanelWindow {
     }
 
     function triggerMode(index) {
+        if (root.pendingMode !== "")
+            return;
         if (index < 0 || index >= root.modes.length)
             return;
         const modeObj = root.modes[index];
         root.selectedIndex = index;
         root.hoveredIndex = -1;
-        root.closeHovered = false;
         root.pendingMode = modeObj.id;
 
         saveModeProc.command = [
             "sh",
             "-c",
-            "mkdir -p \"$HOME/.local/state\" && printf '%s\\n' \"$1\" > \"$2\"",
+            "state_file=\"${2:-$HOME/.local/state/quickshell-snipping-mode.txt}\"; mkdir -p \"$(dirname \"$state_file\")\" && printf '%s\\n' \"$1\" > \"$state_file\"",
             "--",
             modeObj.id,
             root.stateFilePath
@@ -106,6 +103,7 @@ PanelWindow {
         saveModeProc.running = true;
 
         // Unmap overlay immediately so it never appears in frozen frames or screenshots.
+        root.forceHideNow = true;
         root.isOpen = false;
         captureTimer.restart();
     }
@@ -117,9 +115,17 @@ PanelWindow {
 
     Process {
         id: loadModeProc
-        command: ["sh", "-c", "cat \"$1\" 2>/dev/null || echo region", "--", root.stateFilePath]
+        command: [
+            "sh",
+            "-c",
+            "cat \"${1:-$HOME/.local/state/quickshell-snipping-mode.txt}\" 2>/dev/null || echo region",
+            "--",
+            root.stateFilePath
+        ]
         stdout: StdioCollector {
             onStreamFinished: {
+                if (root.userNavigated || root.pendingMode !== "")
+                    return;
                 const raw = text.trim();
                 root.selectedIndex = root.indexForModeId(raw);
             }
@@ -132,7 +138,7 @@ PanelWindow {
 
     Timer {
         id: focusTimer
-        interval: 20
+        interval: 16
         repeat: false
         onTriggered: {
             if (root.isOpen)
@@ -142,18 +148,28 @@ PanelWindow {
 
     Timer {
         id: captureTimer
-        interval: 140
+        interval: 105
         repeat: false
         onTriggered: {
             if (!root.pendingMode)
                 return;
             const modeToRun = root.pendingMode;
             root.pendingMode = "";
-            Quickshell.execDetached(["/home/HoaHung/.local/bin/hypr-screenshot", modeToRun]);
+            if (root.homeDir !== "") {
+                Quickshell.execDetached([root.homeDir + "/.local/bin/hypr-screenshot", modeToRun]);
+            } else {
+                Quickshell.execDetached([
+                    "sh",
+                    "-c",
+                    "exec \"$HOME/.local/bin/hypr-screenshot\" \"$1\"",
+                    "--",
+                    modeToRun
+                ]);
+            }
         }
     }
 
-    visible: root.isOpen
+    visible: !root.forceHideNow && root.isOpen
     color: "transparent"
     screen: root.focusedScreen
 
@@ -181,21 +197,25 @@ PanelWindow {
 
         Keys.onLeftPressed: function(event) {
             event.accepted = true;
+            root.userNavigated = true;
             root.selectedIndex = (root.selectedIndex + root.modes.length - 1) % root.modes.length;
         }
 
         Keys.onBacktabPressed: function(event) {
             event.accepted = true;
+            root.userNavigated = true;
             root.selectedIndex = (root.selectedIndex + root.modes.length - 1) % root.modes.length;
         }
 
         Keys.onRightPressed: function(event) {
             event.accepted = true;
+            root.userNavigated = true;
             root.selectedIndex = (root.selectedIndex + 1) % root.modes.length;
         }
 
         Keys.onTabPressed: function(event) {
             event.accepted = true;
+            root.userNavigated = true;
             root.selectedIndex = (root.selectedIndex + 1) % root.modes.length;
         }
 
@@ -215,7 +235,15 @@ PanelWindow {
         }
 
         Keys.onPressed: function(event) {
-            if (event.key === Qt.Key_1) {
+            if (event.key === Qt.Key_H) {
+                event.accepted = true;
+                root.userNavigated = true;
+                root.selectedIndex = (root.selectedIndex + root.modes.length - 1) % root.modes.length;
+            } else if (event.key === Qt.Key_L) {
+                event.accepted = true;
+                root.userNavigated = true;
+                root.selectedIndex = (root.selectedIndex + 1) % root.modes.length;
+            } else if (event.key === Qt.Key_1) {
                 event.accepted = true;
                 root.triggerMode(0);
             } else if (event.key === Qt.Key_2) {
@@ -230,9 +258,10 @@ PanelWindow {
             }
         }
 
-        // Click outside the floating pill to dismiss cleanly.
+        // Absorb pointer motion & click outside the floating pill to dismiss cleanly.
         MouseArea {
             anchors.fill: parent
+            hoverEnabled: true
             acceptedButtons: Qt.LeftButton | Qt.RightButton | Qt.MiddleButton
             onClicked: root.closeOverlay()
         }
@@ -244,14 +273,15 @@ PanelWindow {
             anchors.horizontalCenter: parent.horizontalCenter
             implicitWidth: pillRow.implicitWidth + 12
             implicitHeight: pillRow.implicitHeight + 12
-            radius: 16
-            color: "#e61e1e2e"
-            border.width: 1
-            border.color: "#45475a"
+            radius: Theme.radiusLg
+            color: Theme.baseTranslucent
+            border.width: Theme.borderWidth
+            border.color: Theme.surface1
 
             // Absorb clicks on inner padding so they do not hit the backdrop.
             MouseArea {
                 anchors.fill: parent
+                hoverEnabled: true
                 acceptedButtons: Qt.LeftButton | Qt.RightButton | Qt.MiddleButton
             }
 
@@ -274,9 +304,9 @@ PanelWindow {
                         width: 42
                         height: 42
                         radius: 11
-                        color: isHovered ? "#313244" : (isActive ? "#26288cff" : "transparent")
-                        border.width: 1
-                        border.color: isActive ? "#89b4fa" : (isHovered ? "#585b70" : "transparent")
+                        color: isHovered ? Theme.surface0 : (isActive ? "#26288cff" : "transparent")
+                        border.width: Theme.borderWidth
+                        border.color: isActive ? Theme.accent : (isHovered ? Theme.surface2 : "transparent")
 
                         Behavior on color {
                             ColorAnimation { duration: 110 }
@@ -291,7 +321,7 @@ PanelWindow {
                             text: modeButton.modelData.icon
                             font.family: Theme.fontFamily
                             font.pixelSize: 18
-                            color: (modeButton.isHovered || modeButton.isActive) ? "#89b4fa" : Theme.text
+                            color: (modeButton.isHovered || modeButton.isActive) ? Theme.accent : Theme.text
                         }
 
                         MouseArea {
@@ -310,67 +340,6 @@ PanelWindow {
                         }
                     }
                 }
-
-                Rectangle {
-                    width: 1
-                    height: 24
-                    anchors.verticalCenter: parent.verticalCenter
-                    color: "#45475a"
-                }
-
-                Rectangle {
-                    id: closeButton
-                    width: 32
-                    height: 42
-                    radius: 11
-                    color: closeMouse.containsMouse ? "#313244" : "transparent"
-
-                    Behavior on color {
-                        ColorAnimation { duration: 110 }
-                    }
-
-                    Text {
-                        anchors.centerIn: parent
-                        text: ""
-                        font.family: Theme.fontFamily
-                        font.pixelSize: 14
-                        color: closeMouse.containsMouse ? Theme.red : Theme.subtext0
-                    }
-
-                    MouseArea {
-                        id: closeMouse
-                        anchors.fill: parent
-                        hoverEnabled: true
-                        acceptedButtons: Qt.LeftButton
-                        cursorShape: Qt.PointingHandCursor
-
-                        onEntered: root.closeHovered = true
-                        onExited: root.closeHovered = false
-                        onClicked: root.closeOverlay()
-                    }
-                }
-            }
-        }
-
-        Rectangle {
-            id: tooltipBadge
-            anchors.top: pillCard.bottom
-            anchors.topMargin: 8
-            anchors.horizontalCenter: pillCard.horizontalCenter
-            implicitWidth: tooltipText.implicitWidth + 18
-            implicitHeight: tooltipText.implicitHeight + 10
-            radius: 8
-            color: "#e6181825"
-            border.width: 1
-            border.color: "#45475a"
-
-            Text {
-                id: tooltipText
-                anchors.centerIn: parent
-                text: root.activeTooltipText
-                font.family: Theme.fontFamilySans
-                font.pixelSize: Theme.fontSizeSm
-                color: Theme.text
             }
         }
     }
