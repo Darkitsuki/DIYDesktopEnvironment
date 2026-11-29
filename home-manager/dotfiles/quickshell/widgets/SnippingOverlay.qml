@@ -177,7 +177,7 @@ PanelWindow {
     }
 
     screen: modelData
-    visible: !root.controller.forceHideNow && root.controller.isOpen
+    visible: !root.controller.forceHideNow && (root.controller.isOpen || root.controller.isPreCapturing)
     color: "transparent"
 
     WlrLayershell.namespace: "quickshell-snipping"
@@ -246,6 +246,14 @@ PanelWindow {
             }
         }
 
+        // Force a minimal surface buffer commit during pre-capture so BlankCursor takes pointer focus before grim -t ppm.
+        Rectangle {
+            width: 1
+            height: 1
+            color: "#01000000"
+            visible: root.controller.isPreCapturing && !root.controller.isOpen
+        }
+
         // Full-screen dim scrim when no active cutout is shown.
         Rectangle {
             anchors.fill: parent
@@ -310,7 +318,7 @@ PanelWindow {
         MouseArea {
             id: canvasMouse
             anchors.fill: parent
-            enabled: root.controller.isOpen
+            enabled: root.controller.isOpen || root.controller.isPreCapturing
             hoverEnabled: true
             preventStealing: true
             acceptedButtons: Qt.LeftButton | Qt.RightButton
