@@ -556,9 +556,8 @@ screenshotFreezeNoAnim:set_enabled(true)
 local quickshellSnippingBlur = hl.layer_rule({
   name = "quickshell-snipping-blur",
   match = { namespace = "^quickshell-snipping$" },
-  blur = true,
-  ignore_alpha = 0.25,
-  animation = "popin 86%",
+  no_anim = true,
+  blur = false,
 })
 quickshellSnippingBlur:set_enabled(true)
 

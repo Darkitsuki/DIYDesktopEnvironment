@@ -1,8 +1,6 @@
 pragma ComponentBehavior: Bound
 
 import Quickshell
-import Quickshell.Hyprland
-import Quickshell.Io
 import Quickshell.Wayland
 import QtQuick
 import ".."
@@ -10,150 +8,133 @@ import ".."
 PanelWindow {
     id: root
 
-    property bool isOpen: false
-    property bool forceHideNow: false
-    property int selectedIndex: 0
-    property int hoveredIndex: -1
-    property string pendingMode: ""
-    property bool userNavigated: false
+    required property var modelData
+    required property var controller
 
-    readonly property string homeDir: Quickshell.env("HOME") || ""
-    readonly property string stateFilePath: root.homeDir !== "" ? (root.homeDir + "/.local/state/quickshell-snipping-mode.txt") : ""
+    property bool isDragging: false
+    property real dragStartX: 0
+    property real dragStartY: 0
+    property real dragCurrentX: 0
+    property real dragCurrentY: 0
+    property real hoverX: -1
+    property real hoverY: -1
+    property int hoveredPillIndex: -1
 
-    readonly property var modes: [
-        { id: "region", icon: "󰆞" },
-        { id: "window", icon: "󰖯" },
-        { id: "screen", icon: "󰍹" },
-        { id: "full",   icon: "󰍺" }
-    ]
+    readonly property string screenName: (modelData && modelData.name) ? modelData.name : ""
 
-    readonly property var focusedScreen: {
+    readonly property bool isFocusedScreen: {
+        if (root.controller.focusedMonitorName !== "")
+            return root.screenName === root.controller.focusedMonitorName;
         const screens = Quickshell.screens;
-        if (!screens || screens.length === 0)
-            return null;
-        const mon = Hyprland.focusedMonitor;
-        if (mon) {
-            for (let i = 0; i < screens.length; i++) {
-                if (screens[i] && screens[i].name === mon.name)
-                    return screens[i];
+        if (screens && screens.length > 0 && screens[0])
+            return root.screenName === screens[0].name;
+        return true;
+    }
+
+    readonly property var monitorInfo: {
+        const list = root.controller.monitorList;
+        if (list) {
+            for (let i = 0; i < list.length; i++) {
+                if (list[i].name === root.screenName)
+                    return list[i];
             }
         }
-        return screens[0];
+        return {
+            name: root.screenName,
+            x: (modelData && modelData.x !== undefined) ? modelData.x : 0,
+            y: (modelData && modelData.y !== undefined) ? modelData.y : 0,
+            logicalW: root.width,
+            logicalH: root.height,
+            activeWorkspaceId: -1
+        };
     }
 
-    Component.onCompleted: loadLastMode()
+    readonly property var hoveredWindowRect: {
+        if (!root.controller.isOpen || root.controller.activeMode !== "window")
+            return null;
+        if (!canvasMouse.containsMouse || root.hoverX < 0 || root.hoverY < 0)
+            return null;
 
-    function indexForModeId(modeId) {
-        for (let i = 0; i < root.modes.length; i++) {
-            if (root.modes[i].id === modeId)
-                return i;
+        const mon = root.monitorInfo;
+        const gx = mon.x + root.hoverX;
+        const gy = mon.y + root.hoverY;
+        const wins = root.controller.windowList;
+        if (!wins)
+            return null;
+
+        for (let i = 0; i < wins.length; i++) {
+            const w = wins[i];
+            if (mon.activeWorkspaceId >= 0 && w.workspaceId !== mon.activeWorkspaceId)
+                continue;
+            if (gx >= w.x && gx <= w.x + w.w && gy >= w.y && gy <= w.y + w.h) {
+                const x1 = Math.max(mon.x, w.x);
+                const y1 = Math.max(mon.y, w.y);
+                const x2 = Math.min(mon.x + root.width, w.x + w.w);
+                const y2 = Math.min(mon.y + root.height, w.y + w.h);
+                if (x2 <= x1 || y2 <= y1)
+                    continue;
+                const gw = Math.round(x2 - x1);
+                const gh = Math.round(y2 - y1);
+                return {
+                    localX: x1 - mon.x,
+                    localY: y1 - mon.y,
+                    w: gw,
+                    h: gh,
+                    globalGeom: Math.round(x1) + "," + Math.round(y1) + " " + gw + "x" + gh
+                };
+            }
         }
-        return 0;
+        return null;
     }
 
-    function loadLastMode() {
-        if (!loadModeProc.running)
-            loadModeProc.running = true;
-    }
-
-    function launchScreenshot(modeId) {
-        if (!modeId)
-            return;
-        if (root.homeDir !== "") {
-            Quickshell.execDetached([root.homeDir + "/.local/bin/hypr-screenshot", modeId]);
-        } else {
-            Quickshell.execDetached([
-                "sh",
-                "-c",
-                "exec \"$HOME/.local/bin/hypr-screenshot\" \"$1\"",
-                "--",
-                modeId
-            ]);
+    readonly property var activeSelectionRect: {
+        if (!root.controller.isOpen)
+            return null;
+        const mode = root.controller.activeMode;
+        if (mode === "region" && root.isDragging) {
+            const sx = Math.min(root.dragStartX, root.dragCurrentX);
+            const sy = Math.min(root.dragStartY, root.dragCurrentY);
+            const sw = Math.abs(root.dragCurrentX - root.dragStartX);
+            const sh = Math.abs(root.dragCurrentY - root.dragStartY);
+            return { x: sx, y: sy, w: sw, h: sh };
         }
+        if (mode === "window" && root.hoveredWindowRect !== null) {
+            return {
+                x: root.hoveredWindowRect.localX,
+                y: root.hoveredWindowRect.localY,
+                w: root.hoveredWindowRect.w,
+                h: root.hoveredWindowRect.h
+            };
+        }
+        if (mode === "screen" && canvasMouse.containsMouse) {
+            return { x: 0, y: 0, w: root.width, h: root.height };
+        }
+        if (mode === "full") {
+            return { x: 0, y: 0, w: root.width, h: root.height };
+        }
+        return null;
     }
 
-    function openOverlay() {
-        captureTimer.stop();
-        root.userNavigated = false;
-        loadLastMode();
-        root.hoveredIndex = -1;
-        root.pendingMode = "";
-        root.forceHideNow = false;
-        root.isOpen = true;
-        keyScope.forceActiveFocus();
-        focusTimer.restart();
-    }
-
-    function openMenu() {
-        openOverlay();
-    }
-
-    function closeOverlay() {
-        captureTimer.stop();
-        root.pendingMode = "";
-        root.isOpen = false;
-        root.hoveredIndex = -1;
-    }
-
-    function toggleOverlay() {
-        if (root.isOpen)
-            closeOverlay();
-        else
-            openOverlay();
-    }
-
-    function triggerMode(index) {
-        if (root.pendingMode !== "")
-            return;
-        if (index < 0 || index >= root.modes.length)
-            return;
-        const modeObj = root.modes[index];
-        root.selectedIndex = index;
-        root.hoveredIndex = -1;
-        root.pendingMode = modeObj.id;
-
-        saveModeProc.command = [
-            "sh",
-            "-c",
-            "state_file=\"${2:-$HOME/.local/state/quickshell-snipping-mode.txt}\"; mkdir -p \"$(dirname \"$state_file\")\" && printf '%s\\n' \"$1\" > \"$state_file\"",
-            "--",
-            modeObj.id,
-            root.stateFilePath
-        ];
-        saveModeProc.running = true;
-
-        // Unmap overlay immediately so it never appears in frozen frames or screenshots.
-        root.forceHideNow = true;
-        root.isOpen = false;
-        captureTimer.restart();
+    function resetInteractionState() {
+        root.isDragging = false;
+        root.dragStartX = 0;
+        root.dragStartY = 0;
+        root.dragCurrentX = 0;
+        root.dragCurrentY = 0;
+        root.hoverX = -1;
+        root.hoverY = -1;
+        root.hoveredPillIndex = -1;
     }
 
     onVisibleChanged: {
-        if (visible && root.isOpen)
-            focusTimer.restart();
-    }
-
-    Process {
-        id: loadModeProc
-        command: [
-            "sh",
-            "-c",
-            "cat \"${1:-$HOME/.local/state/quickshell-snipping-mode.txt}\" 2>/dev/null || echo region",
-            "--",
-            root.stateFilePath
-        ]
-        stdout: StdioCollector {
-            onStreamFinished: {
-                if (root.userNavigated || root.pendingMode !== "")
-                    return;
-                const raw = text.trim();
-                root.selectedIndex = root.indexForModeId(raw);
+        if (visible && root.controller.isOpen) {
+            if (root.isFocusedScreen) {
+                keyScope.forceActiveFocus();
+                focusTimer.restart();
             }
+        } else {
+            resetInteractionState();
         }
-    }
-
-    Process {
-        id: saveModeProc
     }
 
     Timer {
@@ -161,31 +142,20 @@ PanelWindow {
         interval: 16
         repeat: false
         onTriggered: {
-            if (root.isOpen)
+            if (root.visible && root.controller.isOpen && root.isFocusedScreen)
                 keyScope.forceActiveFocus();
         }
     }
 
-    Timer {
-        id: captureTimer
-        interval: 105
-        repeat: false
-        onTriggered: {
-            if (!root.pendingMode)
-                return;
-            const modeToRun = root.pendingMode;
-            root.pendingMode = "";
-            root.launchScreenshot(modeToRun);
-        }
-    }
-
-    visible: !root.forceHideNow && root.isOpen
+    screen: modelData
+    visible: !root.controller.forceHideNow && root.controller.isOpen
     color: "transparent"
-    screen: root.focusedScreen
 
     WlrLayershell.namespace: "quickshell-snipping"
     WlrLayershell.layer: WlrLayer.Overlay
-    WlrLayershell.keyboardFocus: root.isOpen ? WlrKeyboardFocus.Exclusive : WlrKeyboardFocus.None
+    WlrLayershell.keyboardFocus: (root.controller.isOpen && root.isFocusedScreen)
+        ? WlrKeyboardFocus.Exclusive
+        : (root.controller.isOpen ? WlrKeyboardFocus.OnDemand : WlrKeyboardFocus.None)
     WlrLayershell.exclusionMode: ExclusionMode.Ignore
 
     anchors {
@@ -202,82 +172,194 @@ PanelWindow {
 
         Keys.onEscapePressed: function(event) {
             event.accepted = true;
-            root.closeOverlay();
+            root.controller.closeOverlay();
         }
 
         Keys.onLeftPressed: function(event) {
             event.accepted = true;
-            root.userNavigated = true;
-            root.selectedIndex = (root.selectedIndex + root.modes.length - 1) % root.modes.length;
+            root.controller.stepMode(-1);
         }
 
         Keys.onBacktabPressed: function(event) {
             event.accepted = true;
-            root.userNavigated = true;
-            root.selectedIndex = (root.selectedIndex + root.modes.length - 1) % root.modes.length;
+            root.controller.stepMode(-1);
         }
 
         Keys.onRightPressed: function(event) {
             event.accepted = true;
-            root.userNavigated = true;
-            root.selectedIndex = (root.selectedIndex + 1) % root.modes.length;
+            root.controller.stepMode(1);
         }
 
         Keys.onTabPressed: function(event) {
             event.accepted = true;
-            root.userNavigated = true;
-            root.selectedIndex = (root.selectedIndex + 1) % root.modes.length;
-        }
-
-        Keys.onReturnPressed: function(event) {
-            event.accepted = true;
-            root.triggerMode(root.selectedIndex);
-        }
-
-        Keys.onEnterPressed: function(event) {
-            event.accepted = true;
-            root.triggerMode(root.selectedIndex);
-        }
-
-        Keys.onSpacePressed: function(event) {
-            event.accepted = true;
-            root.triggerMode(root.selectedIndex);
+            root.controller.stepMode(1);
         }
 
         Keys.onPressed: function(event) {
             if (event.key === Qt.Key_H) {
                 event.accepted = true;
-                root.userNavigated = true;
-                root.selectedIndex = (root.selectedIndex + root.modes.length - 1) % root.modes.length;
+                root.controller.stepMode(-1);
             } else if (event.key === Qt.Key_L) {
                 event.accepted = true;
-                root.userNavigated = true;
-                root.selectedIndex = (root.selectedIndex + 1) % root.modes.length;
+                root.controller.stepMode(1);
             } else if (event.key === Qt.Key_1) {
                 event.accepted = true;
-                root.triggerMode(0);
+                root.controller.setMode("region");
             } else if (event.key === Qt.Key_2) {
                 event.accepted = true;
-                root.triggerMode(1);
+                root.controller.setMode("window");
             } else if (event.key === Qt.Key_3) {
                 event.accepted = true;
-                root.triggerMode(2);
+                root.controller.setMode("screen");
             } else if (event.key === Qt.Key_4) {
                 event.accepted = true;
-                root.triggerMode(3);
+                root.controller.setMode("full");
             }
         }
 
-        // Absorb pointer motion & click outside the floating pill to dismiss cleanly.
-        MouseArea {
+        // Full-screen dim scrim when no active cutout is shown.
+        Rectangle {
             anchors.fill: parent
-            hoverEnabled: true
-            acceptedButtons: Qt.LeftButton | Qt.RightButton | Qt.MiddleButton
-            onClicked: root.closeOverlay()
+            visible: root.activeSelectionRect === null
+            color: "#7311111b"
         }
 
+        // 4-rect scrim surrounding the active selection/window/screen cutout + border.
+        Item {
+            anchors.fill: parent
+            visible: root.activeSelectionRect !== null
+
+            readonly property real sx: root.activeSelectionRect ? root.activeSelectionRect.x : 0
+            readonly property real sy: root.activeSelectionRect ? root.activeSelectionRect.y : 0
+            readonly property real sw: root.activeSelectionRect ? root.activeSelectionRect.w : 0
+            readonly property real sh: root.activeSelectionRect ? root.activeSelectionRect.h : 0
+
+            Rectangle {
+                x: 0
+                y: 0
+                width: parent.width
+                height: Math.max(0, parent.sy)
+                color: "#7311111b"
+            }
+
+            Rectangle {
+                x: 0
+                y: parent.sy + parent.sh
+                width: parent.width
+                height: Math.max(0, parent.height - (parent.sy + parent.sh))
+                color: "#7311111b"
+            }
+
+            Rectangle {
+                x: 0
+                y: parent.sy
+                width: Math.max(0, parent.sx)
+                height: parent.sh
+                color: "#7311111b"
+            }
+
+            Rectangle {
+                x: parent.sx + parent.sw
+                y: parent.sy
+                width: Math.max(0, parent.width - (parent.sx + parent.sw))
+                height: parent.sh
+                color: "#7311111b"
+            }
+
+            Rectangle {
+                x: parent.sx
+                y: parent.sy
+                width: parent.sw
+                height: parent.sh
+                color: root.controller.activeMode === "region" ? "transparent" : "#1489b4fa"
+                border.width: 2
+                border.color: Theme.accent
+            }
+        }
+
+        // Direct interactive capture canvas behind the 4-icon floating pill.
+        MouseArea {
+            id: canvasMouse
+            anchors.fill: parent
+            hoverEnabled: true
+            preventStealing: true
+            acceptedButtons: Qt.LeftButton | Qt.RightButton
+            cursorShape: Qt.CrossCursor
+
+            onPressed: function(mouse) {
+                if (mouse.button === Qt.RightButton) {
+                    root.isDragging = false;
+                    root.controller.closeOverlay();
+                    return;
+                }
+                if (mouse.button === Qt.LeftButton && root.controller.activeMode === "region") {
+                    root.dragStartX = mouse.x;
+                    root.dragStartY = mouse.y;
+                    root.dragCurrentX = mouse.x;
+                    root.dragCurrentY = mouse.y;
+                    root.isDragging = true;
+                }
+            }
+
+            onPositionChanged: function(mouse) {
+                root.hoverX = mouse.x;
+                root.hoverY = mouse.y;
+                if (root.isDragging) {
+                    root.dragCurrentX = Math.max(0, Math.min(root.width, mouse.x));
+                    root.dragCurrentY = Math.max(0, Math.min(root.height, mouse.y));
+                }
+            }
+
+            onExited: {
+                if (!root.isDragging) {
+                    root.hoverX = -1;
+                    root.hoverY = -1;
+                }
+            }
+
+            onReleased: function(mouse) {
+                if (mouse.button !== Qt.LeftButton)
+                    return;
+
+                const mode = root.controller.activeMode;
+                if (mode === "region") {
+                    if (!root.isDragging)
+                        return;
+                    root.isDragging = false;
+                    const sx = Math.min(root.dragStartX, root.dragCurrentX);
+                    const sy = Math.min(root.dragStartY, root.dragCurrentY);
+                    const sw = Math.abs(root.dragCurrentX - root.dragStartX);
+                    const sh = Math.abs(root.dragCurrentY - root.dragStartY);
+                    if (sw < 4 || sh < 4)
+                        return;
+
+                    const mon = root.monitorInfo;
+                    const gx = Math.round(mon.x + sx);
+                    const gy = Math.round(mon.y + sy);
+                    const gw = Math.round(sw);
+                    const gh = Math.round(sh);
+                    root.controller.triggerCapture("capture-region", gx + "," + gy + " " + gw + "x" + gh);
+                } else if (mode === "window") {
+                    const win = root.hoveredWindowRect;
+                    if (win)
+                        root.controller.triggerCapture("capture-region", win.globalGeom);
+                } else if (mode === "screen") {
+                    if (root.screenName !== "")
+                        root.controller.triggerCapture("capture-screen", root.screenName);
+                } else if (mode === "full") {
+                    root.controller.triggerCapture("capture-full", "");
+                }
+            }
+
+            onCanceled: {
+                root.isDragging = false;
+            }
+        }
+
+        // Compact 4-icon floating mode selector bar on the focused monitor.
         Rectangle {
             id: pillCard
+            visible: root.isFocusedScreen
             anchors.top: parent.top
             anchors.topMargin: 56
             anchors.horizontalCenter: parent.horizontalCenter
@@ -288,11 +370,12 @@ PanelWindow {
             border.width: Theme.borderWidth
             border.color: Theme.surface1
 
-            // Absorb clicks on inner padding so they do not hit the backdrop.
+            // Absorb pointer clicks/hovers on pill padding so they never hit canvasMouse.
             MouseArea {
                 anchors.fill: parent
                 hoverEnabled: true
                 acceptedButtons: Qt.LeftButton | Qt.RightButton | Qt.MiddleButton
+                cursorShape: Qt.ArrowCursor
             }
 
             Row {
@@ -301,14 +384,14 @@ PanelWindow {
                 spacing: 6
 
                 Repeater {
-                    model: root.modes
+                    model: root.controller.modes
 
                     delegate: Rectangle {
                         id: modeButton
                         required property var modelData
                         required property int index
 
-                        readonly property bool isActive: index === root.selectedIndex
+                        readonly property bool isActive: modelData.id === root.controller.activeMode
                         readonly property bool isHovered: modeMouse.containsMouse
 
                         width: 42
@@ -341,12 +424,12 @@ PanelWindow {
                             acceptedButtons: Qt.LeftButton
                             cursorShape: Qt.PointingHandCursor
 
-                            onEntered: root.hoveredIndex = modeButton.index
+                            onEntered: root.hoveredPillIndex = modeButton.index
                             onExited: {
-                                if (root.hoveredIndex === modeButton.index)
-                                    root.hoveredIndex = -1;
+                                if (root.hoveredPillIndex === modeButton.index)
+                                    root.hoveredPillIndex = -1;
                             }
-                            onClicked: root.triggerMode(modeButton.index)
+                            onClicked: root.controller.setMode(modeButton.modelData.id)
                         }
                     }
                 }
