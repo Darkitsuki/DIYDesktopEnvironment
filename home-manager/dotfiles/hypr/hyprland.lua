@@ -123,7 +123,7 @@ hl.on("hyprland.start", function ()
 --   hl.exec_cmd("steam -silent")
   -- hyprpolkitagent managed via systemd user unit: hyprpolkitagent.service
   hl.exec_cmd("xsettingsd")
-  hl.exec_cmd("hyprctl setcursor Moga-Dark 24")
+  hl.exec_cmd("hyprctl setcursor Moga-Black 24")
 
   hl.exec_cmd("fcitx5 -d")
 
@@ -138,9 +138,9 @@ end)
 
 -- See https://wiki.hypr.land/Configuring/Advanced-and-Cool/Environment-variables/
 
-hl.env("XCURSOR_THEME", "Moga-Dark")
+hl.env("XCURSOR_THEME", "Moga-Black")
 hl.env("XCURSOR_SIZE", "24")
-hl.env("HYPRCURSOR_THEME", "Moga-Dark")
+hl.env("HYPRCURSOR_THEME", "Moga-Black")
 hl.env("HYPRCURSOR_SIZE", "24")
 
 -----------------------
