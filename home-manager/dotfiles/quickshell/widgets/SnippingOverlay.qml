@@ -177,7 +177,7 @@ PanelWindow {
     }
 
     screen: modelData
-    visible: !root.controller.forceHideNow && (root.controller.isOpen || root.controller.isPreCapturing)
+    visible: !root.controller.forceHideNow && root.controller.isOpen
     color: "transparent"
 
     WlrLayershell.namespace: "quickshell-snipping"
@@ -310,7 +310,7 @@ PanelWindow {
         MouseArea {
             id: canvasMouse
             anchors.fill: parent
-            enabled: root.controller.isOpen || root.controller.isPreCapturing
+            enabled: root.controller.isOpen
             hoverEnabled: true
             preventStealing: true
             acceptedButtons: Qt.LeftButton | Qt.RightButton

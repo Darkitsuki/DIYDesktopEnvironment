@@ -24,7 +24,6 @@ ShellRoot {
 
         property bool isOpen: false
         property bool isOpening: false
-        property bool isPreCapturing: false
         property bool forceHideNow: true
         property bool freezeActive: false
         property string activeMode: "region"
@@ -109,7 +108,7 @@ ShellRoot {
             Quickshell.execDetached([
                 "sh",
                 "-c",
-                "hyprctl eval \"hl.config({ cursor = { invisible = true, no_hardware_cursors = 0 } })\" >/dev/null 2>&1 || true; pkill -x hyprpicker 2>/dev/null || true; sleep 0.025; ppm=\"${XDG_RUNTIME_DIR:-/tmp}/qs-snipping-freeze.ppm\"; rm -f \"$ppm\"; grim -t ppm \"$ppm\" >/dev/null 2>&1 || rm -f \"$ppm\"; exec hyprpicker -r -z >/dev/null 2>&1"
+                "hyprctl eval \"hl.config({ cursor = { invisible = true, no_hardware_cursors = 0 } })\" >/dev/null 2>&1 || true; pkill -x hyprpicker 2>/dev/null || true; sleep 0.05; ppm=\"${XDG_RUNTIME_DIR:-/tmp}/qs-snipping-freeze.ppm\"; rm -f \"$ppm\"; grim -t ppm \"$ppm\" >/dev/null 2>&1 || rm -f \"$ppm\"; exec hyprpicker -r -z >/dev/null 2>&1"
             ]);
             freezeActive = true;
         }
@@ -125,7 +124,6 @@ ShellRoot {
 
         function openOverlay() {
             captureTimer.stop();
-            startFreezeTimer.stop();
             mapAfterFreezeTimer.stop();
             userSwitchedMode = false;
             pendingSubcommand = "";
@@ -134,14 +132,11 @@ ShellRoot {
             initialCursorY = -1;
             isOpen = false;
             isOpening = true;
-            // Phase 1: map 100% transparent BlankCursor pass to erase any idle software cursor on static apps.
-            isPreCapturing = true;
-            forceHideNow = false;
+            forceHideNow = true;
 
             const mon = Hyprland.focusedMonitor;
             focusedMonitorName = mon ? mon.name : "";
 
-            setCursorCaptureSafe(true);
             loadSavedMode();
             if (!monitorsProc.running)
                 monitorsProc.running = true;
@@ -150,13 +145,12 @@ ShellRoot {
             if (!cursorPosProc.running)
                 cursorPosProc.running = true;
 
-            startFreezeTimer.restart();
+            startFreeze();
+            mapAfterFreezeTimer.restart();
         }
 
         function closeOverlay() {
             isOpening = false;
-            isPreCapturing = false;
-            startFreezeTimer.stop();
             mapAfterFreezeTimer.stop();
             captureTimer.stop();
             pendingSubcommand = "";
@@ -167,7 +161,7 @@ ShellRoot {
         }
 
         function toggleOverlay() {
-            if (isOpen || isOpening || isPreCapturing || startFreezeTimer.running || mapAfterFreezeTimer.running)
+            if (isOpen || isOpening || mapAfterFreezeTimer.running)
                 closeOverlay();
             else
                 openOverlay();
@@ -177,8 +171,6 @@ ShellRoot {
             if (pendingSubcommand !== "")
                 return;
             isOpening = false;
-            isPreCapturing = false;
-            startFreezeTimer.stop();
             mapAfterFreezeTimer.stop();
             pendingSubcommand = subcommand;
             pendingArg = arg || "";
@@ -321,28 +313,13 @@ ShellRoot {
         }
 
         Timer {
-            id: startFreezeTimer
-            interval: 45
-            repeat: false
-            onTriggered: {
-                if (!snippingController.isOpening)
-                    return;
-                snippingController.isPreCapturing = false;
-                snippingController.forceHideNow = true;
-                snippingController.startFreeze();
-                mapAfterFreezeTimer.restart();
-            }
-        }
-
-        Timer {
             id: mapAfterFreezeTimer
-            interval: 130
+            interval: 140
             repeat: false
             onTriggered: {
                 if (!snippingController.isOpening)
                     return;
                 snippingController.isOpening = false;
-                snippingController.isPreCapturing = false;
                 snippingController.forceHideNow = false;
                 snippingController.isOpen = true;
                 snippingController.setCursorCaptureSafe(false);
