@@ -344,18 +344,22 @@ PanelWindow {
                     if (!root.isDragging)
                         return;
                     root.isDragging = false;
+                    root.dragCurrentX = Math.max(0, Math.min(root.width, mouse.x));
+                    root.dragCurrentY = Math.max(0, Math.min(root.height, mouse.y));
                     const sx = Math.min(root.dragStartX, root.dragCurrentX);
                     const sy = Math.min(root.dragStartY, root.dragCurrentY);
-                    const sw = Math.abs(root.dragCurrentX - root.dragStartX);
-                    const sh = Math.abs(root.dragCurrentY - root.dragStartY);
-                    if (sw < 4 || sh < 4)
+                    const dragW = Math.abs(root.dragCurrentX - root.dragStartX);
+                    const dragH = Math.abs(root.dragCurrentY - root.dragStartY);
+                    if (dragW < 8 || dragH < 8) {
+                        root.controller.closeOverlay();
                         return;
+                    }
 
                     const mon = root.monitorInfo;
                     const gx = Math.round(mon.x + sx);
                     const gy = Math.round(mon.y + sy);
-                    const gw = Math.round(sw);
-                    const gh = Math.round(sh);
+                    const gw = Math.round(dragW);
+                    const gh = Math.round(dragH);
                     root.controller.triggerCapture("capture-region", gx + "," + gy + " " + gw + "x" + gh);
                 } else if (mode === "window") {
                     const win = root.hoveredWindowRect;
