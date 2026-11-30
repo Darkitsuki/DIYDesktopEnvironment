@@ -195,7 +195,8 @@ def extract_usage_items(
                     quota_entries.append((group_prio, win_order, str(bucket_id), group, label, amount, False))
 
     quota_entries.sort(key=lambda item: (item[0], item[1], item[2]))
-    quota_items = [(group, label, val, is_frac) for _, _, _, group, label, val, is_frac in quota_entries]
+    active_entries = [item for item in quota_entries if item[3] == active_group] or quota_entries
+    quota_items = [(group, label, val, is_frac) for _, _, _, group, label, val, is_frac in active_entries]
     return ctx_item, quota_items
 
 
@@ -222,8 +223,14 @@ def assemble_line(segments: list[tuple[str, str]]) -> tuple[str, str]:
     return plain, colored
 
 
+def right_align(plain: str, colored: str, max_len: int) -> str:
+    """Right-align colored statusline within max_len columns."""
+    pad = max(0, max_len - len(plain))
+    return f"{' ' * pad}{colored}"
+
+
 def build_statusline(payload: dict[str, Any]) -> str:
-    """Build single-line Codex-style statusline fitted to terminal_width."""
+    """Build single-line right-aligned Codex-style statusline fitted to terminal_width."""
     cols = int(payload.get("terminal_width") or 120)
     max_len = max(24, cols - 2)
 
@@ -240,30 +247,23 @@ def build_statusline(payload: dict[str, Any]) -> str:
         return text, f"{GREEN}{text}{RESET}"
 
     ctx_item, quota_items = extract_usage_items(payload)
-    active_group = active_model_group(payload)
-    primary_items = [q for q in quota_items if q[0] == active_group] or quota_items
 
-    def fmt_items(items: list[tuple[str, str, float, bool]], primary_left: bool, secondary_left: bool) -> list[tuple[str, str]]:
-        return [
-            render_usage_segment(label, val, is_frac, with_left=(primary_left if grp == active_group else secondary_left))
-            for grp, label, val, is_frac in items
-        ]
+    def fmt_items(items: list[tuple[str, str, float, bool]], with_left: bool) -> list[tuple[str, str]]:
+        return [render_usage_segment(label, val, is_frac, with_left=with_left) for _, label, val, is_frac in items]
 
     candidates: list[list[tuple[str, str]]] = []
     ctx_seg = [render_usage_segment(ctx_item[1], ctx_item[2], ctx_item[3], with_left=True)] if ctx_item else []
 
-    # 0. Full: Model · cwd (branch) · ctx % left · all quotas with 'left'
-    candidates.append([model_seg, make_cwd_seg(False)] + ctx_seg + fmt_items(quota_items, True, True))
+    # 0. Full: Model · cwd (branch) · ctx % left · active model quotas % left
+    candidates.append([model_seg, make_cwd_seg(False)] + ctx_seg + fmt_items(quota_items, True))
 
-    # 1. Keep ctx + all quotas, drop 'left' on secondary group
+    # 1. Drop ctx, keep active model quotas (+ 'left')
     if quota_items:
-        candidates.append([model_seg, make_cwd_seg(False)] + ctx_seg + fmt_items(quota_items, True, False))
-        # 2. Drop ctx, keep all quotas (primary with 'left', secondary compact)
-        candidates.append([model_seg, make_cwd_seg(False)] + fmt_items(quota_items, True, False))
-        # 3. Active model group quotas only (+ 'left')
-        candidates.append([model_seg, make_cwd_seg(False)] + fmt_items(primary_items, True, True))
+        candidates.append([model_seg, make_cwd_seg(False)] + fmt_items(quota_items, True))
+        # 2. Drop 'left' on quotas
+        candidates.append([model_seg, make_cwd_seg(False)] + fmt_items(quota_items, False))
 
-    # 4. Lowest/most critical bucket only
+    # 3. Lowest/most critical bucket only
     frac_quotas = [q for q in quota_items if q[3]]
     critical = min(frac_quotas, key=lambda q: q[2]) if frac_quotas else (quota_items[0] if quota_items else ctx_item)
     if critical:
@@ -276,11 +276,11 @@ def build_statusline(payload: dict[str, Any]) -> str:
     for segs in candidates:
         plain, colored = assemble_line(segs)
         if plain and len(plain) <= max_len:
-            return colored
+            return right_align(plain, colored, max_len)
 
     plain, colored = assemble_line(candidates[-1])
     if len(plain) <= max_len:
-        return colored
+        return right_align(plain, colored, max_len)
     return plain[: max_len - 1] + "…"
 
 
