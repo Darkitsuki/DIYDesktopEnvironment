@@ -428,6 +428,20 @@ RowLayout {
                     implicitWidth: 22
                     implicitHeight: 22
 
+                    function openMenu() {
+                        if (!trayItem.modelData.hasMenu || !root.parentWindow)
+                            return;
+
+                        // display() takes coordinates relative to its parent window.
+                        // itemPosition() keeps the DBusMenu correctly placed on Wayland.
+                        const position = root.parentWindow.itemPosition(trayItem);
+                        trayItem.modelData.display(
+                            root.parentWindow,
+                            Math.round(position.x),
+                            Math.round(position.y + trayItem.height)
+                        );
+                    }
+
                     IconImage {
                         id: trayIcon
                         anchors.centerIn: parent
@@ -454,12 +468,16 @@ RowLayout {
 
                         onClicked: function(mouse) {
                             if (mouse.button === Qt.LeftButton) {
-                                trayItem.modelData.activate();
+                                if ((trayItem.modelData.onlyMenu
+                                        || typeof trayItem.modelData.activate !== "function")
+                                    && trayItem.modelData.hasMenu)
+                                    trayItem.openMenu();
+                                else
+                                    trayItem.modelData.activate();
                             } else if (mouse.button === Qt.MiddleButton) {
                                 trayItem.modelData.secondaryActivate();
-                            } else if (mouse.button === Qt.RightButton && trayItem.modelData.hasMenu && root.parentWindow) {
-                                const pos = root.parentWindow.itemPosition(trayItem);
-                                trayItem.modelData.display(root.parentWindow, Math.round(pos.x), Math.round(pos.y + trayItem.height));
+                            } else if (mouse.button === Qt.RightButton) {
+                                trayItem.openMenu();
                             }
                         }
                     }
