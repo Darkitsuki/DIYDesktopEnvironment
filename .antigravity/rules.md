@@ -17,6 +17,7 @@ Load domain rules from `$HOME/.config/.antigravity/rules/` only when editing tha
 | `home-manager/dotfiles/xdg-desktop-portal/` | `~/.config/xdg-desktop-portal` (`mkOutOfStoreSymlink`) | `hyprland;gtk` portal routing and filechooser backend |
 | `home-manager/dotfiles/mangohud/MangoHud.conf` | `~/.config/mangohud/MangoHud.conf` (`mkOutOfStoreSymlink`) | Compact top-left Catppuccin Mocha game telemetry HUD (`Shift_R+F12`) |
 | `home-manager/dotfiles/brave-flags.conf` | `~/.config/brave-flags.conf` (`mkOutOfStoreSymlink`) | Ozone Wayland + VA-API zero-copy decode flags |
+| `home-manager/dotfiles/antigravity-cli/` | `~/.gemini/antigravity-cli/statusline.py` (`home.file` `mkOutOfStoreSymlink`) | Minimalist Codex-style Catppuccin Mocha statusline for Antigravity CLI |
 | `systemd/user/` | Live units (gitignored via `systemd/`) | `quickshell.service`, `ags.service`, `rclone-*.service/.timer`, `sd-card-automount.service` |
 | `$HOME/.local/bin/` | External scripts (outside repo) | Sync (`sync-config-gdrive.sh`, `mirror-gdrive-sd.sh`, `gdrive-emblems.py`), screenshot/HDR/clipboard helpers |
 
