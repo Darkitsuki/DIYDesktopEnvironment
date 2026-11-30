@@ -425,20 +425,24 @@ RowLayout {
                         ? ""
                         : "󰀻"
 
-                    implicitWidth: 22
-                    implicitHeight: 22
+                    width: 22
+                    height: 22
+                    implicitWidth: width
+                    implicitHeight: height
+                    z: 10
 
                     function openMenu() {
                         if (!trayItem.modelData.hasMenu || !root.parentWindow)
                             return;
 
-                        // display() takes coordinates relative to its parent window.
-                        // itemPosition() keeps the DBusMenu correctly placed on Wayland.
-                        const position = root.parentWindow.itemPosition(trayItem);
+                        // display() creates the native Wayland popup relative to
+                        // the PanelWindow. mapToItem(null, ...) is in window
+                        // coordinates, so Hyprland can position it correctly.
+                        const position = trayItem.mapToItem(null, 0, trayItem.height);
                         trayItem.modelData.display(
                             root.parentWindow,
                             Math.round(position.x),
-                            Math.round(position.y + trayItem.height)
+                            Math.round(position.y)
                         );
                     }
 
@@ -462,6 +466,7 @@ RowLayout {
 
                     MouseArea {
                         anchors.fill: parent
+                        z: 1
                         hoverEnabled: true
                         cursorShape: Qt.PointingHandCursor
                         acceptedButtons: Qt.LeftButton | Qt.RightButton | Qt.MiddleButton
@@ -477,7 +482,10 @@ RowLayout {
                             } else if (mouse.button === Qt.MiddleButton) {
                                 trayItem.modelData.secondaryActivate();
                             } else if (mouse.button === Qt.RightButton) {
-                                trayItem.openMenu();
+                                if (trayItem.modelData.hasMenu)
+                                    trayItem.openMenu();
+                                else
+                                    trayItem.modelData.activate();
                             }
                         }
                     }
