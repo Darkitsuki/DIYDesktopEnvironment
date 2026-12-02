@@ -620,6 +620,17 @@ hl.window_rule({
 })
 
 hl.window_rule({
+    name = "wuwa-launcher-float",
+    match = {
+        class = "^steam_app_3513350$",
+        title = "^Wine Desktop$",
+    },
+    float = true,
+    center = true,
+    size = { 1280, 720 },
+})
+
+hl.window_rule({
   name = "nautilus-default-float",
   match = { class = "^(org\\.gnome\\.Nautilus)$" },
   float = true,
