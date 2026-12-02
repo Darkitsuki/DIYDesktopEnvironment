@@ -1,0 +1,26 @@
+{
+  "$schema": "https://opencode.ai/v2/cli.json",
+  "theme": {
+    "name": "tokyonight",
+    "mode": "system"
+  },
+  "animations": true,
+  "session": {
+    "sidebar": "auto",
+    "thinking": "show",
+    "markdown": "rendered",
+    "verbosity": "high",
+    "image_preview": true,
+    "new_location": "launch",
+    "permissions": "autoaccept",
+    "scrollbar": true
+  },
+  "tabs": {
+    "mode": "on",
+    "indicators": "numbers",
+    "scope": "global"
+  },
+  "diffs": {
+    "single": false
+  }
+}

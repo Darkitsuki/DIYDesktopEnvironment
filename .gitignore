@@ -23,6 +23,11 @@ rclone/rclone.conf
 # === Credentials & Secrets (NEVER PUSH TO GITHUB) ===
 antigravity/plugin-secrets.json
 antigravity/credential-user-scope
+opencode/service.json
+opencode/*auth*
+opencode/*secret*
+opencode/*token*
+opencode/*credential*
 gh/
 gh/hosts.yml
 **/*secret*
@@ -45,6 +50,9 @@ Antigravity/
 Antigravity IDE/
 CurseForge/
 ow-electron/
+opencode/node_modules/
+opencode/logs/
+opencode/cache/
 Code/Cache/
 Code/CachedData/
 Code/CachedExtensionVSIXs/

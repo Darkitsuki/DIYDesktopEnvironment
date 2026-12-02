@@ -5,6 +5,10 @@ Antigravity IDE/**
 CurseForge/**
 Kingsoft/**
 ow-electron/**
+opencode/service.json
+opencode/node_modules/**
+opencode/logs/**
+opencode/cache/**
 
 # Generic Electron/Chromium volatile caches & runtime subdirectories
 **/Cache/**
