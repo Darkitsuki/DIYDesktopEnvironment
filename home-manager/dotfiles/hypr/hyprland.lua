@@ -627,7 +627,7 @@ hl.window_rule({
     },
     float = true,
     center = true,
-    size = { 1280, 720 },
+    size = { 1280, 780 },
 })
 
 hl.window_rule({
