@@ -615,8 +615,11 @@ hl.window_rule({
 
 hl.window_rule({
     name = "steam-games-immediate-tearing",
-    match = { class = "^steam_app_.*$" },
+    match = { class = "^(steam_app_.*|gamescope|\\.gamescope-wrapped|.*\\.exe)$" },
     immediate = true,
+    no_blur = true,
+    no_anim = true,
+    no_shadow = true,
 })
 
 hl.window_rule({
