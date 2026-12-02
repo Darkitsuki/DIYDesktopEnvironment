@@ -2,6 +2,9 @@ BraveSoftware/**
 Antigravity/**
 antigravity/**
 Antigravity IDE/**
+CurseForge/**
+Kingsoft/**
+ow-electron/**
 
 # Generic Electron/Chromium volatile caches & runtime subdirectories
 **/Cache/**
@@ -38,7 +41,16 @@ fcitx/dbus/**
 
 # VS Code volatile Electron/Chromium state & local history
 Code/User/History/**
+Code/User/globalStorage/**
 Code/Backups/**
+Code/CachedProfilesData/**
+Code/CachedConfigurations/**
+Code/agentSessionData/**
+Code/agentPlugins/**
+Code/Dictionaries/**
+Code/Workspaces/**
+Code/Cookies*
+Code/Preferences
 Code/Local Storage/**
 Code/Session Storage/**
 Code/Shared Dictionary/**
@@ -51,3 +63,7 @@ Code/Trust Tokens*
 Code/SharedStorage*
 Code/.org.chromium.Chromium.*
 *.log
+*.bak
+*.bak/**
+*.vscdb*
+*.sqlite*

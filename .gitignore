@@ -60,6 +60,14 @@ Code/Shared Dictionary/
 Code/blob_storage/
 Code/Crashpad/
 Code/agent-host/
+Code/CachedProfilesData/
+Code/CachedConfigurations/
+Code/agentSessionData/
+Code/agentPlugins/
+Code/Dictionaries/
+Code/Workspaces/
+Code/Cookies*
+Code/Preferences
 Code/User/workspaceStorage/
 Code/User/History/
 Code/User/globalStorage/
