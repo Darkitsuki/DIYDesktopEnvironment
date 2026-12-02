@@ -101,7 +101,7 @@ home-manager/dotfiles/gtk-3.0/bookmarks
 /xdg-desktop-portal
 /quickshell
 /environment.d/10-home-manager.conf
-/MangoHud/
+# /MangoHud/
 /brave-flags.conf
 /kitty
 /mangohud/
