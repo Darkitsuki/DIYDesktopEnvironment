@@ -4,8 +4,8 @@ import Quickshell
 import Quickshell.Hyprland
 import Quickshell.Io
 import Quickshell.Services.Mpris
-import Quickshell.Wayland
 import Quickshell.Widgets
+import Quickshell.Wayland
 import QtQuick
 import QtQuick.Layouts
 import ".."
@@ -15,11 +15,15 @@ PanelWindow {
 
     required property var modelData
 
-    property string preferredDbusName: ""
+    property string selectedPlayerIdentity: ""
     property bool hasCava: false
     property bool expanded: false
-    property var spectrumLevels: [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]
+    property var spectrumLevels: [
+        0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+        0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0
+    ]
     property real fallbackPhase: 0
+    property var trackHistory: []
 
     readonly property string screenName: (modelData && modelData.name) ? modelData.name : ""
 
@@ -55,9 +59,9 @@ PanelWindow {
 
     readonly property var activePlayer: {
         const list = root.availablePlayers;
-        if (root.preferredDbusName.length > 0) {
+        if (root.selectedPlayerIdentity.length > 0) {
             for (let i = 0; i < list.length; i++) {
-                if (list[i].dbusName === root.preferredDbusName)
+                if (list[i].identity === root.selectedPlayerIdentity)
                     return list[i];
             }
         }
@@ -74,21 +78,31 @@ PanelWindow {
 
     readonly property bool hasActiveMedia: activePlayer !== null
     readonly property bool isPlaying: activePlayer !== null && activePlayer.playbackState === MprisPlaybackState.Playing
+    readonly property string currentTrackTitle: (activePlayer && activePlayer.trackTitle) ? activePlayer.trackTitle.trim() : ""
 
-    function cyclePlayer() {
-        const list = root.availablePlayers;
-        if (list.length <= 1)
+    function recordTrack() {
+        const title = root.currentTrackTitle;
+        if (!title || !root.activePlayer)
             return;
-        let idx = -1;
-        for (let i = 0; i < list.length; i++) {
-            if (list[i] === root.activePlayer) {
-                idx = i;
-                break;
-            }
+        const artist = (root.activePlayer.trackArtist) ? root.activePlayer.trackArtist.trim() : "";
+        const identity = (root.activePlayer.identity) ? root.activePlayer.identity : "Media";
+
+        const next = [{
+            title: title,
+            artist: artist,
+            playerIdentity: identity
+        }];
+        for (let i = 0; i < root.trackHistory.length && next.length < 12; i++) {
+            const item = root.trackHistory[i];
+            if (item.title === title && item.artist === artist && item.playerIdentity === identity)
+                continue;
+            next.push(item);
         }
-        const nextIdx = (idx + 1) % list.length;
-        root.preferredDbusName = list[nextIdx].dbusName;
+        root.trackHistory = next;
     }
+
+    onCurrentTrackTitleChanged: root.recordTrack()
+    onActivePlayerChanged: root.recordTrack()
 
     function formatTime(sec) {
         if (isNaN(sec) || sec < 0)
@@ -140,13 +154,17 @@ PanelWindow {
     }
 
     onIsPlayingChanged: {
-        if (!isPlaying)
-            root.spectrumLevels = [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0];
+        if (!isPlaying) {
+            root.spectrumLevels = [
+                0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+                0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0
+            ];
+        }
     }
 
     screen: modelData
-    implicitWidth: 420
-    implicitHeight: 220
+    implicitWidth: 560
+    implicitHeight: 260
     color: "transparent"
 
     WlrLayershell.namespace: "quickshell-media-island"
@@ -169,7 +187,7 @@ PanelWindow {
     }
 
     // -------------------------------------------------------------------------
-    // Cava Availability & Live 20-Bar Spectrum Process (active only when playing)
+    // Cava Availability & Live 32-Bar Spectrum Process (active only when playing)
     // -------------------------------------------------------------------------
     Process {
         id: cavaCheckProc
@@ -185,7 +203,7 @@ PanelWindow {
         running: root.isPlaying && root.hasCava
         command: [
             "sh", "-c",
-            "printf '[general]\\nbars = 20\\nframerate = 30\\n[output]\\nmethod = raw\\nraw_target = /dev/stdout\\ndata_format = ascii\\nascii_max_range = 100\\n' | exec cava -p /dev/stdin"
+            "printf '[general]\\nbars = 32\\nframerate = 30\\n[output]\\nmethod = raw\\nraw_target = /dev/stdout\\ndata_format = ascii\\nascii_max_range = 100\\n' | exec cava -p /dev/stdin"
         ]
         stdout: SplitParser {
             onRead: function(line) {
@@ -194,7 +212,7 @@ PanelWindow {
                     return;
                 const parts = raw.split(";");
                 const next = [];
-                for (let i = 0; i < 20; i++) {
+                for (let i = 0; i < 32; i++) {
                     const val = i < parts.length ? parseInt(parts[i], 10) : 0;
                     next.push(isNaN(val) ? 0 : Math.max(0, Math.min(1, val / 100)));
                 }
@@ -211,9 +229,9 @@ PanelWindow {
         onTriggered: {
             root.fallbackPhase += 0.35;
             const next = [];
-            for (let i = 0; i < 20; i++) {
-                const centerWeight = 1.0 - Math.abs(i - 9.5) / 13.0;
-                const wave = 0.5 + 0.5 * Math.sin(root.fallbackPhase + i * 0.5);
+            for (let i = 0; i < 32; i++) {
+                const centerWeight = 1.0 - Math.abs(i - 15.5) / 21.0;
+                const wave = 0.5 + 0.5 * Math.sin(root.fallbackPhase + i * 0.42);
                 next.push(Math.max(0.12, Math.min(1.0, wave * centerWeight)));
             }
             root.spectrumLevels = next;
@@ -260,16 +278,12 @@ PanelWindow {
         anchors.horizontalCenter: parent.horizontalCenter
         y: 1
         clip: true
-        width: root.expanded ? 400 : 156
-        height: root.expanded ? Math.max(178, mediaContentLoader.implicitHeight + 28) : Theme.pillHeight
+        width: root.expanded ? 540 : 240
+        height: root.expanded ? 236 : Theme.pillHeight
         radius: Theme.radiusLg
-        color: root.expanded
-            ? Theme.surfaceElevated
-            : (islandHover.hovered ? Theme.surfaceHover : Theme.surfaceTranslucent)
+        color: root.expanded ? Theme.surfaceElevated : "transparent"
         border.width: Theme.borderWidth
-        border.color: (root.expanded || islandHover.hovered || root.isPlaying)
-            ? Theme.accent
-            : Theme.glassBorder
+        border.color: root.expanded ? Theme.borderColor : "transparent"
 
         opacity: root.hasActiveMedia ? 1.0 : 0.0
         scale: root.hasActiveMedia
@@ -302,14 +316,14 @@ PanelWindow {
         }
 
         // ---------------------------------------------------------------------
-        // Collapsed Mode: 20-Bar Live Sound Visualizer
+        // Collapsed Mode: Borderless 32-Bar Live Sound Visualizer
         // ---------------------------------------------------------------------
         Row {
             id: vizRow
             anchors.horizontalCenter: parent.horizontalCenter
             y: Math.round((Theme.pillHeight - height) / 2)
             spacing: 3
-            height: 16
+            height: 24
             opacity: root.expanded ? 0.0 : 1.0
             visible: opacity > 0.01
 
@@ -318,19 +332,19 @@ PanelWindow {
             }
 
             Repeater {
-                model: 20
+                model: 32
 
                 delegate: Rectangle {
                     id: vizBar
                     required property int index
 
                     readonly property real level: root.spectrumLevels[index] || 0
-                    readonly property bool isCenterBand: index >= 7 && index <= 12
+                    readonly property bool isCenterBand: index >= 11 && index <= 20
 
-                    width: 3
-                    radius: 1.5
+                    width: 4
+                    radius: 2
                     anchors.verticalCenter: parent.verticalCenter
-                    height: root.isPlaying ? Math.max(3, Math.round(3 + level * 13)) : 3
+                    height: root.isPlaying ? Math.max(3, Math.round(3 + level * 21)) : 3
                     color: {
                         if (!root.isPlaying)
                             return Theme.overlay1;
@@ -388,12 +402,12 @@ PanelWindow {
         }
 
         // ---------------------------------------------------------------------
-        // Expanded Mode: Media Player Controls
+        // Expanded Mode: Media Controls + Players & Recent Side Panel
         // ---------------------------------------------------------------------
         LazyTransitionLoader {
             id: mediaContentLoader
-            anchors.centerIn: parent
-            width: 372
+            anchors.fill: parent
+            anchors.margins: 14
             shouldBeActive: root.expanded && root.hasActiveMedia
 
             sourceComponent: Component {
@@ -412,81 +426,95 @@ PanelWindow {
                     readonly property double trackPos: (player && player.position >= 0) ? player.position : 0
                     readonly property real progressRatio: trackLen > 0 ? Math.max(0, Math.min(1, trackPos / trackLen)) : 0
 
-                    width: 372
-                    spacing: 14
+                    spacing: 12
 
-                    // Left: 108x108 Album Art
-                    ClippingRectangle {
-                        id: artFrame
-                        Layout.preferredWidth: 108
-                        Layout.preferredHeight: 108
-                        Layout.alignment: Qt.AlignVCenter
-                        radius: Theme.radiusMd
-                        color: Theme.surface0
-                        border.width: root.isPlaying ? 1.5 : 1
-                        border.color: root.isPlaying ? Theme.accent : Theme.glassBorder
-
-                        Behavior on border.color {
-                            CAnim { kind: "effects" }
-                        }
-
-                        Image {
-                            id: artImage
-                            anchors.fill: parent
-                            source: (cardRow.player && cardRow.player.trackArtUrl) ? cardRow.player.trackArtUrl : ""
-                            fillMode: Image.PreserveAspectCrop
-                            asynchronous: true
-                        }
-
-                        Text {
-                            anchors.centerIn: parent
-                            visible: artImage.status !== Image.Ready
-                            text: "󰎈"
-                            font.family: Theme.fontFamily
-                            font.pixelSize: 32
-                            color: Theme.overlay1
-                        }
-                    }
-
-                    // Right: Metadata, Seek Bar, Controls, Player Chip
+                    // ---------------------------------------------------------
+                    // Left / Main Player Column (~330px)
+                    // ---------------------------------------------------------
                     ColumnLayout {
                         Layout.fillWidth: true
-                        Layout.alignment: Qt.AlignVCenter
-                        spacing: 6
+                        Layout.fillHeight: true
+                        spacing: 10
 
-                        Text {
-                            Layout.fillWidth: true
-                            text: cardRow.titleText
-                            elide: Text.ElideRight
-                            font.family: Theme.fontFamilySans
-                            font.pixelSize: Theme.fontSizeLg
-                            font.weight: Font.Bold
-                            color: Theme.text
-                        }
-
-                        Text {
-                            Layout.fillWidth: true
-                            text: cardRow.artistText
-                            elide: Text.ElideRight
-                            font.family: Theme.fontFamilySans
-                            font.pixelSize: Theme.fontSizeSm
-                            color: Theme.subtext1
-                        }
-
-                        Text {
-                            visible: cardRow.albumText.length > 0
-                            Layout.fillWidth: true
-                            text: cardRow.albumText
-                            elide: Text.ElideRight
-                            font.family: Theme.fontFamilySans
-                            font.pixelSize: Theme.fontSizeXs
-                            color: Theme.overlay1
-                        }
-
-                        // Progress / Seek Row
+                        // Art + Metadata
                         RowLayout {
                             Layout.fillWidth: true
-                            Layout.topMargin: 2
+                            Layout.fillHeight: true
+                            spacing: 12
+
+                            ClippingRectangle {
+                                id: artFrame
+                                Layout.preferredWidth: 124
+                                Layout.preferredHeight: 124
+                                Layout.alignment: Qt.AlignVCenter
+                                radius: Theme.radiusMd
+                                color: Theme.surface0
+                                border.width: root.isPlaying ? 1.5 : 1
+                                border.color: root.isPlaying ? Theme.accent : Theme.glassBorder
+
+                                Behavior on border.color {
+                                    CAnim { kind: "effects" }
+                                }
+
+                                Image {
+                                    id: artImage
+                                    anchors.fill: parent
+                                    source: (cardRow.player && cardRow.player.trackArtUrl) ? cardRow.player.trackArtUrl : ""
+                                    fillMode: Image.PreserveAspectCrop
+                                    asynchronous: true
+                                }
+
+                                Text {
+                                    anchors.centerIn: parent
+                                    visible: artImage.status !== Image.Ready
+                                    text: "󰎈"
+                                    font.family: Theme.fontFamily
+                                    font.pixelSize: 36
+                                    color: Theme.overlay1
+                                }
+                            }
+
+                            ColumnLayout {
+                                Layout.fillWidth: true
+                                Layout.alignment: Qt.AlignVCenter
+                                spacing: 4
+
+                                Text {
+                                    Layout.fillWidth: true
+                                    text: cardRow.titleText
+                                    wrapMode: Text.WordWrap
+                                    maximumLineCount: 2
+                                    elide: Text.ElideRight
+                                    font.family: Theme.fontFamilySans
+                                    font.pixelSize: Theme.fontSizeLg
+                                    font.weight: Font.Bold
+                                    color: Theme.text
+                                }
+
+                                Text {
+                                    Layout.fillWidth: true
+                                    text: cardRow.artistText
+                                    elide: Text.ElideRight
+                                    font.family: Theme.fontFamilySans
+                                    font.pixelSize: Theme.fontSizeSm
+                                    color: Theme.subtext1
+                                }
+
+                                Text {
+                                    visible: cardRow.albumText.length > 0
+                                    Layout.fillWidth: true
+                                    text: cardRow.albumText
+                                    elide: Text.ElideRight
+                                    font.family: Theme.fontFamilySans
+                                    font.pixelSize: Theme.fontSizeXs
+                                    color: Theme.overlay1
+                                }
+                            }
+                        }
+
+                        // Interactive Progress / Seek Bar
+                        RowLayout {
+                            Layout.fillWidth: true
                             spacing: 8
 
                             Text {
@@ -499,7 +527,7 @@ PanelWindow {
                             Item {
                                 id: seekBar
                                 Layout.fillWidth: true
-                                implicitHeight: 16
+                                implicitHeight: 18
 
                                 readonly property bool seekable: cardRow.player !== null
                                     && cardRow.player.canSeek
@@ -509,8 +537,8 @@ PanelWindow {
                                     anchors.verticalCenter: parent.verticalCenter
                                     anchors.left: parent.left
                                     anchors.right: parent.right
-                                    height: 5
-                                    radius: 2.5
+                                    height: 6
+                                    radius: 3
                                     color: Theme.surface1
 
                                     Rectangle {
@@ -524,7 +552,7 @@ PanelWindow {
                                 Rectangle {
                                     visible: seekBar.seekable
                                     width: 4
-                                    height: 12
+                                    height: 13
                                     radius: 2
                                     anchors.verticalCenter: parent.verticalCenter
                                     x: Math.max(0, Math.min(parent.width - width, parent.width * cardRow.progressRatio - width / 2))
@@ -541,6 +569,7 @@ PanelWindow {
                                             return;
                                         const ratio = Math.max(0, Math.min(1, mouseX / seekBar.width));
                                         cardRow.player.position = ratio * cardRow.trackLen;
+                                        cardRow.player.positionChanged();
                                     }
 
                                     onPressed: function(mouse) { seekAt(mouse.x); }
@@ -559,44 +588,52 @@ PanelWindow {
                             }
                         }
 
-                        // Controls Row
+                        // Smart Transport Controls Row (Zero Dead Buttons)
                         RowLayout {
                             Layout.fillWidth: true
-                            Layout.topMargin: 2
                             spacing: 6
 
-                            // Shuffle
+                            // Left Outer Slot: Shuffle OR -10s Seek
                             Rectangle {
-                                readonly property bool supported: cardRow.player !== null && cardRow.player.shuffleSupported
-                                readonly property bool active: supported && cardRow.player.shuffle
+                                readonly property bool useShuffle: cardRow.player !== null && cardRow.player.shuffleSupported
+                                readonly property bool useSkipBack: !useShuffle && cardRow.player !== null && cardRow.player.canSeek && cardRow.trackLen > 0
+                                readonly property bool enabledBtn: useShuffle || useSkipBack
+                                readonly property bool activeShuffle: useShuffle && cardRow.player.shuffle
 
-                                implicitWidth: 28
-                                implicitHeight: 28
+                                implicitWidth: useSkipBack ? 34 : 30
+                                implicitHeight: 30
                                 radius: Theme.radiusSm
-                                opacity: supported ? 1.0 : 0.35
-                                scale: shuffleMouse.pressed && supported ? Theme.pressScale : 1.0
-                                color: shuffleMouse.containsMouse && supported ? Theme.surfaceHover : "transparent"
+                                opacity: enabledBtn ? 1.0 : 0.3
+                                scale: leftSlotMouse.pressed && enabledBtn ? Theme.pressScale : 1.0
+                                color: leftSlotMouse.containsMouse && enabledBtn ? Theme.surfaceHover : "transparent"
 
                                 Behavior on scale { Anim { kind: "spatialFast" } }
                                 Behavior on color { CAnim { kind: "effectsFast" } }
 
                                 Text {
                                     anchors.centerIn: parent
-                                    text: ""
+                                    text: parent.useSkipBack ? "-10" : ""
                                     font.family: Theme.fontFamily
-                                    font.pixelSize: Theme.fontSizeSm
-                                    color: parent.active ? Theme.accent : Theme.subtext1
+                                    font.pixelSize: parent.useSkipBack ? Theme.fontSizeXs : Theme.fontSizeSm
+                                    font.weight: parent.useSkipBack ? Font.Bold : Font.Normal
+                                    color: parent.activeShuffle ? Theme.accent : Theme.subtext1
                                 }
 
                                 MouseArea {
-                                    id: shuffleMouse
+                                    id: leftSlotMouse
                                     anchors.fill: parent
-                                    enabled: parent.supported
+                                    enabled: parent.enabledBtn
                                     hoverEnabled: true
                                     cursorShape: enabled ? Qt.PointingHandCursor : Qt.ArrowCursor
                                     onClicked: {
-                                        if (cardRow.player && cardRow.player.shuffleSupported)
+                                        if (!cardRow.player)
+                                            return;
+                                        if (parent.useShuffle) {
                                             cardRow.player.shuffle = !cardRow.player.shuffle;
+                                        } else if (parent.useSkipBack) {
+                                            cardRow.player.position = Math.max(0, cardRow.player.position - 10);
+                                            cardRow.player.positionChanged();
+                                        }
                                     }
                                 }
                             }
@@ -607,10 +644,10 @@ PanelWindow {
                             Rectangle {
                                 readonly property bool enabledBtn: cardRow.player !== null && cardRow.player.canGoPrevious
 
-                                implicitWidth: 34
-                                implicitHeight: 34
+                                implicitWidth: 36
+                                implicitHeight: 36
                                 radius: Theme.radiusMd
-                                opacity: enabledBtn ? 1.0 : 0.4
+                                opacity: enabledBtn ? 1.0 : 0.35
                                 scale: prevMouse.pressed && enabledBtn ? Theme.pressScale : 1.0
                                 color: prevMouse.containsMouse && enabledBtn ? Theme.surfaceHover : Theme.surface0
 
@@ -638,10 +675,10 @@ PanelWindow {
                                 }
                             }
 
-                            // Prominent Play/Pause Pill
+                            // Prominent Electric Blue Play/Pause Pill
                             Rectangle {
-                                implicitWidth: 56
-                                implicitHeight: 34
+                                implicitWidth: 64
+                                implicitHeight: 38
                                 radius: Theme.radiusMd
                                 scale: playMouse.pressed ? Theme.pressScale : 1.0
                                 color: playMouse.containsMouse ? Theme.accent : Theme.accentActive
@@ -679,10 +716,10 @@ PanelWindow {
                             Rectangle {
                                 readonly property bool enabledBtn: cardRow.player !== null && cardRow.player.canGoNext
 
-                                implicitWidth: 34
-                                implicitHeight: 34
+                                implicitWidth: 36
+                                implicitHeight: 36
                                 radius: Theme.radiusMd
-                                opacity: enabledBtn ? 1.0 : 0.4
+                                opacity: enabledBtn ? 1.0 : 0.35
                                 scale: nextMouse.pressed && enabledBtn ? Theme.pressScale : 1.0
                                 color: nextMouse.containsMouse && enabledBtn ? Theme.surfaceHover : Theme.surface0
 
@@ -712,80 +749,202 @@ PanelWindow {
 
                             Item { Layout.fillWidth: true }
 
-                            // Loop
+                            // Right Outer Slot: Loop OR +10s Seek
                             Rectangle {
-                                readonly property bool supported: cardRow.player !== null && cardRow.player.loopSupported
-                                readonly property int loopVal: supported ? cardRow.player.loopState : MprisLoopState.None
+                                readonly property bool useLoop: cardRow.player !== null && cardRow.player.loopSupported
+                                readonly property bool useSkipFwd: !useLoop && cardRow.player !== null && cardRow.player.canSeek && cardRow.trackLen > 0
+                                readonly property bool enabledBtn: useLoop || useSkipFwd
+                                readonly property int loopVal: useLoop ? cardRow.player.loopState : MprisLoopState.None
 
-                                implicitWidth: 28
-                                implicitHeight: 28
+                                implicitWidth: useSkipFwd ? 34 : 30
+                                implicitHeight: 30
                                 radius: Theme.radiusSm
-                                opacity: supported ? 1.0 : 0.35
-                                scale: loopMouse.pressed && supported ? Theme.pressScale : 1.0
-                                color: loopMouse.containsMouse && supported ? Theme.surfaceHover : "transparent"
+                                opacity: enabledBtn ? 1.0 : 0.3
+                                scale: rightSlotMouse.pressed && enabledBtn ? Theme.pressScale : 1.0
+                                color: rightSlotMouse.containsMouse && enabledBtn ? Theme.surfaceHover : "transparent"
 
                                 Behavior on scale { Anim { kind: "spatialFast" } }
                                 Behavior on color { CAnim { kind: "effectsFast" } }
 
                                 Text {
                                     anchors.centerIn: parent
-                                    text: parent.loopVal === MprisLoopState.Track ? "󰑘" : "󰑖"
+                                    text: parent.useSkipFwd
+                                        ? "+10"
+                                        : (parent.loopVal === MprisLoopState.Track ? "󰑘" : "󰑖")
                                     font.family: Theme.fontFamily
-                                    font.pixelSize: Theme.fontSizeMd
-                                    color: parent.loopVal !== MprisLoopState.None ? Theme.accent : Theme.subtext1
+                                    font.pixelSize: parent.useSkipFwd ? Theme.fontSizeXs : Theme.fontSizeMd
+                                    font.weight: parent.useSkipFwd ? Font.Bold : Font.Normal
+                                    color: (parent.useLoop && parent.loopVal !== MprisLoopState.None)
+                                        ? Theme.accent
+                                        : Theme.subtext1
                                 }
 
                                 MouseArea {
-                                    id: loopMouse
+                                    id: rightSlotMouse
                                     anchors.fill: parent
-                                    enabled: parent.supported
+                                    enabled: parent.enabledBtn
                                     hoverEnabled: true
                                     cursorShape: enabled ? Qt.PointingHandCursor : Qt.ArrowCursor
                                     onClicked: {
-                                        if (!cardRow.player || !cardRow.player.loopSupported)
+                                        if (!cardRow.player)
                                             return;
-                                        if (cardRow.player.loopState === MprisLoopState.None)
-                                            cardRow.player.loopState = MprisLoopState.Playlist;
-                                        else if (cardRow.player.loopState === MprisLoopState.Playlist)
-                                            cardRow.player.loopState = MprisLoopState.Track;
-                                        else
-                                            cardRow.player.loopState = MprisLoopState.None;
+                                        if (parent.useLoop) {
+                                            if (cardRow.player.loopState === MprisLoopState.None)
+                                                cardRow.player.loopState = MprisLoopState.Playlist;
+                                            else if (cardRow.player.loopState === MprisLoopState.Playlist)
+                                                cardRow.player.loopState = MprisLoopState.Track;
+                                            else
+                                                cardRow.player.loopState = MprisLoopState.None;
+                                        } else if (parent.useSkipFwd) {
+                                            cardRow.player.position = Math.min(cardRow.trackLen, cardRow.player.position + 10);
+                                            cardRow.player.positionChanged();
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+
+                    // Vertical Divider
+                    Rectangle {
+                        Layout.fillHeight: true
+                        implicitWidth: 1
+                        color: Theme.surface1
+                    }
+
+                    // ---------------------------------------------------------
+                    // Right Side Panel: Players & Recent Tracks (~168px)
+                    // ---------------------------------------------------------
+                    ColumnLayout {
+                        Layout.preferredWidth: 168
+                        Layout.fillHeight: true
+                        spacing: 6
+
+                        Text {
+                            text: "Players"
+                            font.family: Theme.fontFamilySans
+                            font.pixelSize: Theme.fontSizeXs
+                            font.weight: Font.Bold
+                            color: Theme.subtext0
+                        }
+
+                        Flow {
+                            Layout.fillWidth: true
+                            spacing: 4
+
+                            Repeater {
+                                model: root.availablePlayers
+
+                                delegate: Rectangle {
+                                    id: playerChip
+                                    required property var modelData
+
+                                    readonly property bool isCurrent: modelData === root.activePlayer
+
+                                    implicitWidth: chipLabel.implicitWidth + 12
+                                    implicitHeight: 20
+                                    radius: Theme.radiusPill
+                                    scale: playerChipMouse.pressed ? Theme.pressScale : 1.0
+                                    color: isCurrent
+                                        ? Theme.accentActive
+                                        : (playerChipMouse.containsMouse ? Theme.surfaceHover : Theme.surface0)
+                                    border.width: Theme.borderWidth
+                                    border.color: isCurrent ? Theme.accent : Theme.glassBorder
+
+                                    Behavior on scale { Anim { kind: "spatialFast" } }
+                                    Behavior on color { CAnim { kind: "effectsFast" } }
+
+                                    Text {
+                                        id: chipLabel
+                                        anchors.centerIn: parent
+                                        text: (playerChip.modelData && playerChip.modelData.identity)
+                                            ? playerChip.modelData.identity
+                                            : "Player"
+                                        font.family: Theme.fontFamilySans
+                                        font.pixelSize: Theme.fontSizeXs
+                                        font.weight: playerChip.isCurrent ? Font.DemiBold : Font.Normal
+                                        color: playerChip.isCurrent ? Theme.crust : Theme.subtext1
+                                    }
+
+                                    MouseArea {
+                                        id: playerChipMouse
+                                        anchors.fill: parent
+                                        hoverEnabled: true
+                                        cursorShape: Qt.PointingHandCursor
+                                        onClicked: {
+                                            if (playerChip.modelData && playerChip.modelData.identity)
+                                                root.selectedPlayerIdentity = playerChip.modelData.identity;
+                                        }
                                     }
                                 }
                             }
                         }
 
-                        // Player Identity Chip
                         Rectangle {
-                            visible: cardRow.player !== null && cardRow.player.identity.length > 0
-                            Layout.alignment: Qt.AlignRight
-                            implicitWidth: playerChipText.implicitWidth + 14
-                            implicitHeight: 20
-                            radius: Theme.radiusPill
-                            scale: chipMouse.pressed && root.availablePlayers.length > 1 ? Theme.pressScale : 1.0
-                            color: chipMouse.containsMouse && root.availablePlayers.length > 1 ? Theme.surfaceHover : Theme.surface0
-                            border.width: Theme.borderWidth
-                            border.color: Theme.glassBorder
+                            Layout.fillWidth: true
+                            implicitHeight: 1
+                            color: Theme.surface1
+                        }
 
-                            Behavior on scale { Anim { kind: "spatialFast" } }
-                            Behavior on color { CAnim { kind: "effectsFast" } }
+                        Text {
+                            text: "Recent"
+                            font.family: Theme.fontFamilySans
+                            font.pixelSize: Theme.fontSizeXs
+                            font.weight: Font.Bold
+                            color: Theme.subtext0
+                        }
 
-                            Text {
-                                id: playerChipText
-                                anchors.centerIn: parent
-                                text: (cardRow.player && cardRow.player.identity) ? cardRow.player.identity : ""
-                                font.family: Theme.fontFamilySans
-                                font.pixelSize: Theme.fontSizeXs
-                                font.weight: Font.Medium
-                                color: Theme.subtext1
-                            }
+                        ListView {
+                            id: historyList
+                            Layout.fillWidth: true
+                            Layout.fillHeight: true
+                            clip: true
+                            spacing: 4
+                            model: root.trackHistory
 
-                            MouseArea {
-                                id: chipMouse
-                                anchors.fill: parent
-                                hoverEnabled: true
-                                cursorShape: root.availablePlayers.length > 1 ? Qt.PointingHandCursor : Qt.ArrowCursor
-                                onClicked: root.cyclePlayer()
+                            delegate: RowLayout {
+                                id: histRow
+                                required property var modelData
+                                required property int index
+
+                                readonly property bool isCurrent: index === 0
+                                    && modelData.title === root.currentTrackTitle
+
+                                width: historyList.width
+                                spacing: 6
+
+                                Rectangle {
+                                    implicitWidth: 5
+                                    implicitHeight: 5
+                                    radius: 2.5
+                                    Layout.alignment: Qt.AlignVCenter
+                                    color: histRow.isCurrent ? Theme.accent : Theme.surface2
+                                }
+
+                                ColumnLayout {
+                                    Layout.fillWidth: true
+                                    spacing: 0
+
+                                    Text {
+                                        Layout.fillWidth: true
+                                        text: histRow.modelData.title
+                                        elide: Text.ElideRight
+                                        font.family: Theme.fontFamilySans
+                                        font.pixelSize: Theme.fontSizeXs
+                                        font.weight: histRow.isCurrent ? Font.DemiBold : Font.Normal
+                                        color: histRow.isCurrent ? Theme.text : Theme.subtext0
+                                    }
+
+                                    Text {
+                                        visible: histRow.modelData.artist.length > 0
+                                        Layout.fillWidth: true
+                                        text: histRow.modelData.artist
+                                        elide: Text.ElideRight
+                                        font.family: Theme.fontFamilySans
+                                        font.pixelSize: 9
+                                        color: Theme.overlay1
+                                    }
+                                }
                             }
                         }
                     }
