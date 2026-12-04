@@ -125,8 +125,8 @@ PanelWindow {
         }
 
         MprisWidget {
-            anchors.centerIn: parent
-            z: 2
+            id: mediaIsland
+            modelData: root.modelData
         }
     }
 }

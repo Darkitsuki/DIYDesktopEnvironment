@@ -14,6 +14,7 @@ Applies when editing `shell.qml`, `Theme.qml`, `qmldir`, or `widgets/*.qml`.
 | :--- | :--- | :--- |
 | `BarWindow.qml` | `quickshell-bar` | Default bar (`implicitHeight: Theme.barHeight`) |
 | `BarPopoutHost.qml` | `quickshell-popout` | `WlrLayer.Overlay`, `ExclusionMode.Ignore` |
+| `MprisWidget.qml` | `quickshell-media-island` | `WlrLayer.Top`, `ExclusionMode.Ignore` |
 | `LauncherPopup.qml` | `quickshell-launcher` | `WlrLayer.Overlay`, `ExclusionMode.Ignore` |
 | `SnippingOverlay.qml` | `quickshell-snipping` | `WlrLayer.Overlay`, `ExclusionMode.Ignore` |
 | `RightEdgeRail.qml` | `quickshell-edge-right` | `WlrLayer.Top`, `ExclusionMode.Ignore` |
