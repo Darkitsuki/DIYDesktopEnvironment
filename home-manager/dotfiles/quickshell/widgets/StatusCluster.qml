@@ -629,13 +629,12 @@ RowLayout {
                 RowLayout {
                     id: netRow
                     anchors.centerIn: parent
-                    spacing: 4
+                    spacing: 5
 
                     Text {
                         id: netSpeedLabel
                         visible: root.netType !== "none"
-                        Layout.minimumWidth: 48
-                        horizontalAlignment: Text.AlignRight
+                        Layout.alignment: Qt.AlignVCenter
                         text: root.formatNetSpeed(Math.max(root.netRxBps, root.netTxBps)) + "/s"
                         font.family: Theme.fontFamily
                         font.pixelSize: Theme.fontSizeMd
@@ -644,6 +643,7 @@ RowLayout {
                     }
 
                     WifiSignalIcon {
+                        Layout.alignment: Qt.AlignVCenter
                         netType: root.netType
                         signal: root.netSignal
                         rxActive: root.netRxBps >= 512
