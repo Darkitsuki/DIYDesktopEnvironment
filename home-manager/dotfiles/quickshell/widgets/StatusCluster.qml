@@ -67,39 +67,140 @@ RowLayout {
     }
 
     // -------------------------------------------------------------------------
-    // Network State (nmcli 5s poll)
+    // fcitx5 Input Method State (event-driven on tray change + click)
+    // -------------------------------------------------------------------------
+    property string fcitxImName: ""
+    readonly property bool isVietnamese: fcitxImName.indexOf("unikey") !== -1
+        || fcitxImName.indexOf("bamboo") !== -1
+        || fcitxImName.indexOf("viet") !== -1
+
+    Process {
+        id: fcitxProc
+        command: ["fcitx5-remote", "-n"]
+        stdout: StdioCollector {
+            onStreamFinished: {
+                root.fcitxImName = text.trim().toLowerCase();
+            }
+        }
+    }
+
+    function refreshFcitx() {
+        if (!fcitxProc.running)
+            fcitxProc.running = true;
+    }
+
+    Timer {
+        id: fcitxRefreshDelay
+        interval: 80
+        repeat: false
+        onTriggered: root.refreshFcitx()
+    }
+
+    Component.onCompleted: root.refreshFcitx()
+
+    // -------------------------------------------------------------------------
+    // Network State (nmcli 5s poll + sysfs 2s speed poll)
     // -------------------------------------------------------------------------
     property string netType: "none"
     property string netConnection: ""
+    property string netDevice: ""
+    property int netSignal: 0
+    property real netRxBps: 0
+    property real netTxBps: 0
+    property double prevRxBytes: -1
+    property double prevTxBytes: -1
+    property string prevNetDevice: ""
+    property double prevSampleMs: 0
+
+    readonly property string netIcon: {
+        if (netType === "ethernet")
+            return "󰈀";
+        if (netType === "wifi") {
+            if (netSignal >= 75)
+                return "󰤨";
+            if (netSignal >= 50)
+                return "󰤥";
+            if (netSignal >= 25)
+                return "󰤢";
+            if (netSignal > 0)
+                return "󰤟";
+            return "󰤯";
+        }
+        return "󰤮";
+    }
+
+    function formatNetSpeed(bps) {
+        if (bps < 1024)
+            return "0K";
+        const kbps = bps / 1024;
+        if (kbps < 1024)
+            return Math.round(kbps) + "K";
+        const mbps = kbps / 1024;
+        if (mbps < 10)
+            return mbps.toFixed(1) + "M";
+        if (mbps < 1024)
+            return Math.round(mbps) + "M";
+        const gbps = mbps / 1024;
+        return gbps.toFixed(1) + "G";
+    }
 
     Process {
         id: nmcliProcess
-        command: ["nmcli", "-t", "-f", "TYPE,STATE,CONNECTION", "device"]
+        command: [
+            "sh", "-c",
+            "nmcli -t -f DEVICE,TYPE,STATE,CONNECTION device; echo '---SIG---'; nmcli -t -f ACTIVE,SIGNAL dev wifi | grep '^yes:' | head -n 1"
+        ]
         stdout: StdioCollector {
             onStreamFinished: {
-                const lines = text.trim().split("\n");
+                const sections = text.split("---SIG---");
+                const lines = (sections[0] || "").trim().split("\n");
                 let detectedType = "none";
                 let detectedConn = "";
+                let detectedDev = "";
                 for (let i = 0; i < lines.length; i++) {
                     const parts = lines[i].split(":");
-                    if (parts.length < 3)
+                    if (parts.length < 4)
                         continue;
-                    const devType = parts[0];
-                    const devState = parts[1];
-                    const connName = parts.slice(2).join(":");
+                    const devName = parts[0];
+                    const devType = parts[1];
+                    const devState = parts[2];
+                    const connName = parts.slice(3).join(":");
                     if (devState === "connected") {
                         if (devType === "wifi") {
                             detectedType = "wifi";
                             detectedConn = connName;
+                            detectedDev = devName;
                             break;
                         } else if (devType === "ethernet" && detectedType === "none") {
                             detectedType = "ethernet";
                             detectedConn = connName;
+                            detectedDev = devName;
                         }
                     }
                 }
+
+                let detectedSig = 0;
+                if (sections.length > 1) {
+                    const sigLine = sections[1].trim();
+                    if (sigLine.indexOf("yes:") === 0) {
+                        const parsed = parseInt(sigLine.slice(4), 10);
+                        if (!isNaN(parsed))
+                            detectedSig = Math.max(0, Math.min(100, parsed));
+                    }
+                }
+
                 root.netType = detectedType;
                 root.netConnection = detectedConn;
+                root.netDevice = detectedDev;
+                root.netSignal = (detectedType === "wifi") ? detectedSig : 0;
+
+                if (detectedType === "none" || detectedDev.length === 0) {
+                    root.netRxBps = 0;
+                    root.netTxBps = 0;
+                    root.prevRxBytes = -1;
+                    root.prevTxBytes = -1;
+                    root.prevNetDevice = "";
+                }
             }
         }
     }
@@ -112,6 +213,59 @@ RowLayout {
         onTriggered: {
             if (!nmcliProcess.running)
                 nmcliProcess.running = true;
+        }
+    }
+
+    Process {
+        id: netSpeedProc
+        command: [
+            "sh", "-c",
+            "cat /sys/class/net/\"$1\"/statistics/rx_bytes /sys/class/net/\"$1\"/statistics/tx_bytes 2>/dev/null",
+            "sh", root.netDevice
+        ]
+        stdout: StdioCollector {
+            onStreamFinished: {
+                const lines = text.trim().split("\n");
+                if (lines.length < 2) {
+                    root.netRxBps = 0;
+                    root.netTxBps = 0;
+                    return;
+                }
+                const rx = parseFloat(lines[0]);
+                const tx = parseFloat(lines[1]);
+                const now = Date.now();
+                if (isNaN(rx) || isNaN(tx))
+                    return;
+
+                if (root.prevNetDevice === root.netDevice && root.prevRxBytes >= 0 && root.prevSampleMs > 0) {
+                    const dt = (now - root.prevSampleMs) / 1000.0;
+                    if (dt > 0.2) {
+                        const dRx = rx - root.prevRxBytes;
+                        const dTx = tx - root.prevTxBytes;
+                        root.netRxBps = dRx >= 0 ? (dRx / dt) : 0;
+                        root.netTxBps = dTx >= 0 ? (dTx / dt) : 0;
+                    }
+                } else {
+                    root.netRxBps = 0;
+                    root.netTxBps = 0;
+                }
+
+                root.prevNetDevice = root.netDevice;
+                root.prevRxBytes = rx;
+                root.prevTxBytes = tx;
+                root.prevSampleMs = now;
+            }
+        }
+    }
+
+    Timer {
+        interval: 2000
+        running: root.netType !== "none" && root.netDevice.length > 0
+        repeat: true
+        triggeredOnStart: true
+        onTriggered: {
+            if (!netSpeedProc.running)
+                netSpeedProc.running = true;
         }
     }
 
@@ -246,17 +400,24 @@ RowLayout {
                     readonly property string trayMeta: (
                         (trayItem.modelData.id || "") + " " +
                         (trayItem.modelData.title || "") + " " +
+                        (trayItem.modelData.tooltipTitle || "") + " " +
                         (trayItem.modelData.icon || "")
                     ).toLowerCase()
-                    readonly property string fallbackGlyph: (trayMeta.indexOf("fcitx") !== -1 || trayMeta.indexOf("keyboard") !== -1)
-                        ? ""
-                        : "󰀻"
+                    readonly property bool isFcitx: trayMeta.indexOf("fcitx") !== -1 || trayMeta.indexOf("keyboard") !== -1
+                    readonly property bool isVietnamese: root.isVietnamese
+                        || (isFcitx && (trayMeta.indexOf("unikey") !== -1 || trayMeta.indexOf("bamboo") !== -1 || trayMeta.indexOf("viet") !== -1))
+                    readonly property string fallbackGlyph: isFcitx ? "" : "󰀻"
 
-                    width: 22
+                    onTrayMetaChanged: {
+                        if (isFcitx)
+                            root.refreshFcitx();
+                    }
+
+                    width: isFcitx ? Math.max(28, imBadgeText.implicitWidth + 8) : 22
                     height: 22
                     implicitWidth: width
                     implicitHeight: height
-                    radius: Theme.radiusPill
+                    radius: isFcitx ? Theme.radiusSm : Theme.radiusPill
                     color: trayMouse.containsMouse ? Theme.surfaceHover : "transparent"
                     scale: trayMouse.pressed ? Theme.pressScale : 1.0
 
@@ -278,17 +439,32 @@ RowLayout {
                         anchors.centerIn: parent
                         source: trayItem.modelData.icon
                         implicitSize: Theme.iconSizeMd
-                        visible: !trayItem.iconMissing
+                        visible: !trayItem.isFcitx && !trayItem.iconMissing
                     }
 
                     Text {
                         id: trayFallback
                         anchors.centerIn: parent
-                        visible: trayItem.iconMissing
+                        visible: !trayItem.isFcitx && trayItem.iconMissing
                         text: trayItem.fallbackGlyph
                         font.family: Theme.fontFamily
                         font.pixelSize: Theme.fontSizeMd
                         color: Theme.text
+                    }
+
+                    Text {
+                        id: imBadgeText
+                        anchors.centerIn: parent
+                        visible: trayItem.isFcitx
+                        text: trayItem.isVietnamese ? "VIE" : "ENG"
+                        font.family: Theme.fontFamily
+                        font.pixelSize: Theme.fontSizeXs
+                        font.weight: Font.Bold
+                        color: trayItem.isVietnamese ? Theme.accent : Theme.text
+
+                        Behavior on color {
+                            CAnim { kind: "effectsFast" }
+                        }
                     }
 
                     MouseArea {
@@ -302,12 +478,17 @@ RowLayout {
                             if (mouse.button === Qt.LeftButton) {
                                 if ((trayItem.modelData.onlyMenu
                                         || typeof trayItem.modelData.activate !== "function")
-                                    && trayItem.modelData.hasMenu)
+                                    && trayItem.modelData.hasMenu) {
                                     trayItem.openMenu();
-                                else
+                                } else {
                                     trayItem.modelData.activate();
+                                    if (trayItem.isFcitx)
+                                        fcitxRefreshDelay.restart();
+                                }
                             } else if (mouse.button === Qt.MiddleButton) {
                                 trayItem.modelData.secondaryActivate();
+                                if (trayItem.isFcitx)
+                                    fcitxRefreshDelay.restart();
                             } else if (mouse.button === Qt.RightButton) {
                                 if (trayItem.modelData.hasMenu)
                                     trayItem.openMenu();
@@ -395,10 +576,13 @@ RowLayout {
 
         readonly property bool isLowBattery: root.hasBattery && !root.batteryCharging && root.batteryPct <= 15
         readonly property string netTooltipText: {
-            if (root.netType === "wifi")
-                return root.netConnection.length > 0 ? root.netConnection : "Wi-Fi Connected";
+            const speedSuffix = " · ↓" + root.formatNetSpeed(root.netRxBps) + "/s ↑" + root.formatNetSpeed(root.netTxBps) + "/s";
+            if (root.netType === "wifi") {
+                const name = root.netConnection.length > 0 ? root.netConnection : "Wi-Fi";
+                return name + " (" + root.netSignal + "%)" + speedSuffix;
+            }
             if (root.netType === "ethernet")
-                return "Ethernet";
+                return (root.netConnection.length > 0 ? root.netConnection : "Ethernet") + speedSuffix;
             return "Disconnected";
         }
 
@@ -449,32 +633,44 @@ RowLayout {
             anchors.centerIn: parent
             spacing: Theme.spaceSm
 
-            // Wi-Fi / Network Icon
+            // Wi-Fi / Network Icon + Live Speed
             Item {
                 id: netSegment
-                implicitWidth: netIcon.implicitWidth
+                implicitWidth: netRow.implicitWidth
                 implicitHeight: Theme.pillHeight
 
                 HoverHandler {
                     id: netHover
                 }
 
-                Text {
-                    id: netIcon
+                RowLayout {
+                    id: netRow
                     anchors.centerIn: parent
-                    text: {
-                        if (root.netType === "wifi")
-                            return "";
-                        if (root.netType === "ethernet")
-                            return "󰈀";
-                        return "⚠";
-                    }
-                    font.family: Theme.fontFamily
-                    font.pixelSize: Theme.fontSizeMd
-                    color: root.netType === "none" ? Theme.yellow : Theme.text
+                    spacing: 4
 
-                    Behavior on color {
-                        CAnim { kind: "effects" }
+                    Text {
+                        id: netIcon
+                        text: root.netIcon
+                        font.family: Theme.fontFamily
+                        font.pixelSize: Theme.fontSizeMd
+                        color: root.netType === "none" ? Theme.yellow : Theme.text
+
+                        Behavior on color {
+                            CAnim { kind: "effects" }
+                        }
+                    }
+
+                    Text {
+                        id: netSpeedLabel
+                        visible: root.netType !== "none"
+                        Layout.minimumWidth: 38
+                        horizontalAlignment: Text.AlignRight
+                        text: (root.netTxBps > root.netRxBps && root.netRxBps < 10240)
+                            ? ("↑" + root.formatNetSpeed(root.netTxBps))
+                            : ("↓" + root.formatNetSpeed(root.netRxBps))
+                        font.family: Theme.fontFamily
+                        font.pixelSize: Theme.fontSizeXs
+                        color: Theme.subtext1
                     }
                 }
 
