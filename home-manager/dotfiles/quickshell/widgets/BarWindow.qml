@@ -109,18 +109,6 @@ PanelWindow {
             }
 
             RowLayout {
-                id: centerZone
-                Layout.alignment: Qt.AlignVCenter | Qt.AlignHCenter
-                spacing: Theme.spaceSm
-
-                MprisWidget {}
-            }
-
-            Item {
-                Layout.fillWidth: true
-            }
-
-            RowLayout {
                 id: rightZone
                 Layout.alignment: Qt.AlignVCenter | Qt.AlignRight
                 spacing: Theme.spaceSm
@@ -134,6 +122,11 @@ PanelWindow {
                     popoutHost: barPopout
                 }
             }
+        }
+
+        MprisWidget {
+            anchors.centerIn: parent
+            z: 2
         }
     }
 }
