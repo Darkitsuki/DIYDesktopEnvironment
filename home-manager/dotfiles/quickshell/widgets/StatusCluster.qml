@@ -112,23 +112,6 @@ RowLayout {
     property string prevNetDevice: ""
     property double prevSampleMs: 0
 
-    readonly property string netIcon: {
-        if (netType === "ethernet")
-            return "󰈀";
-        if (netType === "wifi") {
-            if (netSignal >= 75)
-                return "󰤨";
-            if (netSignal >= 50)
-                return "󰤥";
-            if (netSignal >= 25)
-                return "󰤢";
-            if (netSignal > 0)
-                return "󰤟";
-            return "󰤯";
-        }
-        return "󰤮";
-    }
-
     function formatNetSpeed(bps) {
         if (bps < 1024)
             return "0K";
@@ -458,8 +441,8 @@ RowLayout {
                         visible: trayItem.isFcitx
                         text: trayItem.isVietnamese ? "VIE" : "ENG"
                         font.family: Theme.fontFamily
-                        font.pixelSize: Theme.fontSizeXs
-                        font.weight: Font.Bold
+                        font.pixelSize: Theme.fontSizeSm
+                        font.weight: Font.DemiBold
                         color: trayItem.isVietnamese ? Theme.accent : Theme.text
 
                         Behavior on color {
@@ -649,28 +632,22 @@ RowLayout {
                     spacing: 4
 
                     Text {
-                        id: netIcon
-                        text: root.netIcon
-                        font.family: Theme.fontFamily
-                        font.pixelSize: Theme.fontSizeMd
-                        color: root.netType === "none" ? Theme.yellow : Theme.text
-
-                        Behavior on color {
-                            CAnim { kind: "effects" }
-                        }
-                    }
-
-                    Text {
                         id: netSpeedLabel
                         visible: root.netType !== "none"
-                        Layout.minimumWidth: 38
+                        Layout.minimumWidth: 48
                         horizontalAlignment: Text.AlignRight
-                        text: (root.netTxBps > root.netRxBps && root.netRxBps < 10240)
-                            ? ("↑" + root.formatNetSpeed(root.netTxBps))
-                            : ("↓" + root.formatNetSpeed(root.netRxBps))
+                        text: root.formatNetSpeed(Math.max(root.netRxBps, root.netTxBps)) + "/s"
                         font.family: Theme.fontFamily
-                        font.pixelSize: Theme.fontSizeXs
-                        color: Theme.subtext1
+                        font.pixelSize: Theme.fontSizeMd
+                        font.weight: Font.Normal
+                        color: Theme.text
+                    }
+
+                    WifiSignalIcon {
+                        netType: root.netType
+                        signal: root.netSignal
+                        rxActive: root.netRxBps >= 512
+                        txActive: root.netTxBps >= 512
                     }
                 }
 
