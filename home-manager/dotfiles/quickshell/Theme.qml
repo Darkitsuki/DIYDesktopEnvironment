@@ -8,6 +8,7 @@ QtObject {
     // Catppuccin Mocha palette
     readonly property color base: "#1e1e2e"
     readonly property color baseTranslucent: Qt.rgba(30 / 255, 30 / 255, 46 / 255, 0.92)
+    readonly property color taskbarBg: Qt.rgba(17 / 255, 17 / 255, 27 / 255, 0.88)
     readonly property color surfaceTranslucent: Qt.rgba(49 / 255, 50 / 255, 68 / 255, 0.92)
     readonly property color surfaceElevated: Qt.rgba(36 / 255, 37 / 255, 56 / 255, 0.96)
     readonly property color surfaceHover: Qt.rgba(69 / 255, 71 / 255, 90 / 255, 0.68)
@@ -52,9 +53,9 @@ QtObject {
     readonly property int spaceMd: 12
     readonly property int spaceLg: 16
     readonly property int spaceXl: 24
-    readonly property int barHeight: 30
+    readonly property int barHeight: 38
     readonly property int barMargin: 8
-    readonly property int pillHeight: 28
+    readonly property int pillHeight: 30
 
     // Corner radii & borders
     readonly property int radiusSm: 6

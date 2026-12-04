@@ -4,8 +4,8 @@ Applies when editing `shell.qml`, `Theme.qml`, `qmldir`, or `widgets/*.qml`.
 
 ## Qt6 / QtQuick Conventions
 
-- **Strict Component Scoping:** Begin widget files with `pragma ComponentBehavior: Bound` and declare `required property` on delegates (`BarWindow`, `WorkspacesWidget`, `LauncherPopup`, `SnippingOverlay`, `StatusCluster`).
-- **Singleton Theme:** Define all colors, fonts, spacing, radii, and bar heights (`barHeight: 30`, `pillHeight: 28`, `radiusLg: 16`) in `Theme.qml` (`pragma Singleton`, registered via `qmldir`: `singleton Theme 1.0 Theme.qml`). Import via `import ".."` in `widgets/`. Never duplicate palette hex values when a `Theme.*` token fits.
+- **Strict Component Scoping:** Begin widget files with `pragma ComponentBehavior: Bound` and declare `required property` on delegates (`BarWindow`, `WorkspacesWidget`, `LauncherPopup`, `SnippingOverlay`, `StatusCluster`, `TrayOverflowPopup`).
+- **Singleton Theme:** Define all colors, fonts, spacing, radii, and bar heights (`barHeight: 38`, `pillHeight: 30`, `radiusLg: 16`) in `Theme.qml` (`pragma Singleton`, registered via `qmldir`: `singleton Theme 1.0 Theme.qml`). Import via `import ".."` in `widgets/`. Never duplicate palette hex values when a `Theme.*` token fits.
 - **No `eval`:** Keep arithmetic evaluation strictly parser-based (`evaluateExpression` in `LauncherPopup.qml`).
 
 ## Layer-Shell Namespaces & IPC Targets

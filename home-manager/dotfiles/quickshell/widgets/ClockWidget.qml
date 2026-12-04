@@ -67,12 +67,12 @@ Rectangle {
     }
 
     implicitHeight: Theme.pillHeight
-    implicitWidth: clockText.implicitWidth + Theme.spaceMd * 2
-    radius: Theme.radiusLg
+    implicitWidth: clockCol.implicitWidth + Theme.spaceSm * 2
+    radius: Theme.radiusSm
     scale: clockMouse.pressed ? Theme.pressScale : 1.0
-    color: (clockMouse.containsMouse || pinned) ? Theme.surfaceHover : Theme.surfaceTranslucent
-    border.width: Theme.borderWidth
-    border.color: (clockMouse.containsMouse || pinned) ? Theme.accent : Theme.glassBorder
+    color: (clockMouse.containsMouse || pinned) ? Theme.surfaceHover : "transparent"
+    border.width: 0
+    border.color: "transparent"
 
     Behavior on implicitWidth {
         Anim { kind: "spatial" }
@@ -86,18 +86,27 @@ Rectangle {
         CAnim { kind: "effects" }
     }
 
-    Behavior on border.color {
-        CAnim { kind: "effects" }
-    }
-
-    Text {
-        id: clockText
+    ColumnLayout {
+        id: clockCol
         anchors.centerIn: parent
-        text: Qt.formatDateTime(clock.date, "HH:mm  ddd dd/MM")
-        font.family: Theme.fontFamily
-        font.pixelSize: Theme.fontSizeMd
-        font.weight: Font.DemiBold
-        color: Theme.text
+        spacing: 0
+
+        Text {
+            Layout.alignment: Qt.AlignRight
+            text: Qt.formatDateTime(clock.date, "HH:mm")
+            font.family: Theme.fontFamily
+            font.pixelSize: Theme.fontSizeMd
+            font.weight: Font.DemiBold
+            color: Theme.text
+        }
+
+        Text {
+            Layout.alignment: Qt.AlignRight
+            text: Qt.formatDateTime(clock.date, "dd/MM/yyyy")
+            font.family: Theme.fontFamily
+            font.pixelSize: Theme.fontSizeXs
+            color: Theme.subtext0
+        }
     }
 
     MouseArea {
@@ -119,7 +128,7 @@ Rectangle {
         anchor.item: root
         anchor.edges: Edges.Bottom
         anchor.gravity: Edges.Bottom
-        anchor.margins.top: 0
+        anchor.margins.top: 6
 
         HoverHandler {
             id: popupHover

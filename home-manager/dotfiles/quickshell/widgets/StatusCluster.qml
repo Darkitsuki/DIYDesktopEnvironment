@@ -3,9 +3,7 @@ pragma ComponentBehavior: Bound
 import Quickshell
 import Quickshell.Io
 import Quickshell.Services.Pipewire
-import Quickshell.Services.SystemTray
 import Quickshell.Services.UPower
-import Quickshell.Widgets
 import QtQuick
 import QtQuick.Layouts
 import ".."
@@ -177,485 +175,117 @@ RowLayout {
     }
 
     // -------------------------------------------------------------------------
-    // 1. PipeWire Audio Pill
+    // 1. Tray & Google Drive Overflow Button (⌄)
     // -------------------------------------------------------------------------
-    Rectangle {
-        id: audioPill
-        implicitHeight: Theme.pillHeight
-        implicitWidth: audioLabel.implicitWidth + Theme.spaceMd * 2
-        radius: Theme.radiusLg
-        scale: audioMouse.pressed ? Theme.pressScale : 1.0
-        color: audioMouse.containsMouse ? Theme.surfaceHover : Theme.surfaceTranslucent
-        border.width: Theme.borderWidth
-        border.color: audioMouse.containsMouse ? Theme.accent : Theme.glassBorder
-
-        Behavior on implicitWidth {
-            Anim { kind: "spatial" }
-        }
-        Behavior on scale {
-            Anim { kind: "spatialFast" }
-        }
-        Behavior on color { CAnim { kind: "effects" } }
-        Behavior on border.color { CAnim { kind: "effects" } }
-
-        Text {
-            id: audioLabel
-            anchors.centerIn: parent
-            text: root.audioIcon + " " + root.audioVolumePct + "%"
-            font.family: Theme.fontFamily
-            font.pixelSize: Theme.fontSizeMd
-            color: root.audioMuted ? Theme.subtext0 : Theme.text
-
-            Behavior on color { CAnim { kind: "effects" } }
-        }
-
-        MouseArea {
-            id: audioMouse
-            anchors.fill: parent
-            hoverEnabled: true
-            cursorShape: Qt.PointingHandCursor
-            acceptedButtons: Qt.LeftButton | Qt.RightButton | Qt.MiddleButton
-
-            onClicked: function(mouse) {
-                if (mouse.button === Qt.LeftButton) {
-                    Quickshell.execDetached(["ags", "toggle", "audio-menu"]);
-                } else if (mouse.button === Qt.RightButton) {
-                    Quickshell.execDetached(["pavucontrol"]);
-                } else if (mouse.button === Qt.MiddleButton && root.audioSink && root.audioSink.audio) {
-                    root.audioSink.audio.muted = !root.audioSink.audio.muted;
-                }
-            }
-
-            onWheel: function(wheel) {
-                if (!root.audioSink || !root.audioSink.audio)
-                    return;
-                const step = wheel.angleDelta.y > 0 ? 0.05 : (wheel.angleDelta.y < 0 ? -0.05 : 0);
-                if (step !== 0) {
-                    const nextVol = Math.max(0.0, Math.min(1.0, root.audioSink.audio.volume + step));
-                    root.audioSink.audio.volume = nextVol;
-                }
-            }
-        }
-    }
-
-    // -------------------------------------------------------------------------
-    // 2. Network Pill
-    // -------------------------------------------------------------------------
-    Rectangle {
-        id: netPill
-        readonly property int maxTextWidth: 150
-        implicitHeight: Theme.pillHeight
-        implicitWidth: Math.min(netLabel.implicitWidth, maxTextWidth) + Theme.spaceMd * 2
-        Layout.maximumWidth: maxTextWidth + Theme.spaceMd * 2
-        radius: Theme.radiusLg
-        scale: netMouse.pressed ? Theme.pressScale : 1.0
-        color: netMouse.containsMouse ? Theme.surfaceHover : Theme.surfaceTranslucent
-        border.width: Theme.borderWidth
-        border.color: netMouse.containsMouse ? Theme.accent : Theme.glassBorder
-
-        Behavior on implicitWidth {
-            Anim { kind: "spatial" }
-        }
-        Behavior on scale {
-            Anim { kind: "spatialFast" }
-        }
-        Behavior on color { CAnim { kind: "effects" } }
-        Behavior on border.color { CAnim { kind: "effects" } }
-
-        Text {
-            id: netLabel
-            anchors.centerIn: parent
-            width: Math.min(implicitWidth, netPill.maxTextWidth)
-            elide: Text.ElideRight
-            horizontalAlignment: Text.AlignHCenter
-            text: {
-                if (root.netType === "wifi")
-                    return "  " + root.netConnection;
-                if (root.netType === "ethernet")
-                    return "󰈀";
-                return "⚠";
-            }
-            font.family: Theme.fontFamily
-            font.pixelSize: Theme.fontSizeMd
-            color: root.netType === "none" ? Theme.yellow : Theme.text
-
-            Behavior on color { CAnim { kind: "effects" } }
-        }
-
-        MouseArea {
-            id: netMouse
-            anchors.fill: parent
-            hoverEnabled: true
-            cursorShape: Qt.PointingHandCursor
-            acceptedButtons: Qt.LeftButton | Qt.RightButton
-
-            onClicked: {
-                if (!nmcliProcess.running)
-                    nmcliProcess.running = true;
-                Quickshell.execDetached(["kitty", "-e", "nmtui"]);
-            }
-        }
-    }
-
-    // -------------------------------------------------------------------------
-    // 3. Google Drive Sync Pill
-    // -------------------------------------------------------------------------
-    Rectangle {
-        id: gdrivePill
-        readonly property int maxTextWidth: 165
-        readonly property bool showTooltip: gdriveMouse.containsMouse && root.gdriveTooltip.length > 0
-        visible: root.gdriveText.length > 0 && root.gdriveClass !== "disabled"
-        implicitHeight: Theme.pillHeight
-        implicitWidth: visible ? (Math.min(gdriveLabel.implicitWidth, maxTextWidth) + Theme.spaceMd * 2) : 0
-        Layout.maximumWidth: visible ? (maxTextWidth + Theme.spaceMd * 2) : 0
-        radius: Theme.radiusLg
-        scale: gdriveMouse.pressed ? Theme.pressScale : 1.0
-        color: gdriveMouse.containsMouse ? Theme.surfaceHover : Theme.surfaceTranslucent
-        border.width: Theme.borderWidth
-        border.color: gdriveMouse.containsMouse ? Theme.accent : Theme.glassBorder
-
-        Behavior on implicitWidth {
-            Anim { kind: "spatial" }
-        }
-        Behavior on scale {
-            Anim { kind: "spatialFast" }
-        }
-        Behavior on color { CAnim { kind: "effects" } }
-        Behavior on border.color { CAnim { kind: "effects" } }
-
-        Text {
-            id: gdriveLabel
-            anchors.centerIn: parent
-            width: Math.min(implicitWidth, gdrivePill.maxTextWidth)
-            elide: Text.ElideMiddle
-            horizontalAlignment: Text.AlignHCenter
-            text: root.gdriveText
-            font.family: Theme.fontFamily
-            font.pixelSize: Theme.fontSizeMd
-            color: {
-                if (root.gdriveClass === "syncing")
-                    return Theme.accent;
-                if (root.gdriveClass === "error")
-                    return Theme.red;
-                if (root.gdriveClass === "synced")
-                    return Theme.green;
-                return Theme.text;
-            }
-
-            Behavior on color { CAnim { kind: "effects" } }
-        }
-
-        MouseArea {
-            id: gdriveMouse
-            anchors.fill: parent
-            hoverEnabled: true
-            cursorShape: Qt.PointingHandCursor
-            acceptedButtons: Qt.LeftButton | Qt.RightButton
-
-            onClicked: function(mouse) {
-                if (mouse.button === Qt.LeftButton) {
-                    Quickshell.execDetached(["/home/HoaHung/.local/share/nautilus/scripts/Sync Google Drive Now"]);
-                } else if (mouse.button === Qt.RightButton) {
-                    Quickshell.execDetached(["nautilus", "/run/media/HoaHung/08444857444849A0/Google Drive"]);
-                }
-            }
-        }
-
-        PopupWindow {
-            visible: gdrivePill.showTooltip || gdriveTipLoader.active
-            color: "transparent"
-            implicitWidth: (gdriveTipLoader.active ? gdriveTipLoader.implicitWidth : 80) + 8
-            implicitHeight: (gdriveTipLoader.active ? gdriveTipLoader.implicitHeight : 24) + 12
-
-            anchor.item: gdrivePill
-            anchor.edges: Edges.Bottom
-            anchor.gravity: Edges.Bottom
-            anchor.margins.top: 0
-
-            LazyTransitionLoader {
-                id: gdriveTipLoader
-                shouldBeActive: gdrivePill.showTooltip
-
-                sourceComponent: Component {
-                    Rectangle {
-                        id: gdriveTipCard
-                        x: 4
-                        y: 8
-                        implicitWidth: gdriveTipLabel.implicitWidth + Theme.spaceMd * 2
-                        implicitHeight: gdriveTipLabel.implicitHeight + Theme.spaceXs * 2
-                        radius: Theme.radiusMd
-                        color: Theme.surfaceElevated
-                        border.width: Theme.borderWidth
-                        border.color: Theme.borderColor
-                        scale: gdrivePill.showTooltip ? 1.0 : 0.96
-                        transformOrigin: Item.Top
-
-                        Behavior on scale {
-                            Anim { kind: "spatialFast" }
-                        }
-
-                        Text {
-                            id: gdriveTipLabel
-                            anchors.centerIn: parent
-                            text: root.gdriveTooltip
-                            font.family: Theme.fontFamilySans
-                            font.pixelSize: Theme.fontSizeSm
-                            color: Theme.text
-                        }
-                    }
-                }
-            }
-        }
-    }
-
-    // -------------------------------------------------------------------------
-    // 4. UPower Battery Pill
-    // -------------------------------------------------------------------------
-    Rectangle {
-        id: batteryPill
-        readonly property bool isLow: !root.batteryCharging && root.batteryPct <= 15
-        readonly property bool showTooltip: batteryMouse.containsMouse && root.batteryTooltipText.length > 0
-        visible: root.hasBattery
-        implicitHeight: Theme.pillHeight
-        implicitWidth: visible ? (batteryLabel.implicitWidth + Theme.spaceMd * 2) : 0
-        radius: Theme.radiusLg
-        color: batteryMouse.containsMouse ? Theme.surfaceHover : Theme.surfaceTranslucent
-        border.width: Theme.borderWidth
-        border.color: isLow ? Theme.red : (batteryMouse.containsMouse ? Theme.accent : Theme.glassBorder)
-
-        Behavior on implicitWidth {
-            Anim { kind: "spatial" }
-        }
-        Behavior on color { CAnim { kind: "effects" } }
-        Behavior on border.color { CAnim { kind: "effects" } }
-
-        Text {
-            id: batteryLabel
-            anchors.centerIn: parent
-            text: root.batteryPct + "% " + root.batteryIcon
-            font.family: Theme.fontFamily
-            font.pixelSize: Theme.fontSizeMd
-            color: root.batteryColor
-
-            Behavior on color { CAnim { kind: "effects" } }
-        }
-
-        MouseArea {
-            id: batteryMouse
-            anchors.fill: parent
-            hoverEnabled: true
-            acceptedButtons: Qt.NoButton
-        }
-
-        PopupWindow {
-            visible: batteryPill.showTooltip || batteryTipLoader.active
-            color: "transparent"
-            implicitWidth: (batteryTipLoader.active ? batteryTipLoader.implicitWidth : 80) + 8
-            implicitHeight: (batteryTipLoader.active ? batteryTipLoader.implicitHeight : 24) + 12
-
-            anchor.item: batteryPill
-            anchor.edges: Edges.Bottom
-            anchor.gravity: Edges.Bottom
-            anchor.margins.top: 0
-
-            LazyTransitionLoader {
-                id: batteryTipLoader
-                shouldBeActive: batteryPill.showTooltip
-
-                sourceComponent: Component {
-                    Rectangle {
-                        id: batteryTipCard
-                        x: 4
-                        y: 8
-                        implicitWidth: batteryTipLabel.implicitWidth + Theme.spaceMd * 2
-                        implicitHeight: batteryTipLabel.implicitHeight + Theme.spaceXs * 2
-                        radius: Theme.radiusMd
-                        color: Theme.surfaceElevated
-                        border.width: Theme.borderWidth
-                        border.color: Theme.borderColor
-                        scale: batteryPill.showTooltip ? 1.0 : 0.96
-                        transformOrigin: Item.Top
-
-                        Behavior on scale {
-                            Anim { kind: "spatialFast" }
-                        }
-
-                        Text {
-                            id: batteryTipLabel
-                            anchors.centerIn: parent
-                            text: root.batteryTooltipText
-                            font.family: Theme.fontFamilySans
-                            font.pixelSize: Theme.fontSizeSm
-                            color: Theme.text
-                        }
-                    }
-                }
-            }
-        }
-    }
-
-    // -------------------------------------------------------------------------
-    // 5. System Tray Pill
-    // -------------------------------------------------------------------------
-    TrayMenuPopup {
-        id: trayMenuPopup
+    TrayOverflowPopup {
+        id: overflowPopup
+        anchorItem: overflowBtn
         hostWindow: root.parentWindow
+        gdriveText: root.gdriveText
+        gdriveTooltip: root.gdriveTooltip
+        gdriveClass: root.gdriveClass
     }
 
     Rectangle {
-        id: trayPill
-        visible: trayRepeater.count > 0
+        id: overflowBtn
+        implicitWidth: 28
         implicitHeight: Theme.pillHeight
-        implicitWidth: visible ? (trayRow.implicitWidth + Theme.spaceSm * 2) : 0
-        radius: Theme.radiusLg
-        color: Theme.surfaceTranslucent
-        border.width: Theme.borderWidth
-        border.color: Theme.glassBorder
+        radius: Theme.radiusSm
+        scale: overflowMouse.pressed ? Theme.pressScale : 1.0
+        color: (overflowMouse.containsMouse || overflowPopup.isOpen) ? Theme.surfaceHover : "transparent"
 
-        Behavior on implicitWidth {
-            Anim { kind: "spatial" }
-        }
-        Behavior on color { CAnim { kind: "effects" } }
-        Behavior on border.color { CAnim { kind: "effects" } }
-
-        RowLayout {
-            id: trayRow
-            anchors.centerIn: parent
-            spacing: Theme.spaceXs
-
-            Repeater {
-                id: trayRepeater
-                model: SystemTray.items
-
-                delegate: Rectangle {
-                    id: trayItem
-                    required property SystemTrayItem modelData
-
-                    readonly property bool iconMissing: !trayItem.modelData.icon
-                        || trayIcon.source.toString().length === 0
-                        || trayIcon.status === Image.Error
-                        || (trayIcon.status === Image.Ready && trayIcon.backer.implicitWidth <= 0)
-                    readonly property string trayMeta: (
-                        (trayItem.modelData.id || "") + " " +
-                        (trayItem.modelData.title || "") + " " +
-                        (trayItem.modelData.icon || "")
-                    ).toLowerCase()
-                    readonly property string fallbackGlyph: (trayMeta.indexOf("fcitx") !== -1 || trayMeta.indexOf("keyboard") !== -1)
-                        ? ""
-                        : "󰀻"
-
-                    width: 22
-                    height: 22
-                    implicitWidth: width
-                    implicitHeight: height
-                    radius: Theme.radiusPill
-                    color: trayMouse.containsMouse ? Theme.surfaceHover : "transparent"
-                    scale: trayMouse.pressed ? Theme.pressScale : 1.0
-                    z: 10
-
-                    Behavior on color {
-                        CAnim { kind: "effectsFast" }
-                    }
-                    Behavior on scale {
-                        Anim { kind: "spatialFast" }
-                    }
-
-                    function openMenu() {
-                        if (!trayItem.modelData.hasMenu || !root.parentWindow)
-                            return;
-                        trayMenuPopup.openFor(trayItem, trayItem.modelData);
-                    }
-
-                    IconImage {
-                        id: trayIcon
-                        anchors.centerIn: parent
-                        source: trayItem.modelData.icon
-                        implicitSize: Theme.iconSizeMd
-                        visible: !trayItem.iconMissing
-                    }
-
-                    Text {
-                        id: trayFallback
-                        anchors.centerIn: parent
-                        visible: trayItem.iconMissing
-                        text: trayItem.fallbackGlyph
-                        font.family: Theme.fontFamily
-                        font.pixelSize: Theme.fontSizeMd
-                        color: Theme.text
-                    }
-
-                    MouseArea {
-                        id: trayMouse
-                        anchors.fill: parent
-                        z: 1
-                        hoverEnabled: true
-                        cursorShape: Qt.PointingHandCursor
-                        acceptedButtons: Qt.LeftButton | Qt.RightButton | Qt.MiddleButton
-
-                        onClicked: function(mouse) {
-                            if (mouse.button === Qt.LeftButton) {
-                                if ((trayItem.modelData.onlyMenu
-                                        || typeof trayItem.modelData.activate !== "function")
-                                    && trayItem.modelData.hasMenu)
-                                    trayItem.openMenu();
-                                else
-                                    trayItem.modelData.activate();
-                            } else if (mouse.button === Qt.MiddleButton) {
-                                trayItem.modelData.secondaryActivate();
-                            } else if (mouse.button === Qt.RightButton) {
-                                if (trayItem.modelData.hasMenu)
-                                    trayItem.openMenu();
-                                else
-                                    trayItem.modelData.activate();
-                            }
-                        }
-                    }
-                }
-            }
-        }
-    }
-
-    // -------------------------------------------------------------------------
-    // 6. Quick Settings Trigger Pill
-    // -------------------------------------------------------------------------
-    Rectangle {
-        id: quickSettingsPill
-        implicitHeight: Theme.pillHeight
-        implicitWidth: 34
-        radius: Theme.radiusLg
-        scale: qsMouse.pressed ? Theme.pressScale : 1.0
-        color: qsMouse.containsMouse ? Theme.accentActive : Theme.surface0
-        border.width: Theme.borderWidth
-        border.color: qsMouse.containsMouse ? Theme.accent : Theme.glassBorder
-
-        Behavior on implicitWidth {
-            Anim { kind: "spatial" }
-        }
         Behavior on scale {
             Anim { kind: "spatialFast" }
         }
-        Behavior on color { CAnim { kind: "effects" } }
-        Behavior on border.color { CAnim { kind: "effects" } }
+        Behavior on color {
+            CAnim { kind: "effectsFast" }
+        }
 
         Text {
-            id: qsGearIcon
             anchors.centerIn: parent
-            text: ""
+            anchors.verticalCenterOffset: overflowPopup.isOpen ? 1 : -2
+            text: "⌄"
             font.family: Theme.fontFamily
             font.pixelSize: Theme.fontSizeLg
-            color: qsMouse.containsMouse ? Theme.crust : Theme.accent
-            rotation: qsMouse.containsMouse ? 45 : 0
+            color: (overflowMouse.containsMouse || overflowPopup.isOpen) ? Theme.accent : Theme.subtext1
+            rotation: overflowPopup.isOpen ? 180 : 0
 
-            Behavior on color { CAnim { kind: "effects" } }
             Behavior on rotation {
-                Anim { kind: "spatial" }
+                Anim { kind: "spatialFast" }
+            }
+            Behavior on color {
+                CAnim { kind: "effectsFast" }
             }
         }
 
+        Rectangle {
+            id: gdriveStatusDot
+            visible: root.gdriveClass === "syncing" || root.gdriveClass === "error"
+            anchors.top: parent.top
+            anchors.right: parent.right
+            anchors.topMargin: 5
+            anchors.rightMargin: 5
+            width: 5
+            height: 5
+            radius: 2.5
+            color: root.gdriveClass === "error" ? Theme.red : Theme.accent
+        }
+
         MouseArea {
-            id: qsMouse
+            id: overflowMouse
             anchors.fill: parent
             hoverEnabled: true
+            cursorShape: Qt.PointingHandCursor
+            onClicked: overflowPopup.toggle()
+        }
+    }
+
+    // -------------------------------------------------------------------------
+    // 2. Unified Quick Settings Cluster (Wi-Fi + Audio + Battery)
+    // -------------------------------------------------------------------------
+    Rectangle {
+        id: quickSettingsCluster
+
+        readonly property bool isLowBattery: root.hasBattery && !root.batteryCharging && root.batteryPct <= 15
+        readonly property string netTooltipText: {
+            if (root.netType === "wifi")
+                return root.netConnection.length > 0 ? root.netConnection : "Wi-Fi Connected";
+            if (root.netType === "ethernet")
+                return "Ethernet";
+            return "Disconnected";
+        }
+
+        implicitHeight: Theme.pillHeight
+        implicitWidth: qsClusterRow.implicitWidth + Theme.spaceSm * 2
+        radius: Theme.radiusSm
+        scale: (clusterMouse.pressed || audioMouse.pressed) ? Theme.pressScale : 1.0
+        color: isLowBattery
+            ? Qt.rgba(Theme.red.r, Theme.red.g, Theme.red.b, 0.16)
+            : (clusterHover.hovered ? Theme.surfaceHover : "transparent")
+        border.width: isLowBattery ? Theme.borderWidth : 0
+        border.color: isLowBattery ? Theme.red : "transparent"
+
+        Behavior on implicitWidth {
+            Anim { kind: "spatial" }
+        }
+        Behavior on scale {
+            Anim { kind: "spatialFast" }
+        }
+        Behavior on color {
+            CAnim { kind: "effects" }
+        }
+        Behavior on border.color {
+            CAnim { kind: "effects" }
+        }
+
+        HoverHandler {
+            id: clusterHover
+        }
+
+        MouseArea {
+            id: clusterMouse
+            anchors.fill: parent
+            z: 0
             cursorShape: Qt.PointingHandCursor
             acceptedButtons: Qt.LeftButton | Qt.RightButton
 
@@ -664,6 +294,206 @@ RowLayout {
                     Quickshell.execDetached(["ags", "toggle", "quick-settings"]);
                 } else if (mouse.button === Qt.RightButton) {
                     Quickshell.execDetached(["ags", "toggle", "power-menu"]);
+                }
+            }
+        }
+
+        RowLayout {
+            id: qsClusterRow
+            z: 1
+            anchors.centerIn: parent
+            spacing: Theme.spaceSm
+
+            // Wi-Fi / Network Icon
+            Item {
+                id: netSegment
+                implicitWidth: netIcon.implicitWidth
+                implicitHeight: Theme.pillHeight
+
+                HoverHandler {
+                    id: netHover
+                }
+
+                Text {
+                    id: netIcon
+                    anchors.centerIn: parent
+                    text: {
+                        if (root.netType === "wifi")
+                            return "";
+                        if (root.netType === "ethernet")
+                            return "󰈀";
+                        return "⚠";
+                    }
+                    font.family: Theme.fontFamily
+                    font.pixelSize: Theme.fontSizeMd
+                    color: root.netType === "none" ? Theme.yellow : Theme.text
+
+                    Behavior on color {
+                        CAnim { kind: "effects" }
+                    }
+                }
+
+                PopupWindow {
+                    visible: netHover.hovered || netTipLoader.active
+                    color: "transparent"
+                    implicitWidth: (netTipLoader.active ? netTipLoader.implicitWidth : 80) + 8
+                    implicitHeight: (netTipLoader.active ? netTipLoader.implicitHeight : 24) + 12
+
+                    anchor.item: netSegment
+                    anchor.edges: Edges.Bottom
+                    anchor.gravity: Edges.Bottom
+                    anchor.margins.top: 0
+
+                    LazyTransitionLoader {
+                        id: netTipLoader
+                        shouldBeActive: netHover.hovered
+
+                        sourceComponent: Component {
+                            Rectangle {
+                                x: 4
+                                y: 8
+                                implicitWidth: netTipLabel.implicitWidth + Theme.spaceMd * 2
+                                implicitHeight: netTipLabel.implicitHeight + Theme.spaceXs * 2
+                                radius: Theme.radiusMd
+                                color: Theme.surfaceElevated
+                                border.width: Theme.borderWidth
+                                border.color: Theme.borderColor
+                                scale: netHover.hovered ? 1.0 : 0.96
+                                transformOrigin: Item.Top
+
+                                Behavior on scale {
+                                    Anim { kind: "spatialFast" }
+                                }
+
+                                Text {
+                                    id: netTipLabel
+                                    anchors.centerIn: parent
+                                    text: quickSettingsCluster.netTooltipText
+                                    font.family: Theme.fontFamilySans
+                                    font.pixelSize: Theme.fontSizeSm
+                                    color: Theme.text
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+
+            // Audio Icon + %
+            Item {
+                id: audioSegment
+                implicitWidth: audioLabel.implicitWidth
+                implicitHeight: Theme.pillHeight
+
+                Text {
+                    id: audioLabel
+                    anchors.centerIn: parent
+                    text: root.audioIcon + " " + root.audioVolumePct + "%"
+                    font.family: Theme.fontFamily
+                    font.pixelSize: Theme.fontSizeMd
+                    color: root.audioMuted ? Theme.subtext0 : Theme.text
+
+                    Behavior on color {
+                        CAnim { kind: "effects" }
+                    }
+                }
+
+                MouseArea {
+                    id: audioMouse
+                    anchors.fill: parent
+                    hoverEnabled: true
+                    cursorShape: Qt.PointingHandCursor
+                    acceptedButtons: Qt.LeftButton | Qt.RightButton | Qt.MiddleButton
+
+                    onClicked: function(mouse) {
+                        if (mouse.button === Qt.LeftButton) {
+                            Quickshell.execDetached(["ags", "toggle", "quick-settings"]);
+                        } else if (mouse.button === Qt.RightButton) {
+                            Quickshell.execDetached(["ags", "toggle", "audio-menu"]);
+                        } else if (mouse.button === Qt.MiddleButton && root.audioSink && root.audioSink.audio) {
+                            root.audioSink.audio.muted = !root.audioSink.audio.muted;
+                        }
+                    }
+
+                    onWheel: function(wheel) {
+                        if (!root.audioSink || !root.audioSink.audio)
+                            return;
+                        const step = wheel.angleDelta.y > 0 ? 0.05 : (wheel.angleDelta.y < 0 ? -0.05 : 0);
+                        if (step !== 0) {
+                            const nextVol = Math.max(0.0, Math.min(1.0, root.audioSink.audio.volume + step));
+                            root.audioSink.audio.volume = nextVol;
+                        }
+                    }
+                }
+            }
+
+            // Battery Icon + %
+            Item {
+                id: batterySegment
+                visible: root.hasBattery
+                implicitWidth: visible ? batteryLabel.implicitWidth : 0
+                implicitHeight: Theme.pillHeight
+
+                HoverHandler {
+                    id: batteryHover
+                }
+
+                Text {
+                    id: batteryLabel
+                    anchors.centerIn: parent
+                    text: root.batteryIcon + " " + root.batteryPct + "%"
+                    font.family: Theme.fontFamily
+                    font.pixelSize: Theme.fontSizeMd
+                    color: root.batteryColor
+
+                    Behavior on color {
+                        CAnim { kind: "effects" }
+                    }
+                }
+
+                PopupWindow {
+                    visible: (batteryHover.hovered && root.batteryTooltipText.length > 0) || batteryTipLoader.active
+                    color: "transparent"
+                    implicitWidth: (batteryTipLoader.active ? batteryTipLoader.implicitWidth : 80) + 8
+                    implicitHeight: (batteryTipLoader.active ? batteryTipLoader.implicitHeight : 24) + 12
+
+                    anchor.item: batterySegment
+                    anchor.edges: Edges.Bottom
+                    anchor.gravity: Edges.Bottom
+                    anchor.margins.top: 0
+
+                    LazyTransitionLoader {
+                        id: batteryTipLoader
+                        shouldBeActive: batteryHover.hovered && root.batteryTooltipText.length > 0
+
+                        sourceComponent: Component {
+                            Rectangle {
+                                x: 4
+                                y: 8
+                                implicitWidth: batteryTipLabel.implicitWidth + Theme.spaceMd * 2
+                                implicitHeight: batteryTipLabel.implicitHeight + Theme.spaceXs * 2
+                                radius: Theme.radiusMd
+                                color: Theme.surfaceElevated
+                                border.width: Theme.borderWidth
+                                border.color: Theme.borderColor
+                                scale: batteryHover.hovered ? 1.0 : 0.96
+                                transformOrigin: Item.Top
+
+                                Behavior on scale {
+                                    Anim { kind: "spatialFast" }
+                                }
+
+                                Text {
+                                    id: batteryTipLabel
+                                    anchors.centerIn: parent
+                                    text: root.batteryTooltipText
+                                    font.family: Theme.fontFamilySans
+                                    font.pixelSize: Theme.fontSizeSm
+                                    color: Theme.text
+                                }
+                            }
+                        }
+                    }
                 }
             }
         }

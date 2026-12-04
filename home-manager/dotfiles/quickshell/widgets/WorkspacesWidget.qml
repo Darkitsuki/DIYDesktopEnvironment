@@ -137,11 +137,11 @@ Rectangle {
     Component.onCompleted: Qt.callLater(root.syncTrail)
 
     implicitHeight: Theme.pillHeight
-    implicitWidth: wsRow.implicitWidth + Theme.spaceSm * 2
-    radius: Theme.radiusLg
-    color: Theme.surfaceTranslucent
-    border.width: Theme.borderWidth
-    border.color: Theme.glassBorder
+    implicitWidth: wsRow.implicitWidth + Theme.spaceXs * 2
+    radius: Theme.radiusSm
+    color: "transparent"
+    border.width: 0
+    border.color: "transparent"
 
     Behavior on implicitWidth {
         Anim { kind: "spatial" }
