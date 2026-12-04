@@ -203,7 +203,7 @@ PanelWindow {
         running: root.isPlaying && root.hasCava
         command: [
             "sh", "-c",
-            "printf '[general]\\nbars = 32\\nframerate = 30\\n[output]\\nmethod = raw\\nraw_target = /dev/stdout\\ndata_format = ascii\\nascii_max_range = 100\\n' | exec cava -p /dev/stdin"
+            "printf '[general]\\nbars = 32\\nframerate = 30\\n[output]\\nmethod = raw\\nchannels = mono\\nraw_target = /dev/stdout\\ndata_format = ascii\\nascii_max_range = 100\\n' | exec cava -p /dev/stdin"
         ]
         stdout: SplitParser {
             onRead: function(line) {
@@ -230,9 +230,10 @@ PanelWindow {
             root.fallbackPhase += 0.35;
             const next = [];
             for (let i = 0; i < 32; i++) {
-                const centerWeight = 1.0 - Math.abs(i - 15.5) / 21.0;
-                const wave = 0.5 + 0.5 * Math.sin(root.fallbackPhase + i * 0.42);
-                next.push(Math.max(0.12, Math.min(1.0, wave * centerWeight)));
+                const bassToTreble = 1.0 - (i / 31.0) * 0.48;
+                const waveA = 0.5 + 0.5 * Math.sin(root.fallbackPhase + i * 0.37);
+                const waveB = 0.5 + 0.5 * Math.cos(root.fallbackPhase * 1.43 + i * 0.71);
+                next.push(Math.max(0.10, Math.min(1.0, (waveA * 0.65 + waveB * 0.35) * bassToTreble)));
             }
             root.spectrumLevels = next;
         }
@@ -339,17 +340,18 @@ PanelWindow {
                     required property int index
 
                     readonly property real level: root.spectrumLevels[index] || 0
-                    readonly property bool isCenterBand: index >= 11 && index <= 20
 
                     width: 4
                     radius: 2
-                    anchors.verticalCenter: parent.verticalCenter
                     height: root.isPlaying ? Math.max(3, Math.round(3 + level * 21)) : 3
+                    y: vizRow.height - height
                     color: {
                         if (!root.isPlaying)
                             return Theme.overlay1;
-                        if (isCenterBand)
-                            return level > 0.55 ? Theme.accentActive : Theme.sapphire;
+                        if (level > 0.65)
+                            return Theme.accentActive;
+                        if (level > 0.35)
+                            return Theme.sapphire;
                         return Theme.accent;
                     }
 
@@ -386,18 +388,25 @@ PanelWindow {
                     else
                         root.activePlayer.play();
                 } else if (mouse.button === Qt.RightButton) {
-                    if (root.activePlayer.canGoNext)
-                        root.activePlayer.next();
+                    root.activePlayer.next();
                 }
             }
 
             onWheel: function(wheel) {
                 if (!root.activePlayer)
                     return;
-                if (wheel.angleDelta.y > 0 && root.activePlayer.canGoNext)
+                if (wheel.angleDelta.y > 0) {
                     root.activePlayer.next();
-                else if (wheel.angleDelta.y < 0 && root.activePlayer.canGoPrevious)
-                    root.activePlayer.previous();
+                } else if (wheel.angleDelta.y < 0) {
+                    if (root.activePlayer.canGoPrevious) {
+                        root.activePlayer.previous();
+                    } else if (root.activePlayer.canSeek && root.activePlayer.position > 3) {
+                        root.activePlayer.position = 0;
+                        root.activePlayer.positionChanged();
+                    } else {
+                        root.activePlayer.previous();
+                    }
+                }
             }
         }
 
@@ -642,7 +651,7 @@ PanelWindow {
 
                             // Previous
                             Rectangle {
-                                readonly property bool enabledBtn: cardRow.player !== null && cardRow.player.canGoPrevious
+                                readonly property bool enabledBtn: cardRow.player !== null
 
                                 implicitWidth: 36
                                 implicitHeight: 36
@@ -669,8 +678,16 @@ PanelWindow {
                                     hoverEnabled: true
                                     cursorShape: enabled ? Qt.PointingHandCursor : Qt.ArrowCursor
                                     onClicked: {
-                                        if (cardRow.player && cardRow.player.canGoPrevious)
+                                        if (!cardRow.player)
+                                            return;
+                                        if (cardRow.player.canGoPrevious) {
                                             cardRow.player.previous();
+                                        } else if (cardRow.player.canSeek && cardRow.player.position > 3) {
+                                            cardRow.player.position = 0;
+                                            cardRow.player.positionChanged();
+                                        } else {
+                                            cardRow.player.previous();
+                                        }
                                     }
                                 }
                             }
@@ -714,7 +731,7 @@ PanelWindow {
 
                             // Next
                             Rectangle {
-                                readonly property bool enabledBtn: cardRow.player !== null && cardRow.player.canGoNext
+                                readonly property bool enabledBtn: cardRow.player !== null
 
                                 implicitWidth: 36
                                 implicitHeight: 36
@@ -741,7 +758,7 @@ PanelWindow {
                                     hoverEnabled: true
                                     cursorShape: enabled ? Qt.PointingHandCursor : Qt.ArrowCursor
                                     onClicked: {
-                                        if (cardRow.player && cardRow.player.canGoNext)
+                                        if (cardRow.player)
                                             cardRow.player.next();
                                     }
                                 }
