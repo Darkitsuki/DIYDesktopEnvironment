@@ -53,9 +53,9 @@ QtObject {
     readonly property int spaceMd: 12
     readonly property int spaceLg: 16
     readonly property int spaceXl: 24
-    readonly property int barHeight: 34
+    readonly property int barHeight: 30
     readonly property int barMargin: 8
-    readonly property int pillHeight: 32
+    readonly property int pillHeight: 28
 
     // Corner radii & borders
     readonly property int radiusSm: 6

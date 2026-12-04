@@ -3,7 +3,9 @@ pragma ComponentBehavior: Bound
 import Quickshell
 import Quickshell.Io
 import Quickshell.Services.Pipewire
+import Quickshell.Services.SystemTray
 import Quickshell.Services.UPower
+import Quickshell.Widgets
 import QtQuick
 import QtQuick.Layouts
 import ".."
@@ -14,9 +16,10 @@ RowLayout {
     required property var parentWindow
     required property var popoutHost
 
-    readonly property bool overflowOpen: root.popoutHost !== null
+    readonly property bool gdriveVisible: root.gdriveText.length > 0 && root.gdriveClass !== "disabled"
+    readonly property bool driveOpen: root.popoutHost !== null
         && root.popoutHost.isOpen
-        && root.popoutHost.activeKind === "overflow"
+        && root.popoutHost.activeKind === "drive"
 
     Binding {
         target: root.popoutHost
@@ -199,70 +202,187 @@ RowLayout {
     }
 
     // -------------------------------------------------------------------------
-    // 1. Tray & Google Drive Overflow Button (⌄)
+    // 1. Horizontal System Tray + Google Drive Icon Pill
     // -------------------------------------------------------------------------
-    Rectangle {
-        id: overflowBtn
-        implicitWidth: 32
-        implicitHeight: Theme.pillHeight
-        radius: Theme.radiusLg
-        scale: overflowMouse.pressed ? Theme.pressScale : 1.0
-        color: (overflowMouse.containsMouse || root.overflowOpen) ? Theme.surfaceHover : Theme.surfaceTranslucent
-        border.width: Theme.borderWidth
-        border.color: (overflowMouse.containsMouse || root.overflowOpen) ? Theme.accent : Theme.glassBorder
+    TrayMenuPopup {
+        id: trayMenuPopup
+        hostWindow: root.parentWindow
+    }
 
-        Behavior on scale {
-            Anim { kind: "spatialFast" }
-        }
-        Behavior on color {
-            CAnim { kind: "effects" }
+    Rectangle {
+        id: trayAndDrivePill
+        visible: trayRepeater.count > 0 || root.gdriveVisible
+        implicitHeight: Theme.pillHeight
+        implicitWidth: visible ? (trayRow.implicitWidth + Theme.spaceSm * 2) : 0
+        radius: Theme.radiusLg
+        color: Theme.surfaceTranslucent
+        border.width: Theme.borderWidth
+        border.color: root.driveOpen ? Theme.accent : Theme.glassBorder
+
+        Behavior on implicitWidth {
+            Anim { kind: "spatial" }
         }
         Behavior on border.color {
             CAnim { kind: "effects" }
         }
 
-        Text {
+        RowLayout {
+            id: trayRow
             anchors.centerIn: parent
-            anchors.verticalCenterOffset: root.overflowOpen ? 1 : -2
-            text: "⌄"
-            font.family: Theme.fontFamily
-            font.pixelSize: Theme.fontSizeLg
-            color: (overflowMouse.containsMouse || root.overflowOpen) ? Theme.accent : Theme.subtext1
-            rotation: root.overflowOpen ? 180 : 0
+            spacing: Theme.spaceXs
 
-            Behavior on rotation {
-                Anim { kind: "spatialFast" }
-            }
-            Behavior on color {
-                CAnim { kind: "effectsFast" }
-            }
-        }
+            Repeater {
+                id: trayRepeater
+                model: SystemTray.items
 
-        Rectangle {
-            id: gdriveStatusDot
-            visible: root.gdriveClass === "syncing" || root.gdriveClass === "error"
-            anchors.top: parent.top
-            anchors.right: parent.right
-            anchors.topMargin: 5
-            anchors.rightMargin: 5
-            width: 5
-            height: 5
-            radius: 2.5
-            color: root.gdriveClass === "error" ? Theme.red : Theme.accent
-        }
+                delegate: Rectangle {
+                    id: trayItem
+                    required property SystemTrayItem modelData
 
-        MouseArea {
-            id: overflowMouse
-            anchors.fill: parent
-            hoverEnabled: true
-            cursorShape: Qt.PointingHandCursor
-            onClicked: {
-                if (root.popoutHost)
-                    root.popoutHost.toggle("overflow", overflowBtn);
+                    readonly property bool iconMissing: !trayItem.modelData.icon
+                        || trayIcon.source.toString().length === 0
+                        || trayIcon.status === Image.Error
+                        || (trayIcon.status === Image.Ready && trayIcon.backer.implicitWidth <= 0)
+                    readonly property string trayMeta: (
+                        (trayItem.modelData.id || "") + " " +
+                        (trayItem.modelData.title || "") + " " +
+                        (trayItem.modelData.icon || "")
+                    ).toLowerCase()
+                    readonly property string fallbackGlyph: (trayMeta.indexOf("fcitx") !== -1 || trayMeta.indexOf("keyboard") !== -1)
+                        ? ""
+                        : "󰀻"
+
+                    width: 22
+                    height: 22
+                    implicitWidth: width
+                    implicitHeight: height
+                    radius: Theme.radiusPill
+                    color: trayMouse.containsMouse ? Theme.surfaceHover : "transparent"
+                    scale: trayMouse.pressed ? Theme.pressScale : 1.0
+
+                    Behavior on color {
+                        CAnim { kind: "effectsFast" }
+                    }
+                    Behavior on scale {
+                        Anim { kind: "spatialFast" }
+                    }
+
+                    function openMenu() {
+                        if (!trayItem.modelData.hasMenu || !root.parentWindow)
+                            return;
+                        trayMenuPopup.openFor(trayItem, trayItem.modelData);
+                    }
+
+                    IconImage {
+                        id: trayIcon
+                        anchors.centerIn: parent
+                        source: trayItem.modelData.icon
+                        implicitSize: Theme.iconSizeMd
+                        visible: !trayItem.iconMissing
+                    }
+
+                    Text {
+                        id: trayFallback
+                        anchors.centerIn: parent
+                        visible: trayItem.iconMissing
+                        text: trayItem.fallbackGlyph
+                        font.family: Theme.fontFamily
+                        font.pixelSize: Theme.fontSizeMd
+                        color: Theme.text
+                    }
+
+                    MouseArea {
+                        id: trayMouse
+                        anchors.fill: parent
+                        hoverEnabled: true
+                        cursorShape: Qt.PointingHandCursor
+                        acceptedButtons: Qt.LeftButton | Qt.RightButton | Qt.MiddleButton
+
+                        onClicked: function(mouse) {
+                            if (mouse.button === Qt.LeftButton) {
+                                if ((trayItem.modelData.onlyMenu
+                                        || typeof trayItem.modelData.activate !== "function")
+                                    && trayItem.modelData.hasMenu)
+                                    trayItem.openMenu();
+                                else
+                                    trayItem.modelData.activate();
+                            } else if (mouse.button === Qt.MiddleButton) {
+                                trayItem.modelData.secondaryActivate();
+                            } else if (mouse.button === Qt.RightButton) {
+                                if (trayItem.modelData.hasMenu)
+                                    trayItem.openMenu();
+                                else
+                                    trayItem.modelData.activate();
+                            }
+                        }
+                    }
+                }
             }
-            onContainsMouseChanged: {
-                if (containsMouse && root.popoutHost)
-                    root.popoutHost.switchIfOpen("overflow", overflowBtn);
+
+            Rectangle {
+                visible: trayRepeater.count > 0 && root.gdriveVisible
+                implicitWidth: 1
+                implicitHeight: 14
+                color: Theme.surface1
+            }
+
+            Rectangle {
+                id: driveBtn
+                visible: root.gdriveVisible
+                implicitWidth: 24
+                implicitHeight: 22
+                radius: Theme.radiusPill
+                scale: driveMouse.pressed ? Theme.pressScale : 1.0
+                color: (driveMouse.containsMouse || root.driveOpen) ? Theme.surfaceHover : "transparent"
+
+                Behavior on scale {
+                    Anim { kind: "spatialFast" }
+                }
+                Behavior on color {
+                    CAnim { kind: "effectsFast" }
+                }
+
+                Text {
+                    anchors.centerIn: parent
+                    text: "󰊶"
+                    font.family: Theme.fontFamily
+                    font.pixelSize: Theme.fontSizeMd
+                    color: {
+                        if (root.gdriveClass === "syncing")
+                            return Theme.accent;
+                        if (root.gdriveClass === "error")
+                            return Theme.red;
+                        if (root.gdriveClass === "synced")
+                            return Theme.green;
+                        return Theme.text;
+                    }
+
+                    Behavior on color {
+                        CAnim { kind: "effects" }
+                    }
+                }
+
+                MouseArea {
+                    id: driveMouse
+                    anchors.fill: parent
+                    hoverEnabled: true
+                    cursorShape: Qt.PointingHandCursor
+                    acceptedButtons: Qt.LeftButton | Qt.RightButton
+
+                    onClicked: function(mouse) {
+                        if (mouse.button === Qt.LeftButton) {
+                            if (root.popoutHost)
+                                root.popoutHost.toggle("drive", driveBtn);
+                        } else if (mouse.button === Qt.RightButton) {
+                            Quickshell.execDetached(["nautilus", "/run/media/HoaHung/08444857444849A0/Google Drive"]);
+                        }
+                    }
+
+                    onContainsMouseChanged: {
+                        if (containsMouse && root.popoutHost)
+                            root.popoutHost.switchIfOpen("drive", driveBtn);
+                    }
+                }
             }
         }
     }

@@ -20,7 +20,7 @@ Rectangle {
     }
 
     implicitHeight: Theme.pillHeight
-    implicitWidth: clockCol.implicitWidth + Theme.spaceMd * 2
+    implicitWidth: clockRow.implicitWidth + Theme.spaceMd * 2
     radius: Theme.radiusLg
     scale: clockMouse.pressed ? Theme.pressScale : 1.0
     color: (clockMouse.containsMouse || root.calendarOpen) ? Theme.surfaceHover : Theme.surfaceTranslucent
@@ -43,13 +43,12 @@ Rectangle {
         CAnim { kind: "effects" }
     }
 
-    ColumnLayout {
-        id: clockCol
+    RowLayout {
+        id: clockRow
         anchors.centerIn: parent
-        spacing: 0
+        spacing: 6
 
         Text {
-            Layout.alignment: Qt.AlignRight
             text: Qt.formatDateTime(clock.date, "HH:mm")
             font.family: Theme.fontFamily
             font.pixelSize: Theme.fontSizeMd
@@ -58,11 +57,18 @@ Rectangle {
         }
 
         Text {
-            Layout.alignment: Qt.AlignRight
-            text: Qt.formatDateTime(clock.date, "dd/MM/yyyy")
+            text: "·"
             font.family: Theme.fontFamily
-            font.pixelSize: Theme.fontSizeXs
-            color: Theme.subtext0
+            font.pixelSize: Theme.fontSizeSm
+            color: Theme.overlay1
+        }
+
+        Text {
+            text: Qt.formatDateTime(clock.date, "dd/MM")
+            font.family: Theme.fontFamily
+            font.pixelSize: Theme.fontSizeSm
+            font.weight: Font.Medium
+            color: Theme.subtext1
         }
     }
 
