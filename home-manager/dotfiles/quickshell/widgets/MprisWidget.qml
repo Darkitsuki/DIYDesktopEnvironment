@@ -203,7 +203,7 @@ PanelWindow {
         running: root.isPlaying && root.hasCava
         command: [
             "sh", "-c",
-            "printf '[general]\\nbars = 32\\nframerate = 30\\n[output]\\nmethod = raw\\nchannels = mono\\nraw_target = /dev/stdout\\ndata_format = ascii\\nascii_max_range = 100\\n' | exec cava -p /dev/stdin"
+            "printf '[general]\\nbars = 32\\nframerate = 60\\nlower_cutoff_freq = 35\\nhigher_cutoff_freq = 16000\\n[output]\\nmethod = raw\\nchannels = mono\\nraw_target = /dev/stdout\\ndata_format = ascii\\nascii_max_range = 100\\n[smoothing]\\nmonstercat = 1\\nnoise_reduction = 68\\n[eq]\\n1 = 0.85\\n2 = 0.95\\n3 = 1.05\\n4 = 1.20\\n5 = 1.35\\n' | exec cava -p /dev/stdin"
         ]
         stdout: SplitParser {
             onRead: function(line) {
@@ -357,7 +357,7 @@ PanelWindow {
 
                     Behavior on height {
                         NumberAnimation {
-                            duration: 70
+                            duration: 45
                             easing.type: Easing.OutQuad
                         }
                     }
