@@ -1311,31 +1311,22 @@ PanelWindow {
         scale: root.isOpen ? 1.0 : 0.96
 
         Behavior on opacity {
-            NumberAnimation {
-                duration: Theme.animNormal
-                easing.type: Easing.OutQuint
-            }
+            Anim { kind: "effects" }
         }
 
         Behavior on scale {
-            NumberAnimation {
-                duration: Theme.animGlide
-                easing.type: Easing.OutQuint
-            }
+            Anim { kind: "spatialFast" }
         }
 
         Behavior on border.color {
-            ColorAnimation { duration: Theme.animNormal }
+            CAnim { kind: "effects" }
         }
 
         transform: Translate {
             y: root.isOpen ? 0 : 12
 
             Behavior on y {
-                NumberAnimation {
-                    duration: Theme.animGlide
-                    easing.type: Easing.OutQuint
-                }
+                Anim { kind: "spatialFast" }
             }
         }
 
@@ -1647,10 +1638,7 @@ PanelWindow {
                             color: Theme.accentActive
 
                             Behavior on x {
-                                NumberAnimation {
-                                    duration: Theme.animNormal
-                                    easing.type: Easing.OutQuint
-                                }
+                                Anim { kind: "spatialFast" }
                             }
                         }
 
@@ -1726,10 +1714,7 @@ PanelWindow {
                             color: Theme.accentActive
 
                             Behavior on x {
-                                NumberAnimation {
-                                    duration: Theme.animNormal
-                                    easing.type: Easing.OutQuint
-                                }
+                                Anim { kind: "spatialFast" }
                             }
                         }
 
@@ -1857,15 +1842,15 @@ PanelWindow {
                                       : (pinBtnMouse.containsMouse ? Theme.accent : Theme.surface1)
 
                         Behavior on scale {
-                            NumberAnimation { duration: Theme.animFast; easing.type: Easing.OutQuint }
+                            Anim { kind: "spatialFast" }
                         }
 
                         Behavior on color {
-                            ColorAnimation { duration: Theme.animNormal }
+                            CAnim { kind: "effects" }
                         }
 
                         Behavior on border.color {
-                            ColorAnimation { duration: Theme.animNormal }
+                            CAnim { kind: "effects" }
                         }
 
                         Text {
@@ -2075,17 +2060,11 @@ PanelWindow {
                         border.color: Qt.rgba(137 / 255, 180 / 255, 250 / 255, 0.55)
 
                         Behavior on y {
-                            NumberAnimation {
-                                duration: Theme.animNormal
-                                easing.type: Easing.OutQuint
-                            }
+                            Anim { kind: "spatialFast" }
                         }
 
                         Behavior on height {
-                            NumberAnimation {
-                                duration: Theme.animNormal
-                                easing.type: Easing.OutQuint
-                            }
+                            Anim { kind: "spatialFast" }
                         }
                     }
 
@@ -2102,7 +2081,7 @@ PanelWindow {
                         scale: rowMouse.pressed ? Theme.pressScale : 1.0
 
                         Behavior on scale {
-                            NumberAnimation { duration: Theme.animFast; easing.type: Easing.OutQuint }
+                            Anim { kind: "spatialFast" }
                         }
 
                         Component.onCompleted: {
@@ -2397,17 +2376,11 @@ PanelWindow {
                         z: 2
 
                         Behavior on x {
-                            NumberAnimation {
-                                duration: Theme.animNormal
-                                easing.type: Easing.OutQuint
-                            }
+                            Anim { kind: "spatialFast" }
                         }
 
                         Behavior on y {
-                            NumberAnimation {
-                                duration: Theme.animNormal
-                                easing.type: Easing.OutQuint
-                            }
+                            Anim { kind: "spatialFast" }
                         }
                     }
 
@@ -2424,7 +2397,7 @@ PanelWindow {
                         scale: gridMouse.pressed ? Theme.pressScale : 1.0
 
                         Behavior on scale {
-                            NumberAnimation { duration: Theme.animFast; easing.type: Easing.OutQuint }
+                            Anim { kind: "spatialFast" }
                         }
 
                         Component.onCompleted: {
@@ -3020,11 +2993,11 @@ PanelWindow {
                         color: ctxMouse.containsMouse ? Theme.surfaceHover : "transparent"
 
                         Behavior on scale {
-                            NumberAnimation { duration: Theme.animFast; easing.type: Easing.OutQuint }
+                            Anim { kind: "spatialFast" }
                         }
 
                         Behavior on color {
-                            ColorAnimation { duration: Theme.animFast }
+                            CAnim { kind: "effectsFast" }
                         }
 
                         RowLayout {

@@ -70,6 +70,72 @@ Rectangle {
             Hyprland.dispatch("hl.dsp.focus({ workspace = \"" + target + "\" })");
     }
 
+    property real trailStart: 0
+    property real trailEnd: 0
+    property bool trailInitialized: false
+    property int startAnimDuration: Theme.animSpatial
+    property int endAnimDuration: Theme.animSpatial
+
+    Behavior on trailStart {
+        enabled: root.trailInitialized
+        Anim {
+            kind: "spatial"
+            duration: root.startAnimDuration
+        }
+    }
+
+    Behavior on trailEnd {
+        enabled: root.trailInitialized
+        Anim {
+            kind: "spatial"
+            duration: root.endAnimDuration
+        }
+    }
+
+    function syncTrail() {
+        let activeIdx = -1;
+        for (let i = 0; i < root.workspaceItems.length; i++) {
+            if (root.workspaceItems[i].active) {
+                activeIdx = i;
+                break;
+            }
+        }
+        if (activeIdx < 0 || activeIdx >= wsRepeater.count)
+            return;
+        const item = wsRepeater.itemAt(activeIdx);
+        if (!item || item.width <= 0)
+            return;
+
+        const targetStart = item.x;
+        const targetEnd = item.x + item.width;
+
+        if (!root.trailInitialized) {
+            root.trailStart = targetStart;
+            root.trailEnd = targetEnd;
+            root.trailInitialized = true;
+            return;
+        }
+
+        const leading = Theme.animSpatial;
+        const trailing = Math.round(Theme.animSpatial * 1.45);
+        if (targetStart > root.trailStart + 0.5) {
+            root.endAnimDuration = leading;
+            root.startAnimDuration = trailing;
+        } else if (targetStart < root.trailStart - 0.5) {
+            root.startAnimDuration = leading;
+            root.endAnimDuration = trailing;
+        } else {
+            root.startAnimDuration = leading;
+            root.endAnimDuration = leading;
+        }
+        root.trailStart = targetStart;
+        root.trailEnd = targetEnd;
+    }
+
+    onActiveWorkspaceIdChanged: Qt.callLater(root.syncTrail)
+    onWorkspaceItemsChanged: Qt.callLater(root.syncTrail)
+    Component.onCompleted: Qt.callLater(root.syncTrail)
+
     implicitHeight: Theme.pillHeight
     implicitWidth: wsRow.implicitWidth + Theme.spaceSm * 2
     radius: Theme.radiusLg
@@ -78,10 +144,7 @@ Rectangle {
     border.color: Theme.glassBorder
 
     Behavior on implicitWidth {
-        NumberAnimation {
-            duration: Theme.animGlide
-            easing.type: Easing.OutQuint
-        }
+        Anim { kind: "spatial" }
     }
 
     MouseArea {
@@ -95,12 +158,26 @@ Rectangle {
         }
     }
 
+    Rectangle {
+        id: activeTrail
+        z: 0
+        anchors.verticalCenter: parent.verticalCenter
+        x: wsRow.x + root.trailStart
+        width: Math.max(0, root.trailEnd - root.trailStart)
+        height: 22
+        radius: Theme.radiusMd
+        color: Theme.accentActive
+        visible: root.trailInitialized && width > 0
+    }
+
     RowLayout {
         id: wsRow
+        z: 1
         anchors.centerIn: parent
         spacing: Theme.spaceXs
 
         Repeater {
+            id: wsRepeater
             model: root.workspaceItems
 
             delegate: Rectangle {
@@ -112,6 +189,9 @@ Rectangle {
                 readonly property bool isUrgent: modelData.urgent
                 readonly property bool hovered: wsMouse.containsMouse
 
+                onXChanged: if (isActive) Qt.callLater(root.syncTrail)
+                onWidthChanged: if (isActive) Qt.callLater(root.syncTrail)
+
                 implicitHeight: 22
                 implicitWidth: isActive ? 34 : 24
                 radius: Theme.radiusMd
@@ -119,7 +199,7 @@ Rectangle {
 
                 color: {
                     if (isActive)
-                        return Theme.accentActive;
+                        return "transparent";
                     if (isUrgent)
                         return Qt.rgba(Theme.red.r, Theme.red.g, Theme.red.b, 0.28);
                     if (hovered)
@@ -129,39 +209,29 @@ Rectangle {
 
                 border.width: Theme.borderWidth
                 border.color: {
-                    if (isUrgent)
+                    if (isUrgent && !isActive)
                         return Theme.red;
                     if (isActive)
-                        return Theme.accentActive;
+                        return "transparent";
                     if (hovered)
                         return Qt.rgba(Theme.accent.r, Theme.accent.g, Theme.accent.b, 0.45);
                     return "transparent";
                 }
 
                 Behavior on implicitWidth {
-                    NumberAnimation {
-                        duration: Theme.animGlide
-                        easing.type: Easing.OutQuint
-                    }
+                    Anim { kind: "spatialFast" }
                 }
 
                 Behavior on scale {
-                    NumberAnimation {
-                        duration: Theme.animFast
-                        easing.type: Easing.OutQuint
-                    }
+                    Anim { kind: "spatialFast" }
                 }
 
                 Behavior on color {
-                    ColorAnimation {
-                        duration: Theme.animNormal
-                    }
+                    CAnim { kind: "effects" }
                 }
 
                 Behavior on border.color {
-                    ColorAnimation {
-                        duration: Theme.animNormal
-                    }
+                    CAnim { kind: "effects" }
                 }
 
                 Text {
@@ -184,9 +254,7 @@ Rectangle {
                     }
 
                     Behavior on color {
-                        ColorAnimation {
-                            duration: Theme.animNormal
-                        }
+                        CAnim { kind: "effects" }
                     }
                 }
 
@@ -201,16 +269,11 @@ Rectangle {
                     color: wsPill.isUrgent ? Theme.red : (wsPill.hovered ? Theme.accent : Theme.subtext0)
 
                     Behavior on opacity {
-                        NumberAnimation {
-                            duration: Theme.animFast
-                            easing.type: Easing.OutQuint
-                        }
+                        Anim { kind: "effectsFast" }
                     }
 
                     Behavior on color {
-                        ColorAnimation {
-                            duration: Theme.animNormal
-                        }
+                        CAnim { kind: "effects" }
                     }
                 }
 

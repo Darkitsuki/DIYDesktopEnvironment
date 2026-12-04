@@ -190,16 +190,13 @@ RowLayout {
         border.color: audioMouse.containsMouse ? Theme.accent : Theme.glassBorder
 
         Behavior on implicitWidth {
-            NumberAnimation {
-                duration: Theme.animGlide
-                easing.type: Easing.OutQuint
-            }
+            Anim { kind: "spatial" }
         }
         Behavior on scale {
-            NumberAnimation { duration: Theme.animFast; easing.type: Easing.OutQuint }
+            Anim { kind: "spatialFast" }
         }
-        Behavior on color { ColorAnimation { duration: Theme.animNormal } }
-        Behavior on border.color { ColorAnimation { duration: Theme.animNormal } }
+        Behavior on color { CAnim { kind: "effects" } }
+        Behavior on border.color { CAnim { kind: "effects" } }
 
         Text {
             id: audioLabel
@@ -209,7 +206,7 @@ RowLayout {
             font.pixelSize: Theme.fontSizeMd
             color: root.audioMuted ? Theme.subtext0 : Theme.text
 
-            Behavior on color { ColorAnimation { duration: Theme.animNormal } }
+            Behavior on color { CAnim { kind: "effects" } }
         }
 
         MouseArea {
@@ -257,16 +254,13 @@ RowLayout {
         border.color: netMouse.containsMouse ? Theme.accent : Theme.glassBorder
 
         Behavior on implicitWidth {
-            NumberAnimation {
-                duration: Theme.animGlide
-                easing.type: Easing.OutQuint
-            }
+            Anim { kind: "spatial" }
         }
         Behavior on scale {
-            NumberAnimation { duration: Theme.animFast; easing.type: Easing.OutQuint }
+            Anim { kind: "spatialFast" }
         }
-        Behavior on color { ColorAnimation { duration: Theme.animNormal } }
-        Behavior on border.color { ColorAnimation { duration: Theme.animNormal } }
+        Behavior on color { CAnim { kind: "effects" } }
+        Behavior on border.color { CAnim { kind: "effects" } }
 
         Text {
             id: netLabel
@@ -285,7 +279,7 @@ RowLayout {
             font.pixelSize: Theme.fontSizeMd
             color: root.netType === "none" ? Theme.yellow : Theme.text
 
-            Behavior on color { ColorAnimation { duration: Theme.animNormal } }
+            Behavior on color { CAnim { kind: "effects" } }
         }
 
         MouseArea {
@@ -321,16 +315,13 @@ RowLayout {
         border.color: gdriveMouse.containsMouse ? Theme.accent : Theme.glassBorder
 
         Behavior on implicitWidth {
-            NumberAnimation {
-                duration: Theme.animGlide
-                easing.type: Easing.OutQuint
-            }
+            Anim { kind: "spatial" }
         }
         Behavior on scale {
-            NumberAnimation { duration: Theme.animFast; easing.type: Easing.OutQuint }
+            Anim { kind: "spatialFast" }
         }
-        Behavior on color { ColorAnimation { duration: Theme.animNormal } }
-        Behavior on border.color { ColorAnimation { duration: Theme.animNormal } }
+        Behavior on color { CAnim { kind: "effects" } }
+        Behavior on border.color { CAnim { kind: "effects" } }
 
         Text {
             id: gdriveLabel
@@ -351,7 +342,7 @@ RowLayout {
                 return Theme.text;
             }
 
-            Behavior on color { ColorAnimation { duration: Theme.animNormal } }
+            Behavior on color { CAnim { kind: "effects" } }
         }
 
         MouseArea {
@@ -371,44 +362,47 @@ RowLayout {
         }
 
         PopupWindow {
-            visible: gdrivePill.showTooltip || gdriveTipCard.opacity > 0.01
+            visible: gdrivePill.showTooltip || gdriveTipLoader.active
             color: "transparent"
-            implicitWidth: gdriveTipCard.implicitWidth + 8
-            implicitHeight: gdriveTipCard.implicitHeight + 12
+            implicitWidth: (gdriveTipLoader.active ? gdriveTipLoader.implicitWidth : 80) + 8
+            implicitHeight: (gdriveTipLoader.active ? gdriveTipLoader.implicitHeight : 24) + 12
 
             anchor.item: gdrivePill
             anchor.edges: Edges.Bottom
             anchor.gravity: Edges.Bottom
             anchor.margins.top: 0
 
-            Rectangle {
-                id: gdriveTipCard
-                x: 4
-                y: 8
-                implicitWidth: gdriveTipLabel.implicitWidth + Theme.spaceMd * 2
-                implicitHeight: gdriveTipLabel.implicitHeight + Theme.spaceXs * 2
-                radius: Theme.radiusMd
-                color: Theme.surfaceElevated
-                border.width: Theme.borderWidth
-                border.color: Theme.borderColor
-                opacity: gdrivePill.showTooltip ? 1.0 : 0.0
-                scale: gdrivePill.showTooltip ? 1.0 : 0.96
-                transformOrigin: Item.Top
+            LazyTransitionLoader {
+                id: gdriveTipLoader
+                shouldBeActive: gdrivePill.showTooltip
 
-                Behavior on opacity {
-                    NumberAnimation { duration: Theme.animFast; easing.type: Easing.OutQuint }
-                }
-                Behavior on scale {
-                    NumberAnimation { duration: Theme.animFast; easing.type: Easing.OutQuint }
-                }
+                sourceComponent: Component {
+                    Rectangle {
+                        id: gdriveTipCard
+                        x: 4
+                        y: 8
+                        implicitWidth: gdriveTipLabel.implicitWidth + Theme.spaceMd * 2
+                        implicitHeight: gdriveTipLabel.implicitHeight + Theme.spaceXs * 2
+                        radius: Theme.radiusMd
+                        color: Theme.surfaceElevated
+                        border.width: Theme.borderWidth
+                        border.color: Theme.borderColor
+                        scale: gdrivePill.showTooltip ? 1.0 : 0.96
+                        transformOrigin: Item.Top
 
-                Text {
-                    id: gdriveTipLabel
-                    anchors.centerIn: parent
-                    text: root.gdriveTooltip
-                    font.family: Theme.fontFamilySans
-                    font.pixelSize: Theme.fontSizeSm
-                    color: Theme.text
+                        Behavior on scale {
+                            Anim { kind: "spatialFast" }
+                        }
+
+                        Text {
+                            id: gdriveTipLabel
+                            anchors.centerIn: parent
+                            text: root.gdriveTooltip
+                            font.family: Theme.fontFamilySans
+                            font.pixelSize: Theme.fontSizeSm
+                            color: Theme.text
+                        }
+                    }
                 }
             }
         }
@@ -430,13 +424,10 @@ RowLayout {
         border.color: isLow ? Theme.red : (batteryMouse.containsMouse ? Theme.accent : Theme.glassBorder)
 
         Behavior on implicitWidth {
-            NumberAnimation {
-                duration: Theme.animGlide
-                easing.type: Easing.OutQuint
-            }
+            Anim { kind: "spatial" }
         }
-        Behavior on color { ColorAnimation { duration: Theme.animNormal } }
-        Behavior on border.color { ColorAnimation { duration: Theme.animNormal } }
+        Behavior on color { CAnim { kind: "effects" } }
+        Behavior on border.color { CAnim { kind: "effects" } }
 
         Text {
             id: batteryLabel
@@ -446,7 +437,7 @@ RowLayout {
             font.pixelSize: Theme.fontSizeMd
             color: root.batteryColor
 
-            Behavior on color { ColorAnimation { duration: Theme.animNormal } }
+            Behavior on color { CAnim { kind: "effects" } }
         }
 
         MouseArea {
@@ -457,44 +448,47 @@ RowLayout {
         }
 
         PopupWindow {
-            visible: batteryPill.showTooltip || batteryTipCard.opacity > 0.01
+            visible: batteryPill.showTooltip || batteryTipLoader.active
             color: "transparent"
-            implicitWidth: batteryTipCard.implicitWidth + 8
-            implicitHeight: batteryTipCard.implicitHeight + 12
+            implicitWidth: (batteryTipLoader.active ? batteryTipLoader.implicitWidth : 80) + 8
+            implicitHeight: (batteryTipLoader.active ? batteryTipLoader.implicitHeight : 24) + 12
 
             anchor.item: batteryPill
             anchor.edges: Edges.Bottom
             anchor.gravity: Edges.Bottom
             anchor.margins.top: 0
 
-            Rectangle {
-                id: batteryTipCard
-                x: 4
-                y: 8
-                implicitWidth: batteryTipLabel.implicitWidth + Theme.spaceMd * 2
-                implicitHeight: batteryTipLabel.implicitHeight + Theme.spaceXs * 2
-                radius: Theme.radiusMd
-                color: Theme.surfaceElevated
-                border.width: Theme.borderWidth
-                border.color: Theme.borderColor
-                opacity: batteryPill.showTooltip ? 1.0 : 0.0
-                scale: batteryPill.showTooltip ? 1.0 : 0.96
-                transformOrigin: Item.Top
+            LazyTransitionLoader {
+                id: batteryTipLoader
+                shouldBeActive: batteryPill.showTooltip
 
-                Behavior on opacity {
-                    NumberAnimation { duration: Theme.animFast; easing.type: Easing.OutQuint }
-                }
-                Behavior on scale {
-                    NumberAnimation { duration: Theme.animFast; easing.type: Easing.OutQuint }
-                }
+                sourceComponent: Component {
+                    Rectangle {
+                        id: batteryTipCard
+                        x: 4
+                        y: 8
+                        implicitWidth: batteryTipLabel.implicitWidth + Theme.spaceMd * 2
+                        implicitHeight: batteryTipLabel.implicitHeight + Theme.spaceXs * 2
+                        radius: Theme.radiusMd
+                        color: Theme.surfaceElevated
+                        border.width: Theme.borderWidth
+                        border.color: Theme.borderColor
+                        scale: batteryPill.showTooltip ? 1.0 : 0.96
+                        transformOrigin: Item.Top
 
-                Text {
-                    id: batteryTipLabel
-                    anchors.centerIn: parent
-                    text: root.batteryTooltipText
-                    font.family: Theme.fontFamilySans
-                    font.pixelSize: Theme.fontSizeSm
-                    color: Theme.text
+                        Behavior on scale {
+                            Anim { kind: "spatialFast" }
+                        }
+
+                        Text {
+                            id: batteryTipLabel
+                            anchors.centerIn: parent
+                            text: root.batteryTooltipText
+                            font.family: Theme.fontFamilySans
+                            font.pixelSize: Theme.fontSizeSm
+                            color: Theme.text
+                        }
+                    }
                 }
             }
         }
@@ -519,13 +513,10 @@ RowLayout {
         border.color: Theme.glassBorder
 
         Behavior on implicitWidth {
-            NumberAnimation {
-                duration: Theme.animGlide
-                easing.type: Easing.OutQuint
-            }
+            Anim { kind: "spatial" }
         }
-        Behavior on color { ColorAnimation { duration: Theme.animNormal } }
-        Behavior on border.color { ColorAnimation { duration: Theme.animNormal } }
+        Behavior on color { CAnim { kind: "effects" } }
+        Behavior on border.color { CAnim { kind: "effects" } }
 
         RowLayout {
             id: trayRow
@@ -563,10 +554,10 @@ RowLayout {
                     z: 10
 
                     Behavior on color {
-                        ColorAnimation { duration: Theme.animFast }
+                        CAnim { kind: "effectsFast" }
                     }
                     Behavior on scale {
-                        NumberAnimation { duration: Theme.animFast; easing.type: Easing.OutQuint }
+                        Anim { kind: "spatialFast" }
                     }
 
                     function openMenu() {
@@ -638,16 +629,13 @@ RowLayout {
         border.color: qsMouse.containsMouse ? Theme.accent : Theme.glassBorder
 
         Behavior on implicitWidth {
-            NumberAnimation {
-                duration: Theme.animGlide
-                easing.type: Easing.OutQuint
-            }
+            Anim { kind: "spatial" }
         }
         Behavior on scale {
-            NumberAnimation { duration: Theme.animFast; easing.type: Easing.OutQuint }
+            Anim { kind: "spatialFast" }
         }
-        Behavior on color { ColorAnimation { duration: Theme.animNormal } }
-        Behavior on border.color { ColorAnimation { duration: Theme.animNormal } }
+        Behavior on color { CAnim { kind: "effects" } }
+        Behavior on border.color { CAnim { kind: "effects" } }
 
         Text {
             id: qsGearIcon
@@ -658,12 +646,9 @@ RowLayout {
             color: qsMouse.containsMouse ? Theme.crust : Theme.accent
             rotation: qsMouse.containsMouse ? 45 : 0
 
-            Behavior on color { ColorAnimation { duration: Theme.animNormal } }
+            Behavior on color { CAnim { kind: "effects" } }
             Behavior on rotation {
-                NumberAnimation {
-                    duration: Theme.animGlide
-                    easing.type: Easing.OutQuint
-                }
+                Anim { kind: "spatial" }
             }
         }
 

@@ -75,25 +75,19 @@ Rectangle {
     border.color: (clockMouse.containsMouse || pinned) ? Theme.accent : Theme.glassBorder
 
     Behavior on implicitWidth {
-        NumberAnimation {
-            duration: Theme.animGlide
-            easing.type: Easing.OutQuint
-        }
+        Anim { kind: "spatial" }
     }
 
     Behavior on scale {
-        NumberAnimation {
-            duration: Theme.animFast
-            easing.type: Easing.OutQuint
-        }
+        Anim { kind: "spatialFast" }
     }
 
     Behavior on color {
-        ColorAnimation { duration: Theme.animNormal }
+        CAnim { kind: "effects" }
     }
 
     Behavior on border.color {
-        ColorAnimation { duration: Theme.animNormal }
+        CAnim { kind: "effects" }
     }
 
     Text {
@@ -117,10 +111,10 @@ Rectangle {
     PopupWindow {
         id: calendarPopup
 
-        visible: root.popupVisible || calendarCard.opacity > 0.01
+        visible: root.popupVisible || calendarLoader.active
         color: "transparent"
-        implicitWidth: calendarCard.implicitWidth
-        implicitHeight: calendarCard.implicitHeight + 12
+        implicitWidth: Math.max(220, calendarLoader.active ? calendarLoader.implicitWidth : 220)
+        implicitHeight: (calendarLoader.active ? calendarLoader.implicitHeight : 180) + 12
 
         anchor.item: root
         anchor.edges: Edges.Bottom
@@ -131,227 +125,220 @@ Rectangle {
             id: popupHover
         }
 
-        Rectangle {
-            id: calendarCard
-            y: 10
-            implicitWidth: calendarCol.implicitWidth + Theme.spaceLg * 2
-            implicitHeight: calendarCol.implicitHeight + Theme.spaceMd * 2
-            radius: Theme.radiusLg
-            color: Theme.surfaceElevated
-            border.width: Theme.borderWidth
-            border.color: Theme.borderColor
-            opacity: root.popupVisible ? 1.0 : 0.0
-            scale: root.popupVisible ? 1.0 : 0.96
-            transformOrigin: Item.Top
+        LazyTransitionLoader {
+            id: calendarLoader
+            shouldBeActive: root.popupVisible
 
-            Behavior on opacity {
-                NumberAnimation {
-                    duration: Theme.animNormal
-                    easing.type: Easing.OutQuint
-                }
-            }
-
-            Behavior on scale {
-                NumberAnimation {
-                    duration: Theme.animGlide
-                    easing.type: Easing.OutQuint
-                }
-            }
-
-            transform: Translate {
-                y: root.popupVisible ? 0 : -8
-
-                Behavior on y {
-                    NumberAnimation {
-                        duration: Theme.animGlide
-                        easing.type: Easing.OutQuint
-                    }
-                }
-            }
-
-            ColumnLayout {
-                id: calendarCol
-                anchors.centerIn: parent
-                spacing: Theme.spaceSm
-
-                RowLayout {
-                    Layout.fillWidth: true
-                    spacing: Theme.spaceXs
-
-                    Rectangle {
-                        id: prevMonthBtn
-                        implicitWidth: 24
-                        implicitHeight: 22
-                        radius: Theme.radiusSm
-                        scale: prevMonthMouse.pressed ? Theme.pressScale : 1.0
-                        color: prevMonthMouse.containsMouse ? Theme.surfaceHover : "transparent"
-
-                        Behavior on scale {
-                            NumberAnimation { duration: Theme.animFast; easing.type: Easing.OutQuint }
-                        }
-                        Behavior on color {
-                            ColorAnimation { duration: Theme.animFast }
-                        }
-
-                        Text {
-                            anchors.centerIn: parent
-                            text: "<"
-                            font.family: Theme.fontFamily
-                            font.pixelSize: Theme.fontSizeMd
-                            font.weight: Font.Bold
-                            color: prevMonthMouse.containsMouse ? Theme.accent : Theme.subtext1
-                        }
-
-                        MouseArea {
-                            id: prevMonthMouse
-                            anchors.fill: parent
-                            hoverEnabled: true
-                            cursorShape: Qt.PointingHandCursor
-                            onClicked: root.monthOffset -= 1
-                        }
-                    }
-
-                    Text {
-                        Layout.fillWidth: true
-                        horizontalAlignment: Text.AlignHCenter
-                        text: root.monthOffset === 0
-                            ? Qt.formatDateTime(clock.date, "dddd, dd MMM yyyy")
-                            : Qt.formatDateTime(root.displayDate, "MMMM yyyy")
-                        font.family: Theme.fontFamily
-                        font.pixelSize: Theme.fontSizeMd
-                        font.weight: Font.Bold
-                        color: Theme.accent
-                    }
-
-                    Rectangle {
-                        id: todayBtn
-                        visible: root.monthOffset !== 0
-                        implicitWidth: todayBtnLabel.implicitWidth + Theme.spaceSm
-                        implicitHeight: 22
-                        radius: Theme.radiusSm
-                        scale: todayMouse.pressed ? Theme.pressScale : 1.0
-                        color: todayMouse.containsMouse ? Theme.surfaceHover : Theme.surface0
-                        border.width: Theme.borderWidth
-                        border.color: Theme.glassBorder
-
-                        Behavior on scale {
-                            NumberAnimation { duration: Theme.animFast; easing.type: Easing.OutQuint }
-                        }
-                        Behavior on color {
-                            ColorAnimation { duration: Theme.animFast }
-                        }
-
-                        Text {
-                            id: todayBtnLabel
-                            anchors.centerIn: parent
-                            text: "Today"
-                            font.family: Theme.fontFamily
-                            font.pixelSize: Theme.fontSizeXs
-                            font.weight: Font.DemiBold
-                            color: Theme.accent
-                        }
-
-                        MouseArea {
-                            id: todayMouse
-                            anchors.fill: parent
-                            hoverEnabled: true
-                            cursorShape: Qt.PointingHandCursor
-                            onClicked: root.monthOffset = 0
-                        }
-                    }
-
-                    Rectangle {
-                        id: nextMonthBtn
-                        implicitWidth: 24
-                        implicitHeight: 22
-                        radius: Theme.radiusSm
-                        scale: nextMonthMouse.pressed ? Theme.pressScale : 1.0
-                        color: nextMonthMouse.containsMouse ? Theme.surfaceHover : "transparent"
-
-                        Behavior on scale {
-                            NumberAnimation { duration: Theme.animFast; easing.type: Easing.OutQuint }
-                        }
-                        Behavior on color {
-                            ColorAnimation { duration: Theme.animFast }
-                        }
-
-                        Text {
-                            anchors.centerIn: parent
-                            text: ">"
-                            font.family: Theme.fontFamily
-                            font.pixelSize: Theme.fontSizeMd
-                            font.weight: Font.Bold
-                            color: nextMonthMouse.containsMouse ? Theme.accent : Theme.subtext1
-                        }
-
-                        MouseArea {
-                            id: nextMonthMouse
-                            anchors.fill: parent
-                            hoverEnabled: true
-                            cursorShape: Qt.PointingHandCursor
-                            onClicked: root.monthOffset += 1
-                        }
-                    }
-                }
-
+            sourceComponent: Component {
                 Rectangle {
-                    Layout.fillWidth: true
-                    implicitHeight: 1
-                    color: Theme.surface1
-                }
+                    id: calendarCard
+                    y: 10
+                    implicitWidth: calendarCol.implicitWidth + Theme.spaceLg * 2
+                    implicitHeight: calendarCol.implicitHeight + Theme.spaceMd * 2
+                    radius: Theme.radiusLg
+                    color: Theme.surfaceElevated
+                    border.width: Theme.borderWidth
+                    border.color: Theme.borderColor
+                    scale: root.popupVisible ? 1.0 : 0.96
+                    transformOrigin: Item.Top
 
-                GridLayout {
-                    id: calGrid
-                    columns: 7
-                    columnSpacing: Theme.spaceXs
-                    rowSpacing: Theme.spaceXs
+                    Behavior on scale {
+                        Anim { kind: "spatialFast" }
+                    }
 
-                    Repeater {
-                        model: ["Mo", "Tu", "We", "Th", "Fr", "Sa", "Su"]
-                        delegate: Text {
-                            required property string modelData
-                            Layout.preferredWidth: 26
-                            horizontalAlignment: Text.AlignHCenter
-                            text: modelData
-                            font.family: Theme.fontFamily
-                            font.pixelSize: Theme.fontSizeSm
-                            font.weight: Font.Bold
-                            color: Theme.accent
+                    transform: Translate {
+                        y: root.popupVisible ? 0 : -8
+
+                        Behavior on y {
+                            Anim { kind: "spatialFast" }
                         }
                     }
 
-                    Repeater {
-                        model: root.calendarModel
-                        delegate: Rectangle {
-                            id: dayCell
-                            required property var modelData
-                            Layout.preferredWidth: 26
-                            Layout.preferredHeight: 24
-                            radius: Theme.radiusSm
-                            color: dayCell.modelData.isToday
-                                ? Theme.accentActive
-                                : (dayHover.hovered ? Theme.surfaceHover : "transparent")
+                    ColumnLayout {
+                        id: calendarCol
+                        anchors.centerIn: parent
+                        spacing: Theme.spaceSm
 
-                            Behavior on color {
-                                ColorAnimation { duration: Theme.animFast }
-                            }
+                        RowLayout {
+                            Layout.fillWidth: true
+                            spacing: Theme.spaceXs
 
-                            HoverHandler {
-                                id: dayHover
+                            Rectangle {
+                                id: prevMonthBtn
+                                implicitWidth: 24
+                                implicitHeight: 22
+                                radius: Theme.radiusSm
+                                scale: prevMonthMouse.pressed ? Theme.pressScale : 1.0
+                                color: prevMonthMouse.containsMouse ? Theme.surfaceHover : "transparent"
+
+                                Behavior on scale {
+                                    Anim { kind: "spatialFast" }
+                                }
+                                Behavior on color {
+                                    CAnim { kind: "effectsFast" }
+                                }
+
+                                Text {
+                                    anchors.centerIn: parent
+                                    text: "<"
+                                    font.family: Theme.fontFamily
+                                    font.pixelSize: Theme.fontSizeMd
+                                    font.weight: Font.Bold
+                                    color: prevMonthMouse.containsMouse ? Theme.accent : Theme.subtext1
+                                }
+
+                                MouseArea {
+                                    id: prevMonthMouse
+                                    anchors.fill: parent
+                                    hoverEnabled: true
+                                    cursorShape: Qt.PointingHandCursor
+                                    onClicked: root.monthOffset -= 1
+                                }
                             }
 
                             Text {
-                                anchors.centerIn: parent
-                                text: dayCell.modelData.day.toString()
+                                Layout.fillWidth: true
+                                horizontalAlignment: Text.AlignHCenter
+                                text: root.monthOffset === 0
+                                    ? Qt.formatDateTime(clock.date, "dddd, dd MMM yyyy")
+                                    : Qt.formatDateTime(root.displayDate, "MMMM yyyy")
                                 font.family: Theme.fontFamily
-                                font.pixelSize: Theme.fontSizeSm
-                                font.weight: dayCell.modelData.isToday ? Font.Bold : Font.Normal
-                                color: {
-                                    if (dayCell.modelData.isToday)
-                                        return Theme.crust;
-                                    if (dayCell.modelData.inMonth)
-                                        return Theme.text;
-                                    return Theme.overlay0;
+                                font.pixelSize: Theme.fontSizeMd
+                                font.weight: Font.Bold
+                                color: Theme.accent
+                            }
+
+                            Rectangle {
+                                id: todayBtn
+                                visible: root.monthOffset !== 0
+                                implicitWidth: todayBtnLabel.implicitWidth + Theme.spaceSm
+                                implicitHeight: 22
+                                radius: Theme.radiusSm
+                                scale: todayMouse.pressed ? Theme.pressScale : 1.0
+                                color: todayMouse.containsMouse ? Theme.surfaceHover : Theme.surface0
+                                border.width: Theme.borderWidth
+                                border.color: Theme.glassBorder
+
+                                Behavior on scale {
+                                    Anim { kind: "spatialFast" }
+                                }
+                                Behavior on color {
+                                    CAnim { kind: "effectsFast" }
+                                }
+
+                                Text {
+                                    id: todayBtnLabel
+                                    anchors.centerIn: parent
+                                    text: "Today"
+                                    font.family: Theme.fontFamily
+                                    font.pixelSize: Theme.fontSizeXs
+                                    font.weight: Font.DemiBold
+                                    color: Theme.accent
+                                }
+
+                                MouseArea {
+                                    id: todayMouse
+                                    anchors.fill: parent
+                                    hoverEnabled: true
+                                    cursorShape: Qt.PointingHandCursor
+                                    onClicked: root.monthOffset = 0
+                                }
+                            }
+
+                            Rectangle {
+                                id: nextMonthBtn
+                                implicitWidth: 24
+                                implicitHeight: 22
+                                radius: Theme.radiusSm
+                                scale: nextMonthMouse.pressed ? Theme.pressScale : 1.0
+                                color: nextMonthMouse.containsMouse ? Theme.surfaceHover : "transparent"
+
+                                Behavior on scale {
+                                    Anim { kind: "spatialFast" }
+                                }
+                                Behavior on color {
+                                    CAnim { kind: "effectsFast" }
+                                }
+
+                                Text {
+                                    anchors.centerIn: parent
+                                    text: ">"
+                                    font.family: Theme.fontFamily
+                                    font.pixelSize: Theme.fontSizeMd
+                                    font.weight: Font.Bold
+                                    color: nextMonthMouse.containsMouse ? Theme.accent : Theme.subtext1
+                                }
+
+                                MouseArea {
+                                    id: nextMonthMouse
+                                    anchors.fill: parent
+                                    hoverEnabled: true
+                                    cursorShape: Qt.PointingHandCursor
+                                    onClicked: root.monthOffset += 1
+                                }
+                            }
+                        }
+
+                        Rectangle {
+                            Layout.fillWidth: true
+                            implicitHeight: 1
+                            color: Theme.surface1
+                        }
+
+                        GridLayout {
+                            id: calGrid
+                            columns: 7
+                            columnSpacing: Theme.spaceXs
+                            rowSpacing: Theme.spaceXs
+
+                            Repeater {
+                                model: ["Mo", "Tu", "We", "Th", "Fr", "Sa", "Su"]
+                                delegate: Text {
+                                    required property string modelData
+                                    Layout.preferredWidth: 26
+                                    horizontalAlignment: Text.AlignHCenter
+                                    text: modelData
+                                    font.family: Theme.fontFamily
+                                    font.pixelSize: Theme.fontSizeSm
+                                    font.weight: Font.Bold
+                                    color: Theme.accent
+                                }
+                            }
+
+                            Repeater {
+                                model: root.calendarModel
+                                delegate: Rectangle {
+                                    id: dayCell
+                                    required property var modelData
+                                    Layout.preferredWidth: 26
+                                    Layout.preferredHeight: 24
+                                    radius: Theme.radiusSm
+                                    color: dayCell.modelData.isToday
+                                        ? Theme.accentActive
+                                        : (dayHover.hovered ? Theme.surfaceHover : "transparent")
+
+                                    Behavior on color {
+                                        CAnim { kind: "effectsFast" }
+                                    }
+
+                                    HoverHandler {
+                                        id: dayHover
+                                    }
+
+                                    Text {
+                                        anchors.centerIn: parent
+                                        text: dayCell.modelData.day.toString()
+                                        font.family: Theme.fontFamily
+                                        font.pixelSize: Theme.fontSizeSm
+                                        font.weight: dayCell.modelData.isToday ? Font.Bold : Font.Normal
+                                        color: {
+                                            if (dayCell.modelData.isToday)
+                                                return Theme.crust;
+                                            if (dayCell.modelData.inMonth)
+                                                return Theme.text;
+                                            return Theme.overlay0;
+                                        }
+                                    }
                                 }
                             }
                         }

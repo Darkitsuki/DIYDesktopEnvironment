@@ -52,32 +52,23 @@ Rectangle {
     border.color: (mediaMouse.containsMouse || isPlaying) ? Theme.accent : Theme.glassBorder
 
     Behavior on opacity {
-        NumberAnimation {
-            duration: Theme.animNormal
-            easing.type: Easing.OutQuint
-        }
+        Anim { kind: "effects" }
     }
 
     Behavior on scale {
-        NumberAnimation {
-            duration: mediaMouse.pressed ? Theme.animFast : Theme.animGlide
-            easing.type: Easing.OutQuint
-        }
+        Anim { kind: mediaMouse.pressed ? "spatialFast" : "spatial" }
     }
 
     Behavior on implicitWidth {
-        NumberAnimation {
-            duration: Theme.animGlide
-            easing.type: Easing.OutQuint
-        }
+        Anim { kind: "spatial" }
     }
 
     Behavior on color {
-        ColorAnimation { duration: Theme.animNormal }
+        CAnim { kind: "effects" }
     }
 
     Behavior on border.color {
-        ColorAnimation { duration: Theme.animNormal }
+        CAnim { kind: "effects" }
     }
 
     RowLayout {
@@ -108,7 +99,7 @@ Rectangle {
                     color: root.isPlaying ? Theme.accent : Theme.subtext0
 
                     Behavior on color {
-                        ColorAnimation { duration: Theme.animNormal }
+                        CAnim { kind: "effects" }
                     }
 
                     SequentialAnimation on height {
@@ -139,7 +130,7 @@ Rectangle {
             color: root.isPlaying ? Theme.accent : Theme.subtext0
 
             Behavior on color {
-                ColorAnimation { duration: Theme.animNormal }
+                CAnim { kind: "effects" }
             }
         }
 
@@ -160,7 +151,7 @@ Rectangle {
                 color: (mediaMouse.containsMouse || root.isPlaying) ? Theme.accent : Theme.text
 
                 Behavior on color {
-                    ColorAnimation { duration: 220 }
+                    CAnim { kind: "effects" }
                 }
 
                 onTextChanged: {

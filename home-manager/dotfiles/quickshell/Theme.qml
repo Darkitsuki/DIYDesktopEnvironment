@@ -66,10 +66,26 @@ QtObject {
     readonly property color borderActive: accent
     readonly property color glassBorder: Qt.rgba(205 / 255, 214 / 255, 244 / 255, 0.08)
 
-    // Motion & micro-interactions (One UI OutQuint)
+    // Motion & micro-interactions (One UI OutQuint + Spatial/Effects Bezier)
     readonly property int animFast: 130
     readonly property int animNormal: 220
     readonly property int animGlide: 280
     readonly property int animSlow: 320
     readonly property real pressScale: 0.96
+
+    // Spatial (movement, sizing, scale, workspace trail — subtle expressive overshoot)
+    readonly property int animSpatialFast: 260
+    readonly property var curveSpatialFast: [0.34, 1.24, 0.24, 1.0, 1, 1]
+    readonly property int animSpatial: 360
+    readonly property var curveSpatial: [0.36, 1.16, 0.22, 1.0, 1, 1]
+    readonly property int animSpatialSlow: 460
+    readonly property var curveSpatialSlow: [0.38, 1.20, 0.30, 1.0, 1, 1]
+
+    // Effects (opacity, color, hover — zero overshoot, clean deceleration)
+    readonly property int animEffectsFast: 140
+    readonly property var curveEffectsFast: [0.31, 0.94, 0.34, 1.0, 1, 1]
+    readonly property int animEffects: 200
+    readonly property var curveEffects: [0.34, 0.84, 0.34, 1.0, 1, 1]
+    readonly property int animEffectsSlow: 280
+    readonly property var curveEffectsSlow: [0.34, 0.88, 0.34, 1.0, 1, 1]
 }
