@@ -1,4 +1,5 @@
-import Quickshell
+pragma ComponentBehavior: Bound
+
 import Quickshell.Services.Mpris
 import QtQuick
 import QtQuick.Layouts
@@ -39,33 +40,96 @@ Rectangle {
     readonly property int maxTextWidth: 220
     readonly property bool needsMarquee: hasActiveMedia && trackLabel.implicitWidth > maxTextWidth
 
-    visible: hasActiveMedia
+    visible: hasActiveMedia || opacity > 0.01
+    opacity: hasActiveMedia ? 1.0 : 0.0
+    scale: mediaMouse.pressed ? Theme.pressScale : (hasActiveMedia ? 1.0 : 0.94)
+    clip: true
     implicitHeight: Theme.pillHeight
     implicitWidth: hasActiveMedia ? (mediaRow.implicitWidth + Theme.spaceMd * 2) : 0
     radius: Theme.radiusLg
-    color: mediaMouse.containsMouse ? Theme.surface0 : Theme.surfaceTranslucent
-    border.width: (mediaMouse.containsMouse || isPlaying) ? Theme.borderWidth : 0
-    border.color: Theme.accent
+    color: mediaMouse.containsMouse ? Theme.surfaceHover : Theme.surfaceTranslucent
+    border.width: Theme.borderWidth
+    border.color: (mediaMouse.containsMouse || isPlaying) ? Theme.accent : Theme.glassBorder
+
+    Behavior on opacity {
+        NumberAnimation {
+            duration: Theme.animNormal
+            easing.type: Easing.OutQuint
+        }
+    }
+
+    Behavior on scale {
+        NumberAnimation {
+            duration: mediaMouse.pressed ? Theme.animFast : Theme.animGlide
+            easing.type: Easing.OutQuint
+        }
+    }
 
     Behavior on implicitWidth {
         NumberAnimation {
-            duration: 260
+            duration: Theme.animGlide
             easing.type: Easing.OutQuint
         }
     }
 
     Behavior on color {
-        ColorAnimation { duration: 220 }
+        ColorAnimation { duration: Theme.animNormal }
     }
 
     Behavior on border.color {
-        ColorAnimation { duration: 220 }
+        ColorAnimation { duration: Theme.animNormal }
     }
 
     RowLayout {
         id: mediaRow
         anchors.centerIn: parent
         spacing: Theme.spaceSm
+
+        Row {
+            id: eqBars
+            spacing: 2
+            Layout.preferredHeight: 14
+            Layout.alignment: Qt.AlignVCenter
+
+            Repeater {
+                model: [
+                    { minH: 4, maxH: 12, dur: 420 },
+                    { minH: 3, maxH: 14, dur: 340 },
+                    { minH: 4, maxH: 10, dur: 480 }
+                ]
+
+                delegate: Rectangle {
+                    id: eqBar
+                    required property var modelData
+                    width: 2
+                    height: root.isPlaying ? modelData.maxH : 4
+                    y: eqBars.height - height
+                    radius: 1
+                    color: root.isPlaying ? Theme.accent : Theme.subtext0
+
+                    Behavior on color {
+                        ColorAnimation { duration: Theme.animNormal }
+                    }
+
+                    SequentialAnimation on height {
+                        running: root.isPlaying && root.visible
+                        loops: Animation.Infinite
+                        NumberAnimation {
+                            from: eqBar.modelData.minH
+                            to: eqBar.modelData.maxH
+                            duration: eqBar.modelData.dur
+                            easing.type: Easing.InOutSine
+                        }
+                        NumberAnimation {
+                            from: eqBar.modelData.maxH
+                            to: eqBar.modelData.minH
+                            duration: eqBar.modelData.dur
+                            easing.type: Easing.InOutSine
+                        }
+                    }
+                }
+            }
+        }
 
         Text {
             id: stateIcon
@@ -75,7 +139,7 @@ Rectangle {
             color: root.isPlaying ? Theme.accent : Theme.subtext0
 
             Behavior on color {
-                ColorAnimation { duration: 220 }
+                ColorAnimation { duration: Theme.animNormal }
             }
         }
 

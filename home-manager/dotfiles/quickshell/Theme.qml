@@ -9,6 +9,8 @@ QtObject {
     readonly property color base: "#1e1e2e"
     readonly property color baseTranslucent: Qt.rgba(30 / 255, 30 / 255, 46 / 255, 0.92)
     readonly property color surfaceTranslucent: Qt.rgba(49 / 255, 50 / 255, 68 / 255, 0.92)
+    readonly property color surfaceElevated: Qt.rgba(36 / 255, 37 / 255, 56 / 255, 0.96)
+    readonly property color surfaceHover: Qt.rgba(69 / 255, 71 / 255, 90 / 255, 0.68)
     readonly property color mantle: "#181825"
     readonly property color crust: "#11111b"
     readonly property color surface0: "#313244"
@@ -62,4 +64,12 @@ QtObject {
     readonly property int borderWidth: 1
     readonly property color borderColor: surface1
     readonly property color borderActive: accent
+    readonly property color glassBorder: Qt.rgba(205 / 255, 214 / 255, 244 / 255, 0.08)
+
+    // Motion & micro-interactions (One UI OutQuint)
+    readonly property int animFast: 130
+    readonly property int animNormal: 220
+    readonly property int animGlide: 280
+    readonly property int animSlow: 320
+    readonly property real pressScale: 0.96
 }

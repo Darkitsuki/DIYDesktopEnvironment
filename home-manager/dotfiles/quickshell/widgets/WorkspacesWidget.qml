@@ -1,6 +1,5 @@
 pragma ComponentBehavior: Bound
 
-import Quickshell
 import Quickshell.Hyprland
 import QtQuick
 import QtQuick.Layouts
@@ -75,11 +74,12 @@ Rectangle {
     implicitWidth: wsRow.implicitWidth + Theme.spaceSm * 2
     radius: Theme.radiusLg
     color: Theme.surfaceTranslucent
-    border.width: 0
+    border.width: Theme.borderWidth
+    border.color: Theme.glassBorder
 
     Behavior on implicitWidth {
         NumberAnimation {
-            duration: 280
+            duration: Theme.animGlide
             easing.type: Easing.OutQuint
         }
     }
@@ -115,6 +115,7 @@ Rectangle {
                 implicitHeight: 22
                 implicitWidth: isActive ? 34 : 24
                 radius: Theme.radiusMd
+                scale: wsMouse.pressed ? Theme.pressScale : 1.0
 
                 color: {
                     if (isActive)
@@ -122,34 +123,50 @@ Rectangle {
                     if (isUrgent)
                         return Qt.rgba(Theme.red.r, Theme.red.g, Theme.red.b, 0.28);
                     if (hovered)
-                        return Qt.rgba(Theme.accent.r, Theme.accent.g, Theme.accent.b, 0.22);
+                        return Theme.surfaceHover;
                     return "transparent";
                 }
 
-                border.width: isActive ? 0 : (isUrgent ? 1 : 0)
-                border.color: Theme.red
+                border.width: Theme.borderWidth
+                border.color: {
+                    if (isUrgent)
+                        return Theme.red;
+                    if (isActive)
+                        return Theme.accentActive;
+                    if (hovered)
+                        return Qt.rgba(Theme.accent.r, Theme.accent.g, Theme.accent.b, 0.45);
+                    return "transparent";
+                }
 
                 Behavior on implicitWidth {
                     NumberAnimation {
-                        duration: 280
+                        duration: Theme.animGlide
+                        easing.type: Easing.OutQuint
+                    }
+                }
+
+                Behavior on scale {
+                    NumberAnimation {
+                        duration: Theme.animFast
                         easing.type: Easing.OutQuint
                     }
                 }
 
                 Behavior on color {
                     ColorAnimation {
-                        duration: 220
+                        duration: Theme.animNormal
                     }
                 }
 
                 Behavior on border.color {
                     ColorAnimation {
-                        duration: 220
+                        duration: Theme.animNormal
                     }
                 }
 
                 Text {
                     anchors.centerIn: parent
+                    anchors.verticalCenterOffset: (wsPill.isPopulated && !wsPill.isActive) ? -1 : 0
                     text: wsPill.modelData.id.toString()
                     font.family: Theme.fontFamily
                     font.pixelSize: Theme.fontSizeMd
@@ -168,7 +185,31 @@ Rectangle {
 
                     Behavior on color {
                         ColorAnimation {
-                            duration: 220
+                            duration: Theme.animNormal
+                        }
+                    }
+                }
+
+                Rectangle {
+                    anchors.horizontalCenter: parent.horizontalCenter
+                    anchors.bottom: parent.bottom
+                    anchors.bottomMargin: 2
+                    width: 4
+                    height: 2
+                    radius: 1
+                    opacity: (wsPill.isPopulated && !wsPill.isActive) ? 1.0 : 0.0
+                    color: wsPill.isUrgent ? Theme.red : (wsPill.hovered ? Theme.accent : Theme.subtext0)
+
+                    Behavior on opacity {
+                        NumberAnimation {
+                            duration: Theme.animFast
+                            easing.type: Easing.OutQuint
+                        }
+                    }
+
+                    Behavior on color {
+                        ColorAnimation {
+                            duration: Theme.animNormal
                         }
                     }
                 }

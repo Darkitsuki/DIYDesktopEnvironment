@@ -1312,20 +1312,20 @@ PanelWindow {
 
         Behavior on opacity {
             NumberAnimation {
-                duration: 240
+                duration: Theme.animNormal
                 easing.type: Easing.OutQuint
             }
         }
 
         Behavior on scale {
             NumberAnimation {
-                duration: 240
+                duration: Theme.animGlide
                 easing.type: Easing.OutQuint
             }
         }
 
         Behavior on border.color {
-            ColorAnimation { duration: 180 }
+            ColorAnimation { duration: Theme.animNormal }
         }
 
         transform: Translate {
@@ -1333,7 +1333,7 @@ PanelWindow {
 
             Behavior on y {
                 NumberAnimation {
-                    duration: 240
+                    duration: Theme.animGlide
                     easing.type: Easing.OutQuint
                 }
             }
@@ -1648,7 +1648,7 @@ PanelWindow {
 
                             Behavior on x {
                                 NumberAnimation {
-                                    duration: 240
+                                    duration: Theme.animNormal
                                     easing.type: Easing.OutQuint
                                 }
                             }
@@ -1727,7 +1727,7 @@ PanelWindow {
 
                             Behavior on x {
                                 NumberAnimation {
-                                    duration: 240
+                                    duration: Theme.animNormal
                                     easing.type: Easing.OutQuint
                                 }
                             }
@@ -1847,20 +1847,25 @@ PanelWindow {
                         implicitWidth: 34
                         Layout.fillHeight: true
                         radius: Theme.radiusPill
+                        scale: pinBtnMouse.pressed ? Theme.pressScale : 1.0
                         color: root.windowPinned
                                ? Theme.accentActive
-                               : (pinBtnMouse.containsMouse ? Theme.surface1 : Theme.surface0)
+                               : (pinBtnMouse.containsMouse ? Theme.surfaceHover : Theme.surface0)
                         border.width: Theme.borderWidth
                         border.color: root.windowPinned
                                       ? Theme.accentActive
                                       : (pinBtnMouse.containsMouse ? Theme.accent : Theme.surface1)
 
+                        Behavior on scale {
+                            NumberAnimation { duration: Theme.animFast; easing.type: Easing.OutQuint }
+                        }
+
                         Behavior on color {
-                            ColorAnimation { duration: 180 }
+                            ColorAnimation { duration: Theme.animNormal }
                         }
 
                         Behavior on border.color {
-                            ColorAnimation { duration: 180 }
+                            ColorAnimation { duration: Theme.animNormal }
                         }
 
                         Text {
@@ -2071,14 +2076,14 @@ PanelWindow {
 
                         Behavior on y {
                             NumberAnimation {
-                                duration: 200
+                                duration: Theme.animNormal
                                 easing.type: Easing.OutQuint
                             }
                         }
 
                         Behavior on height {
                             NumberAnimation {
-                                duration: 200
+                                duration: Theme.animNormal
                                 easing.type: Easing.OutQuint
                             }
                         }
@@ -2094,6 +2099,11 @@ PanelWindow {
 
                         width: resultsList.width
                         height: isApps ? 44 : 48
+                        scale: rowMouse.pressed ? Theme.pressScale : 1.0
+
+                        Behavior on scale {
+                            NumberAnimation { duration: Theme.animFast; easing.type: Easing.OutQuint }
+                        }
 
                         Component.onCompleted: {
                             if (!isApps && modelData && modelData.isImage)
@@ -2388,14 +2398,14 @@ PanelWindow {
 
                         Behavior on x {
                             NumberAnimation {
-                                duration: 200
+                                duration: Theme.animNormal
                                 easing.type: Easing.OutQuint
                             }
                         }
 
                         Behavior on y {
                             NumberAnimation {
-                                duration: 200
+                                duration: Theme.animNormal
                                 easing.type: Easing.OutQuint
                             }
                         }
@@ -2411,6 +2421,11 @@ PanelWindow {
 
                         width: resultsGrid.cellWidth
                         height: resultsGrid.cellHeight
+                        scale: gridMouse.pressed ? Theme.pressScale : 1.0
+
+                        Behavior on scale {
+                            NumberAnimation { duration: Theme.animFast; easing.type: Easing.OutQuint }
+                        }
 
                         Component.onCompleted: {
                             if (!isApps && modelData && modelData.isImage)
@@ -3001,10 +3016,15 @@ PanelWindow {
                         Layout.fillWidth: true
                         implicitHeight: 30
                         radius: Theme.radiusSm
-                        color: ctxMouse.containsMouse ? Theme.surface0 : "transparent"
+                        scale: ctxMouse.pressed ? Theme.pressScale : 1.0
+                        color: ctxMouse.containsMouse ? Theme.surfaceHover : "transparent"
+
+                        Behavior on scale {
+                            NumberAnimation { duration: Theme.animFast; easing.type: Easing.OutQuint }
+                        }
 
                         Behavior on color {
-                            ColorAnimation { duration: 120 }
+                            ColorAnimation { duration: Theme.animFast }
                         }
 
                         RowLayout {

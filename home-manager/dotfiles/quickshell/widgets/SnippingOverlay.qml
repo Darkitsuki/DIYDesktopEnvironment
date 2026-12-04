@@ -441,16 +441,21 @@ PanelWindow {
                         width: 42
                         height: 42
                         radius: 11
-                        color: isHovered ? Theme.surface0 : (isActive ? "#26288cff" : "transparent")
+                        scale: modeMouse.pressed ? Theme.pressScale : 1.0
+                        color: isHovered ? Theme.surfaceHover : (isActive ? "#26288cff" : "transparent")
                         border.width: Theme.borderWidth
                         border.color: isActive ? Theme.accent : (isHovered ? Theme.surface2 : "transparent")
 
+                        Behavior on scale {
+                            NumberAnimation { duration: Theme.animFast; easing.type: Easing.OutQuint }
+                        }
+
                         Behavior on color {
-                            ColorAnimation { duration: 110 }
+                            ColorAnimation { duration: Theme.animFast }
                         }
 
                         Behavior on border.color {
-                            ColorAnimation { duration: 110 }
+                            ColorAnimation { duration: Theme.animFast }
                         }
 
                         Text {
@@ -459,6 +464,10 @@ PanelWindow {
                             font.family: Theme.fontFamily
                             font.pixelSize: 18
                             color: (modeButton.isHovered || modeButton.isActive) ? Theme.accent : Theme.text
+
+                            Behavior on color {
+                                ColorAnimation { duration: Theme.animFast }
+                            }
                         }
 
                         MouseArea {

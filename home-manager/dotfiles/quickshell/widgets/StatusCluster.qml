@@ -166,6 +166,16 @@ RowLayout {
         return Theme.text;
     }
 
+    readonly property string batteryTooltipText: {
+        if (!hasBattery)
+            return "";
+        if (battery.state === UPowerDeviceState.FullyCharged)
+            return "Fully Charged · " + batteryPct + "%";
+        if (batteryCharging)
+            return "Charging · " + batteryPct + "%";
+        return "Discharging · " + batteryPct + "%";
+    }
+
     // -------------------------------------------------------------------------
     // 1. PipeWire Audio Pill
     // -------------------------------------------------------------------------
@@ -174,18 +184,22 @@ RowLayout {
         implicitHeight: Theme.pillHeight
         implicitWidth: audioLabel.implicitWidth + Theme.spaceMd * 2
         radius: Theme.radiusLg
-        color: audioMouse.containsMouse ? Theme.surface0 : Theme.surfaceTranslucent
-        border.width: audioMouse.containsMouse ? Theme.borderWidth : 0
-        border.color: Theme.accent
+        scale: audioMouse.pressed ? Theme.pressScale : 1.0
+        color: audioMouse.containsMouse ? Theme.surfaceHover : Theme.surfaceTranslucent
+        border.width: Theme.borderWidth
+        border.color: audioMouse.containsMouse ? Theme.accent : Theme.glassBorder
 
         Behavior on implicitWidth {
             NumberAnimation {
-                duration: 260
+                duration: Theme.animGlide
                 easing.type: Easing.OutQuint
             }
         }
-        Behavior on color { ColorAnimation { duration: 220 } }
-        Behavior on border.color { ColorAnimation { duration: 220 } }
+        Behavior on scale {
+            NumberAnimation { duration: Theme.animFast; easing.type: Easing.OutQuint }
+        }
+        Behavior on color { ColorAnimation { duration: Theme.animNormal } }
+        Behavior on border.color { ColorAnimation { duration: Theme.animNormal } }
 
         Text {
             id: audioLabel
@@ -195,7 +209,7 @@ RowLayout {
             font.pixelSize: Theme.fontSizeMd
             color: root.audioMuted ? Theme.subtext0 : Theme.text
 
-            Behavior on color { ColorAnimation { duration: 220 } }
+            Behavior on color { ColorAnimation { duration: Theme.animNormal } }
         }
 
         MouseArea {
@@ -232,25 +246,34 @@ RowLayout {
     // -------------------------------------------------------------------------
     Rectangle {
         id: netPill
+        readonly property int maxTextWidth: 150
         implicitHeight: Theme.pillHeight
-        implicitWidth: netLabel.implicitWidth + Theme.spaceMd * 2
+        implicitWidth: Math.min(netLabel.implicitWidth, maxTextWidth) + Theme.spaceMd * 2
+        Layout.maximumWidth: maxTextWidth + Theme.spaceMd * 2
         radius: Theme.radiusLg
-        color: netMouse.containsMouse ? Theme.surface0 : Theme.surfaceTranslucent
-        border.width: netMouse.containsMouse ? Theme.borderWidth : 0
-        border.color: Theme.accent
+        scale: netMouse.pressed ? Theme.pressScale : 1.0
+        color: netMouse.containsMouse ? Theme.surfaceHover : Theme.surfaceTranslucent
+        border.width: Theme.borderWidth
+        border.color: netMouse.containsMouse ? Theme.accent : Theme.glassBorder
 
         Behavior on implicitWidth {
             NumberAnimation {
-                duration: 260
+                duration: Theme.animGlide
                 easing.type: Easing.OutQuint
             }
         }
-        Behavior on color { ColorAnimation { duration: 220 } }
-        Behavior on border.color { ColorAnimation { duration: 220 } }
+        Behavior on scale {
+            NumberAnimation { duration: Theme.animFast; easing.type: Easing.OutQuint }
+        }
+        Behavior on color { ColorAnimation { duration: Theme.animNormal } }
+        Behavior on border.color { ColorAnimation { duration: Theme.animNormal } }
 
         Text {
             id: netLabel
             anchors.centerIn: parent
+            width: Math.min(implicitWidth, netPill.maxTextWidth)
+            elide: Text.ElideRight
+            horizontalAlignment: Text.AlignHCenter
             text: {
                 if (root.netType === "wifi")
                     return "  " + root.netConnection;
@@ -262,7 +285,7 @@ RowLayout {
             font.pixelSize: Theme.fontSizeMd
             color: root.netType === "none" ? Theme.yellow : Theme.text
 
-            Behavior on color { ColorAnimation { duration: 220 } }
+            Behavior on color { ColorAnimation { duration: Theme.animNormal } }
         }
 
         MouseArea {
@@ -286,23 +309,28 @@ RowLayout {
     Rectangle {
         id: gdrivePill
         readonly property int maxTextWidth: 165
+        readonly property bool showTooltip: gdriveMouse.containsMouse && root.gdriveTooltip.length > 0
         visible: root.gdriveText.length > 0 && root.gdriveClass !== "disabled"
         implicitHeight: Theme.pillHeight
         implicitWidth: visible ? (Math.min(gdriveLabel.implicitWidth, maxTextWidth) + Theme.spaceMd * 2) : 0
         Layout.maximumWidth: visible ? (maxTextWidth + Theme.spaceMd * 2) : 0
         radius: Theme.radiusLg
-        color: gdriveMouse.containsMouse ? Theme.surface0 : Theme.surfaceTranslucent
-        border.width: gdriveMouse.containsMouse ? Theme.borderWidth : 0
-        border.color: Theme.accent
+        scale: gdriveMouse.pressed ? Theme.pressScale : 1.0
+        color: gdriveMouse.containsMouse ? Theme.surfaceHover : Theme.surfaceTranslucent
+        border.width: Theme.borderWidth
+        border.color: gdriveMouse.containsMouse ? Theme.accent : Theme.glassBorder
 
         Behavior on implicitWidth {
             NumberAnimation {
-                duration: 260
+                duration: Theme.animGlide
                 easing.type: Easing.OutQuint
             }
         }
-        Behavior on color { ColorAnimation { duration: 220 } }
-        Behavior on border.color { ColorAnimation { duration: 220 } }
+        Behavior on scale {
+            NumberAnimation { duration: Theme.animFast; easing.type: Easing.OutQuint }
+        }
+        Behavior on color { ColorAnimation { duration: Theme.animNormal } }
+        Behavior on border.color { ColorAnimation { duration: Theme.animNormal } }
 
         Text {
             id: gdriveLabel
@@ -323,7 +351,7 @@ RowLayout {
                 return Theme.text;
             }
 
-            Behavior on color { ColorAnimation { duration: 220 } }
+            Behavior on color { ColorAnimation { duration: Theme.animNormal } }
         }
 
         MouseArea {
@@ -341,6 +369,49 @@ RowLayout {
                 }
             }
         }
+
+        PopupWindow {
+            visible: gdrivePill.showTooltip || gdriveTipCard.opacity > 0.01
+            color: "transparent"
+            implicitWidth: gdriveTipCard.implicitWidth + 8
+            implicitHeight: gdriveTipCard.implicitHeight + 12
+
+            anchor.item: gdrivePill
+            anchor.edges: Edges.Bottom
+            anchor.gravity: Edges.Bottom
+            anchor.margins.top: 0
+
+            Rectangle {
+                id: gdriveTipCard
+                x: 4
+                y: 8
+                implicitWidth: gdriveTipLabel.implicitWidth + Theme.spaceMd * 2
+                implicitHeight: gdriveTipLabel.implicitHeight + Theme.spaceXs * 2
+                radius: Theme.radiusMd
+                color: Theme.surfaceElevated
+                border.width: Theme.borderWidth
+                border.color: Theme.borderColor
+                opacity: gdrivePill.showTooltip ? 1.0 : 0.0
+                scale: gdrivePill.showTooltip ? 1.0 : 0.96
+                transformOrigin: Item.Top
+
+                Behavior on opacity {
+                    NumberAnimation { duration: Theme.animFast; easing.type: Easing.OutQuint }
+                }
+                Behavior on scale {
+                    NumberAnimation { duration: Theme.animFast; easing.type: Easing.OutQuint }
+                }
+
+                Text {
+                    id: gdriveTipLabel
+                    anchors.centerIn: parent
+                    text: root.gdriveTooltip
+                    font.family: Theme.fontFamilySans
+                    font.pixelSize: Theme.fontSizeSm
+                    color: Theme.text
+                }
+            }
+        }
     }
 
     // -------------------------------------------------------------------------
@@ -348,22 +419,24 @@ RowLayout {
     // -------------------------------------------------------------------------
     Rectangle {
         id: batteryPill
+        readonly property bool isLow: !root.batteryCharging && root.batteryPct <= 15
+        readonly property bool showTooltip: batteryMouse.containsMouse && root.batteryTooltipText.length > 0
         visible: root.hasBattery
         implicitHeight: Theme.pillHeight
         implicitWidth: visible ? (batteryLabel.implicitWidth + Theme.spaceMd * 2) : 0
         radius: Theme.radiusLg
-        color: Theme.surfaceTranslucent
-        border.width: (!root.batteryCharging && root.batteryPct <= 15) ? Theme.borderWidth : 0
-        border.color: Theme.red
+        color: batteryMouse.containsMouse ? Theme.surfaceHover : Theme.surfaceTranslucent
+        border.width: Theme.borderWidth
+        border.color: isLow ? Theme.red : (batteryMouse.containsMouse ? Theme.accent : Theme.glassBorder)
 
         Behavior on implicitWidth {
             NumberAnimation {
-                duration: 260
+                duration: Theme.animGlide
                 easing.type: Easing.OutQuint
             }
         }
-        Behavior on color { ColorAnimation { duration: 220 } }
-        Behavior on border.color { ColorAnimation { duration: 220 } }
+        Behavior on color { ColorAnimation { duration: Theme.animNormal } }
+        Behavior on border.color { ColorAnimation { duration: Theme.animNormal } }
 
         Text {
             id: batteryLabel
@@ -373,13 +446,68 @@ RowLayout {
             font.pixelSize: Theme.fontSizeMd
             color: root.batteryColor
 
-            Behavior on color { ColorAnimation { duration: 220 } }
+            Behavior on color { ColorAnimation { duration: Theme.animNormal } }
+        }
+
+        MouseArea {
+            id: batteryMouse
+            anchors.fill: parent
+            hoverEnabled: true
+            acceptedButtons: Qt.NoButton
+        }
+
+        PopupWindow {
+            visible: batteryPill.showTooltip || batteryTipCard.opacity > 0.01
+            color: "transparent"
+            implicitWidth: batteryTipCard.implicitWidth + 8
+            implicitHeight: batteryTipCard.implicitHeight + 12
+
+            anchor.item: batteryPill
+            anchor.edges: Edges.Bottom
+            anchor.gravity: Edges.Bottom
+            anchor.margins.top: 0
+
+            Rectangle {
+                id: batteryTipCard
+                x: 4
+                y: 8
+                implicitWidth: batteryTipLabel.implicitWidth + Theme.spaceMd * 2
+                implicitHeight: batteryTipLabel.implicitHeight + Theme.spaceXs * 2
+                radius: Theme.radiusMd
+                color: Theme.surfaceElevated
+                border.width: Theme.borderWidth
+                border.color: Theme.borderColor
+                opacity: batteryPill.showTooltip ? 1.0 : 0.0
+                scale: batteryPill.showTooltip ? 1.0 : 0.96
+                transformOrigin: Item.Top
+
+                Behavior on opacity {
+                    NumberAnimation { duration: Theme.animFast; easing.type: Easing.OutQuint }
+                }
+                Behavior on scale {
+                    NumberAnimation { duration: Theme.animFast; easing.type: Easing.OutQuint }
+                }
+
+                Text {
+                    id: batteryTipLabel
+                    anchors.centerIn: parent
+                    text: root.batteryTooltipText
+                    font.family: Theme.fontFamilySans
+                    font.pixelSize: Theme.fontSizeSm
+                    color: Theme.text
+                }
+            }
         }
     }
 
     // -------------------------------------------------------------------------
     // 5. System Tray Pill
     // -------------------------------------------------------------------------
+    TrayMenuPopup {
+        id: trayMenuPopup
+        hostWindow: root.parentWindow
+    }
+
     Rectangle {
         id: trayPill
         visible: trayRepeater.count > 0
@@ -387,17 +515,17 @@ RowLayout {
         implicitWidth: visible ? (trayRow.implicitWidth + Theme.spaceSm * 2) : 0
         radius: Theme.radiusLg
         color: Theme.surfaceTranslucent
-        border.width: 0
-        border.color: Theme.borderColor
+        border.width: Theme.borderWidth
+        border.color: Theme.glassBorder
 
         Behavior on implicitWidth {
             NumberAnimation {
-                duration: 260
+                duration: Theme.animGlide
                 easing.type: Easing.OutQuint
             }
         }
-        Behavior on color { ColorAnimation { duration: 220 } }
-        Behavior on border.color { ColorAnimation { duration: 220 } }
+        Behavior on color { ColorAnimation { duration: Theme.animNormal } }
+        Behavior on border.color { ColorAnimation { duration: Theme.animNormal } }
 
         RowLayout {
             id: trayRow
@@ -408,7 +536,7 @@ RowLayout {
                 id: trayRepeater
                 model: SystemTray.items
 
-                delegate: Item {
+                delegate: Rectangle {
                     id: trayItem
                     required property SystemTrayItem modelData
 
@@ -429,21 +557,22 @@ RowLayout {
                     height: 22
                     implicitWidth: width
                     implicitHeight: height
+                    radius: Theme.radiusPill
+                    color: trayMouse.containsMouse ? Theme.surfaceHover : "transparent"
+                    scale: trayMouse.pressed ? Theme.pressScale : 1.0
                     z: 10
+
+                    Behavior on color {
+                        ColorAnimation { duration: Theme.animFast }
+                    }
+                    Behavior on scale {
+                        NumberAnimation { duration: Theme.animFast; easing.type: Easing.OutQuint }
+                    }
 
                     function openMenu() {
                         if (!trayItem.modelData.hasMenu || !root.parentWindow)
                             return;
-
-                        // display() creates the native Wayland popup relative to
-                        // the PanelWindow. mapToItem(null, ...) is in window
-                        // coordinates, so Hyprland can position it correctly.
-                        const position = trayItem.mapToItem(null, 0, trayItem.height);
-                        trayItem.modelData.display(
-                            root.parentWindow,
-                            Math.round(position.x),
-                            Math.round(position.y)
-                        );
+                        trayMenuPopup.openFor(trayItem, trayItem.modelData);
                     }
 
                     IconImage {
@@ -465,6 +594,7 @@ RowLayout {
                     }
 
                     MouseArea {
+                        id: trayMouse
                         anchors.fill: parent
                         z: 1
                         hoverEnabled: true
@@ -502,27 +632,39 @@ RowLayout {
         implicitHeight: Theme.pillHeight
         implicitWidth: 34
         radius: Theme.radiusLg
+        scale: qsMouse.pressed ? Theme.pressScale : 1.0
         color: qsMouse.containsMouse ? Theme.accentActive : Theme.surface0
-        border.width: 0
-        border.color: Theme.accent
+        border.width: Theme.borderWidth
+        border.color: qsMouse.containsMouse ? Theme.accent : Theme.glassBorder
 
         Behavior on implicitWidth {
             NumberAnimation {
-                duration: 260
+                duration: Theme.animGlide
                 easing.type: Easing.OutQuint
             }
         }
-        Behavior on color { ColorAnimation { duration: 220 } }
-        Behavior on border.color { ColorAnimation { duration: 220 } }
+        Behavior on scale {
+            NumberAnimation { duration: Theme.animFast; easing.type: Easing.OutQuint }
+        }
+        Behavior on color { ColorAnimation { duration: Theme.animNormal } }
+        Behavior on border.color { ColorAnimation { duration: Theme.animNormal } }
 
         Text {
+            id: qsGearIcon
             anchors.centerIn: parent
             text: ""
             font.family: Theme.fontFamily
             font.pixelSize: Theme.fontSizeLg
             color: qsMouse.containsMouse ? Theme.crust : Theme.accent
+            rotation: qsMouse.containsMouse ? 45 : 0
 
-            Behavior on color { ColorAnimation { duration: 220 } }
+            Behavior on color { ColorAnimation { duration: Theme.animNormal } }
+            Behavior on rotation {
+                NumberAnimation {
+                    duration: Theme.animGlide
+                    easing.type: Easing.OutQuint
+                }
+            }
         }
 
         MouseArea {
