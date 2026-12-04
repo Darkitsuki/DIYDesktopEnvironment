@@ -67,12 +67,12 @@ Rectangle {
     }
 
     implicitHeight: Theme.pillHeight
-    implicitWidth: clockCol.implicitWidth + Theme.spaceSm * 2
-    radius: Theme.radiusSm
+    implicitWidth: clockCol.implicitWidth + Theme.spaceMd * 2
+    radius: Theme.radiusLg
     scale: clockMouse.pressed ? Theme.pressScale : 1.0
-    color: (clockMouse.containsMouse || pinned) ? Theme.surfaceHover : "transparent"
-    border.width: 0
-    border.color: "transparent"
+    color: (clockMouse.containsMouse || pinned) ? Theme.surfaceHover : Theme.surfaceTranslucent
+    border.width: Theme.borderWidth
+    border.color: (clockMouse.containsMouse || pinned) ? Theme.accent : Theme.glassBorder
 
     Behavior on implicitWidth {
         Anim { kind: "spatial" }
@@ -83,6 +83,10 @@ Rectangle {
     }
 
     Behavior on color {
+        CAnim { kind: "effects" }
+    }
+
+    Behavior on border.color {
         CAnim { kind: "effects" }
     }
 

@@ -188,17 +188,22 @@ RowLayout {
 
     Rectangle {
         id: overflowBtn
-        implicitWidth: 28
+        implicitWidth: 32
         implicitHeight: Theme.pillHeight
-        radius: Theme.radiusSm
+        radius: Theme.radiusLg
         scale: overflowMouse.pressed ? Theme.pressScale : 1.0
-        color: (overflowMouse.containsMouse || overflowPopup.isOpen) ? Theme.surfaceHover : "transparent"
+        color: (overflowMouse.containsMouse || overflowPopup.isOpen) ? Theme.surfaceHover : Theme.surfaceTranslucent
+        border.width: Theme.borderWidth
+        border.color: (overflowMouse.containsMouse || overflowPopup.isOpen) ? Theme.accent : Theme.glassBorder
 
         Behavior on scale {
             Anim { kind: "spatialFast" }
         }
         Behavior on color {
-            CAnim { kind: "effectsFast" }
+            CAnim { kind: "effects" }
+        }
+        Behavior on border.color {
+            CAnim { kind: "effects" }
         }
 
         Text {
@@ -256,14 +261,12 @@ RowLayout {
         }
 
         implicitHeight: Theme.pillHeight
-        implicitWidth: qsClusterRow.implicitWidth + Theme.spaceSm * 2
-        radius: Theme.radiusSm
+        implicitWidth: qsClusterRow.implicitWidth + Theme.spaceMd * 2
+        radius: Theme.radiusLg
         scale: (clusterMouse.pressed || audioMouse.pressed) ? Theme.pressScale : 1.0
-        color: isLowBattery
-            ? Qt.rgba(Theme.red.r, Theme.red.g, Theme.red.b, 0.16)
-            : (clusterHover.hovered ? Theme.surfaceHover : "transparent")
-        border.width: isLowBattery ? Theme.borderWidth : 0
-        border.color: isLowBattery ? Theme.red : "transparent"
+        color: clusterHover.hovered ? Theme.surfaceHover : Theme.surfaceTranslucent
+        border.width: Theme.borderWidth
+        border.color: isLowBattery ? Theme.red : (clusterHover.hovered ? Theme.accent : Theme.glassBorder)
 
         Behavior on implicitWidth {
             Anim { kind: "spatial" }

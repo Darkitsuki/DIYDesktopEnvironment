@@ -24,54 +24,50 @@ PanelWindow {
     }
 
     margins {
-        top: 0
-        left: 0
-        right: 0
+        top: Theme.barMargin
+        left: 10
+        right: 10
     }
 
     Rectangle {
         id: barPill
         anchors.fill: parent
-        color: Theme.taskbarBg
+        color: "transparent"
         border.width: 0
         border.color: "transparent"
-        radius: 0
-
-        Rectangle {
-            anchors.bottom: parent.bottom
-            anchors.left: parent.left
-            anchors.right: parent.right
-            height: 1
-            color: Theme.glassBorder
-            z: 2
-        }
+        radius: Theme.radiusLg
 
         RowLayout {
             anchors.fill: parent
             anchors.topMargin: 0
             anchors.bottomMargin: 0
-            anchors.leftMargin: 8
-            anchors.rightMargin: 8
+            anchors.leftMargin: 0
+            anchors.rightMargin: 0
             spacing: Theme.spaceSm
 
             RowLayout {
                 id: leftZone
                 Layout.alignment: Qt.AlignVCenter | Qt.AlignLeft
-                spacing: Theme.spaceXs
+                spacing: Theme.spaceSm
 
                 Rectangle {
                     id: startButton
-                    implicitWidth: 34
+                    implicitWidth: 36
                     implicitHeight: Theme.pillHeight
-                    radius: Theme.radiusSm
+                    radius: Theme.radiusLg
                     scale: startMouse.pressed ? Theme.pressScale : 1.0
-                    color: startMouse.containsMouse ? Theme.surfaceHover : "transparent"
+                    color: startMouse.containsMouse ? Theme.surfaceHover : Theme.surfaceTranslucent
+                    border.width: Theme.borderWidth
+                    border.color: startMouse.containsMouse ? Theme.accent : Theme.glassBorder
 
                     Behavior on scale {
                         Anim { kind: "spatialFast" }
                     }
                     Behavior on color {
-                        CAnim { kind: "effectsFast" }
+                        CAnim { kind: "effects" }
+                    }
+                    Behavior on border.color {
+                        CAnim { kind: "effects" }
                     }
 
                     Text {
@@ -121,7 +117,7 @@ PanelWindow {
             RowLayout {
                 id: rightZone
                 Layout.alignment: Qt.AlignVCenter | Qt.AlignRight
-                spacing: Theme.spaceXs
+                spacing: Theme.spaceSm
 
                 StatusCluster {
                     parentWindow: root
