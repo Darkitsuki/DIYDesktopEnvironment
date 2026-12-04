@@ -15,10 +15,13 @@ Applies when editing `shell.qml`, `Theme.qml`, `qmldir`, or `widgets/*.qml`.
 | `BarWindow.qml` | `quickshell-bar` | Default bar (`implicitHeight: Theme.barHeight`) |
 | `LauncherPopup.qml` | `quickshell-launcher` | `WlrLayer.Overlay`, `ExclusionMode.Ignore` |
 | `SnippingOverlay.qml` | `quickshell-snipping` | `WlrLayer.Overlay`, `ExclusionMode.Ignore` |
+| `RightEdgeRail.qml` | `quickshell-edge-right` | `WlrLayer.Top`, `ExclusionMode.Ignore` |
+| `BottomEdgeDock.qml` | `quickshell-edge-bottom` | `WlrLayer.Top`, `ExclusionMode.Ignore` |
 
 - **`IpcHandler` Targets in `shell.qml`:**
   - `target: "launcher"` -> `openApps()`, `openClipboard()`, `toggle()`
   - `target: "snipping"` -> `open()`, `close()`, `toggle()`
+  - `target: "edges"` -> `toggleRight()`, `toggleBottom()`, `closeAll()`
   - Preserve method signatures; `hyprland.lua` binds invoke `quickshell ipc call <target> <method>`.
 
 ## Clipboard Paste Focus-Release Timing

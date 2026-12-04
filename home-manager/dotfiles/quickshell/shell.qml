@@ -19,6 +19,20 @@ ShellRoot {
         BarWindow {}
     }
 
+    Variants {
+        id: rightEdgeVariants
+        model: Quickshell.screens
+
+        RightEdgeRail {}
+    }
+
+    Variants {
+        id: bottomEdgeVariants
+        model: Quickshell.screens
+
+        BottomEdgeDock {}
+    }
+
     LauncherPopup {
         id: launcherPopup
     }
@@ -437,6 +451,43 @@ ShellRoot {
 
         function toggle(): void {
             snippingController.toggleOverlay();
+        }
+    }
+
+    IpcHandler {
+        target: "edges"
+
+        function toggleRight(): void {
+            const mon = Hyprland.focusedMonitor;
+            const list = rightEdgeVariants.instances;
+            for (let i = 0; i < list.length; i++) {
+                if (!mon || list[i].screenName === mon.name) {
+                    list[i].toggle();
+                    if (mon)
+                        break;
+                }
+            }
+        }
+
+        function toggleBottom(): void {
+            const mon = Hyprland.focusedMonitor;
+            const list = bottomEdgeVariants.instances;
+            for (let i = 0; i < list.length; i++) {
+                if (!mon || list[i].screenName === mon.name) {
+                    list[i].toggle();
+                    if (mon)
+                        break;
+                }
+            }
+        }
+
+        function closeAll(): void {
+            const rList = rightEdgeVariants.instances;
+            for (let i = 0; i < rList.length; i++)
+                rList[i].closeNow();
+            const bList = bottomEdgeVariants.instances;
+            for (let j = 0; j < bList.length; j++)
+                bList[j].closeNow();
         }
     }
 }
