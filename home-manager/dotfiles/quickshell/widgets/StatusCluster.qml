@@ -12,6 +12,30 @@ RowLayout {
     id: root
 
     required property var parentWindow
+    required property var popoutHost
+
+    readonly property bool overflowOpen: root.popoutHost !== null
+        && root.popoutHost.isOpen
+        && root.popoutHost.activeKind === "overflow"
+
+    Binding {
+        target: root.popoutHost
+        property: "gdriveText"
+        value: root.gdriveText
+        when: root.popoutHost !== null
+    }
+    Binding {
+        target: root.popoutHost
+        property: "gdriveTooltip"
+        value: root.gdriveTooltip
+        when: root.popoutHost !== null
+    }
+    Binding {
+        target: root.popoutHost
+        property: "gdriveClass"
+        value: root.gdriveClass
+        when: root.popoutHost !== null
+    }
 
     spacing: Theme.spaceSm
 
@@ -177,24 +201,15 @@ RowLayout {
     // -------------------------------------------------------------------------
     // 1. Tray & Google Drive Overflow Button (⌄)
     // -------------------------------------------------------------------------
-    TrayOverflowPopup {
-        id: overflowPopup
-        anchorItem: overflowBtn
-        hostWindow: root.parentWindow
-        gdriveText: root.gdriveText
-        gdriveTooltip: root.gdriveTooltip
-        gdriveClass: root.gdriveClass
-    }
-
     Rectangle {
         id: overflowBtn
         implicitWidth: 32
         implicitHeight: Theme.pillHeight
         radius: Theme.radiusLg
         scale: overflowMouse.pressed ? Theme.pressScale : 1.0
-        color: (overflowMouse.containsMouse || overflowPopup.isOpen) ? Theme.surfaceHover : Theme.surfaceTranslucent
+        color: (overflowMouse.containsMouse || root.overflowOpen) ? Theme.surfaceHover : Theme.surfaceTranslucent
         border.width: Theme.borderWidth
-        border.color: (overflowMouse.containsMouse || overflowPopup.isOpen) ? Theme.accent : Theme.glassBorder
+        border.color: (overflowMouse.containsMouse || root.overflowOpen) ? Theme.accent : Theme.glassBorder
 
         Behavior on scale {
             Anim { kind: "spatialFast" }
@@ -208,12 +223,12 @@ RowLayout {
 
         Text {
             anchors.centerIn: parent
-            anchors.verticalCenterOffset: overflowPopup.isOpen ? 1 : -2
+            anchors.verticalCenterOffset: root.overflowOpen ? 1 : -2
             text: "⌄"
             font.family: Theme.fontFamily
             font.pixelSize: Theme.fontSizeLg
-            color: (overflowMouse.containsMouse || overflowPopup.isOpen) ? Theme.accent : Theme.subtext1
-            rotation: overflowPopup.isOpen ? 180 : 0
+            color: (overflowMouse.containsMouse || root.overflowOpen) ? Theme.accent : Theme.subtext1
+            rotation: root.overflowOpen ? 180 : 0
 
             Behavior on rotation {
                 Anim { kind: "spatialFast" }
@@ -241,7 +256,14 @@ RowLayout {
             anchors.fill: parent
             hoverEnabled: true
             cursorShape: Qt.PointingHandCursor
-            onClicked: overflowPopup.toggle()
+            onClicked: {
+                if (root.popoutHost)
+                    root.popoutHost.toggle("overflow", overflowBtn);
+            }
+            onContainsMouseChanged: {
+                if (containsMouse && root.popoutHost)
+                    root.popoutHost.switchIfOpen("overflow", overflowBtn);
+            }
         }
     }
 

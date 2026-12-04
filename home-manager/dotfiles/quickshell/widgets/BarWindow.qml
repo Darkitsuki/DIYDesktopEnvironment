@@ -17,6 +17,12 @@ PanelWindow {
 
     WlrLayershell.namespace: "quickshell-bar"
 
+    BarPopoutHost {
+        id: barPopout
+        modelData: root.modelData
+        barWindow: root
+    }
+
     anchors {
         top: true
         left: true
@@ -121,9 +127,12 @@ PanelWindow {
 
                 StatusCluster {
                     parentWindow: root
+                    popoutHost: barPopout
                 }
 
-                ClockWidget {}
+                ClockWidget {
+                    popoutHost: barPopout
+                }
             }
         }
     }

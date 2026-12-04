@@ -4,7 +4,7 @@ Applies when editing `shell.qml`, `Theme.qml`, `qmldir`, or `widgets/*.qml`.
 
 ## Qt6 / QtQuick Conventions
 
-- **Strict Component Scoping:** Begin widget files with `pragma ComponentBehavior: Bound` and declare `required property` on delegates (`BarWindow`, `WorkspacesWidget`, `LauncherPopup`, `SnippingOverlay`, `StatusCluster`, `TrayOverflowPopup`).
+- **Strict Component Scoping:** Begin widget files with `pragma ComponentBehavior: Bound` and declare `required property` on delegates (`BarWindow`, `BarPopoutHost`, `WorkspacesWidget`, `LauncherPopup`, `SnippingOverlay`, `StatusCluster`, `TrayOverflowPopup`).
 - **Singleton Theme:** Define all colors, fonts, spacing, radii, and bar heights (`barHeight: 34`, `pillHeight: 32`, `radiusLg: 16`) in `Theme.qml` (`pragma Singleton`, registered via `qmldir`: `singleton Theme 1.0 Theme.qml`). Import via `import ".."` in `widgets/`. Never duplicate palette hex values when a `Theme.*` token fits.
 - **No `eval`:** Keep arithmetic evaluation strictly parser-based (`evaluateExpression` in `LauncherPopup.qml`).
 
@@ -13,6 +13,7 @@ Applies when editing `shell.qml`, `Theme.qml`, `qmldir`, or `widgets/*.qml`.
 | Component | `WlrLayershell.namespace` | Layer / Exclusivity |
 | :--- | :--- | :--- |
 | `BarWindow.qml` | `quickshell-bar` | Default bar (`implicitHeight: Theme.barHeight`) |
+| `BarPopoutHost.qml` | `quickshell-popout` | `WlrLayer.Overlay`, `ExclusionMode.Ignore` |
 | `LauncherPopup.qml` | `quickshell-launcher` | `WlrLayer.Overlay`, `ExclusionMode.Ignore` |
 | `SnippingOverlay.qml` | `quickshell-snipping` | `WlrLayer.Overlay`, `ExclusionMode.Ignore` |
 | `RightEdgeRail.qml` | `quickshell-edge-right` | `WlrLayer.Top`, `ExclusionMode.Ignore` |
