@@ -36,7 +36,7 @@ Item {
 
             PathAngleArc {
                 centerX: 8.0
-                centerY: 11.5
+                centerY: 9.8
                 radiusX: 7.8
                 radiusY: 7.8
                 startAngle: -135
@@ -57,7 +57,7 @@ Item {
 
             PathAngleArc {
                 centerX: 8.0
-                centerY: 11.5
+                centerY: 9.8
                 radiusX: 4.5
                 radiusY: 4.5
                 startAngle: -135
@@ -69,7 +69,7 @@ Item {
     Rectangle {
         visible: root.netType === "wifi"
         x: 8.0 - 1.3
-        y: 11.5 - 1.3
+        y: 9.8 - 1.3
         width: 2.6
         height: 2.6
         radius: 1.3
