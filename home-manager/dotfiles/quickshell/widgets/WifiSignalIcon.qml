@@ -81,8 +81,17 @@ Item {
     }
 
     // -------------------------------------------------------------------------
-    // Ethernet / Disconnected Fallbacks
+    // Hotspot / Ethernet / Disconnected Fallbacks
     // -------------------------------------------------------------------------
+    Text {
+        anchors.centerIn: parent
+        visible: root.netType === "hotspot"
+        text: "󰀃"
+        font.family: Theme.fontFamily
+        font.pixelSize: Theme.fontSizeMd
+        color: Theme.accent
+    }
+
     Text {
         anchors.centerIn: parent
         visible: root.netType === "ethernet"
@@ -94,7 +103,7 @@ Item {
 
     Text {
         anchors.centerIn: parent
-        visible: root.netType !== "wifi" && root.netType !== "ethernet"
+        visible: root.netType !== "wifi" && root.netType !== "ethernet" && root.netType !== "hotspot"
         text: "󰤮"
         font.family: Theme.fontFamily
         font.pixelSize: Theme.fontSizeMd

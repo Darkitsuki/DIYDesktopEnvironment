@@ -5,6 +5,9 @@ import {
   wifi,
   toggleWifi,
   openWifiEditor,
+  hotspot,
+  toggleHotspot,
+  openHotspotEditor,
   bluetooth,
   toggleBluetooth,
   openBluetoothManager,
@@ -103,7 +106,7 @@ export default function QuickToggles() {
         />
       </box>
 
-      {/* Row 2: Power Profile */}
+      {/* Row 2: Power Profile & Hotspot */}
       <box spacing={8} hexpand>
         <ToggleCard
           icon={powerProfile.as((p) =>
@@ -119,6 +122,14 @@ export default function QuickToggles() {
           subtitle="Power Profile"
           active={powerProfile.as((p) => p === "performance" || p === "balanced")}
           onPrimaryClick={cyclePowerProfile}
+        />
+        <ToggleCard
+          icon="󰀃"
+          title={hotspot.as((h) => (h.active ? h.ssid : "Hotspot"))}
+          subtitle={hotspot.as((h) => (h.active ? "Hotspot Active" : "Off"))}
+          active={hotspot.as((h) => h.active)}
+          onPrimaryClick={toggleHotspot}
+          onSecondaryClick={openHotspotEditor}
         />
       </box>
 

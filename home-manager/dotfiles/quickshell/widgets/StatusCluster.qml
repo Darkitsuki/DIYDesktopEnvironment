@@ -131,12 +131,13 @@ RowLayout {
         id: nmcliProcess
         command: [
             "sh", "-c",
-            "nmcli -t -f DEVICE,TYPE,STATE,CONNECTION device; echo '---SIG---'; nmcli -t -f ACTIVE,SIGNAL dev wifi | grep '^yes:' | head -n 1"
+            "nmcli -t -f DEVICE,TYPE,STATE,CONNECTION device; echo '---MODE---'; nmcli -t -f TYPE,UUID connection show --active | while IFS=: read -r t u; do if [ \"$t\" = \"802-11-wireless\" ]; then m=$(nmcli -g 802-11-wireless.mode connection show uuid \"$u\" 2>/dev/null || true); if [ \"$m\" = \"ap\" ]; then s=$(nmcli -g 802-11-wireless.ssid connection show uuid \"$u\" 2>/dev/null || true); printf 'ap:%s\\n' \"$s\"; break; fi; fi; done; echo '---SIG---'; nmcli -t -f ACTIVE,SIGNAL dev wifi | grep '^yes:' | head -n 1"
         ]
         stdout: StdioCollector {
             onStreamFinished: {
-                const sections = text.split("---SIG---");
-                const lines = (sections[0] || "").trim().split("\n");
+                const modeSplit = text.split("---MODE---");
+                const sigSplit = (modeSplit[1] || "").split("---SIG---");
+                const lines = (modeSplit[0] || "").trim().split("\n");
                 let detectedType = "none";
                 let detectedConn = "";
                 let detectedDev = "";
@@ -162,14 +163,20 @@ RowLayout {
                     }
                 }
 
+                const modeLine = (sigSplit[0] || "").trim();
+                if (detectedType === "wifi" && modeLine.indexOf("ap:") === 0) {
+                    detectedType = "hotspot";
+                    const apSsid = modeLine.slice(3).trim();
+                    if (apSsid.length > 0)
+                        detectedConn = apSsid;
+                }
+
                 let detectedSig = 0;
-                if (sections.length > 1) {
-                    const sigLine = sections[1].trim();
-                    if (sigLine.indexOf("yes:") === 0) {
-                        const parsed = parseInt(sigLine.slice(4), 10);
-                        if (!isNaN(parsed))
-                            detectedSig = Math.max(0, Math.min(100, parsed));
-                    }
+                const sigLine = (sigSplit[1] || "").trim();
+                if (sigLine.indexOf("yes:") === 0) {
+                    const parsed = parseInt(sigLine.slice(4), 10);
+                    if (!isNaN(parsed))
+                        detectedSig = Math.max(0, Math.min(100, parsed));
                 }
 
                 root.netType = detectedType;
@@ -560,6 +567,10 @@ RowLayout {
         readonly property bool isLowBattery: root.hasBattery && !root.batteryCharging && root.batteryPct <= 15
         readonly property string netTooltipText: {
             const speedSuffix = " · ↓" + root.formatNetSpeed(root.netRxBps) + "/s ↑" + root.formatNetSpeed(root.netTxBps) + "/s";
+            if (root.netType === "hotspot") {
+                const name = root.netConnection.length > 0 ? root.netConnection : "Hotspot";
+                return "Hotspot: " + name + speedSuffix;
+            }
             if (root.netType === "wifi") {
                 const name = root.netConnection.length > 0 ? root.netConnection : "Wi-Fi";
                 return name + " (" + root.netSignal + "%)" + speedSuffix;
