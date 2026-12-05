@@ -126,7 +126,11 @@ export default function QuickToggles() {
         <ToggleCard
           icon="󰀃"
           title={hotspot.as((h) => (h.active ? h.ssid : "Hotspot"))}
-          subtitle={hotspot.as((h) => (h.active ? "Hotspot Active" : "Off"))}
+          subtitle={hotspot.as((h) => {
+            if (!h.active) return "Off"
+            const count = h.clients ?? 0
+            return count > 0 ? `Active · ${count} client${count === 1 ? "" : "s"}` : "Active"
+          })}
           active={hotspot.as((h) => h.active)}
           onPrimaryClick={toggleHotspot}
           onSecondaryClick={openHotspotEditor}

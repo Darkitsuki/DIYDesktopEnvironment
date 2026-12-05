@@ -9,6 +9,7 @@ Item {
 
     property string netType: "wifi"
     property int signal: 0
+    property bool hotspotActive: false
     property color activeColor: Theme.text
     property color inactiveColor: Qt.rgba(Theme.text.r, Theme.text.g, Theme.text.b, 0.24)
 
@@ -108,5 +109,16 @@ Item {
         font.family: Theme.fontFamily
         font.pixelSize: Theme.fontSizeMd
         color: Theme.yellow
+    }
+
+    // Concurrent Hotspot Active Badge (when Wi-Fi or Ethernet is also active)
+    Rectangle {
+        visible: root.hotspotActive && root.netType !== "hotspot"
+        width: 5
+        height: 5
+        radius: 2.5
+        anchors.top: parent.top
+        anchors.right: parent.right
+        color: Theme.accent
     }
 }

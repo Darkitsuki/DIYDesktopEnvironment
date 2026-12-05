@@ -105,6 +105,8 @@ RowLayout {
     property string netConnection: ""
     property string netDevice: ""
     property int netSignal: 0
+    property bool hotspotActive: false
+    property string hotspotSsid: ""
     property real netRxBps: 0
     property real netTxBps: 0
     property double prevRxBytes: -1
@@ -131,13 +133,35 @@ RowLayout {
         id: nmcliProcess
         command: [
             "sh", "-c",
-            "nmcli -t -f DEVICE,TYPE,STATE,CONNECTION device; echo '---MODE---'; nmcli -t -f TYPE,UUID connection show --active | while IFS=: read -r t u; do if [ \"$t\" = \"802-11-wireless\" ]; then m=$(nmcli -g 802-11-wireless.mode connection show uuid \"$u\" 2>/dev/null || true); if [ \"$m\" = \"ap\" ]; then s=$(nmcli -g 802-11-wireless.ssid connection show uuid \"$u\" 2>/dev/null || true); printf 'ap:%s\\n' \"$s\"; break; fi; fi; done; echo '---SIG---'; nmcli -t -f ACTIVE,SIGNAL dev wifi | grep '^yes:' | head -n 1"
+            "nmcli -t -f DEVICE,TYPE,STATE,CONNECTION device; echo '---DIY-HOTSPOT---'; sudo -n /usr/local/bin/diy-hotspot status 2>/dev/null || true; echo '---MODE---'; nmcli -t -f TYPE,UUID connection show --active | while IFS=: read -r t u; do if [ \"$t\" = \"802-11-wireless\" ]; then m=$(nmcli -g 802-11-wireless.mode connection show uuid \"$u\" 2>/dev/null || true); if [ \"$m\" = \"ap\" ]; then s=$(nmcli -g 802-11-wireless.ssid connection show uuid \"$u\" 2>/dev/null || true); printf 'ap:%s\\n' \"$s\"; break; fi; fi; done; echo '---SIG---'; nmcli -t -f ACTIVE,SIGNAL dev wifi | grep '^yes:' | head -n 1"
         ]
         stdout: StdioCollector {
             onStreamFinished: {
-                const modeSplit = text.split("---MODE---");
+                const diySplit = text.split("---DIY-HOTSPOT---");
+                const modeSplit = (diySplit[1] || "").split("---MODE---");
                 const sigSplit = (modeSplit[1] || "").split("---SIG---");
-                const lines = (modeSplit[0] || "").trim().split("\n");
+                const lines = (diySplit[0] || "").trim().split("\n");
+
+                let hsActive = false;
+                let hsSsid = "";
+                let hsIface = "ap0";
+                const diyRaw = (modeSplit[0] || "").trim();
+                if (diyRaw.indexOf("{") === 0) {
+                    try {
+                        const parsed = JSON.parse(diyRaw);
+                        hsActive = Boolean(parsed.active);
+                        hsSsid = (parsed.ssid || "").trim();
+                        if (parsed.iface)
+                            hsIface = parsed.iface.trim();
+                    } catch (e) {}
+                } else {
+                    const modeLine = (sigSplit[0] || "").trim();
+                    if (modeLine.indexOf("ap:") === 0) {
+                        hsActive = true;
+                        hsSsid = modeLine.slice(3).trim();
+                    }
+                }
+
                 let detectedType = "none";
                 let detectedConn = "";
                 let detectedDev = "";
@@ -150,7 +174,7 @@ RowLayout {
                     const devState = parts[2];
                     const connName = parts.slice(3).join(":");
                     if (devState === "connected") {
-                        if (devType === "wifi") {
+                        if (devType === "wifi" && devName !== "ap0" && devName !== hsIface) {
                             detectedType = "wifi";
                             detectedConn = connName;
                             detectedDev = devName;
@@ -163,12 +187,10 @@ RowLayout {
                     }
                 }
 
-                const modeLine = (sigSplit[0] || "").trim();
-                if (detectedType === "wifi" && modeLine.indexOf("ap:") === 0) {
+                if (detectedType === "none" && hsActive) {
                     detectedType = "hotspot";
-                    const apSsid = modeLine.slice(3).trim();
-                    if (apSsid.length > 0)
-                        detectedConn = apSsid;
+                    detectedConn = hsSsid.length > 0 ? hsSsid : "Hotspot";
+                    detectedDev = hsIface;
                 }
 
                 let detectedSig = 0;
@@ -179,6 +201,8 @@ RowLayout {
                         detectedSig = Math.max(0, Math.min(100, parsed));
                 }
 
+                root.hotspotActive = hsActive;
+                root.hotspotSsid = hsActive ? (hsSsid.length > 0 ? hsSsid : "Hotspot") : "";
                 root.netType = detectedType;
                 root.netConnection = detectedConn;
                 root.netDevice = detectedDev;
@@ -567,16 +591,19 @@ RowLayout {
         readonly property bool isLowBattery: root.hasBattery && !root.batteryCharging && root.batteryPct <= 15
         readonly property string netTooltipText: {
             const speedSuffix = " · ↓" + root.formatNetSpeed(root.netRxBps) + "/s ↑" + root.formatNetSpeed(root.netTxBps) + "/s";
+            const hotspotSuffix = (root.hotspotActive && root.netType !== "hotspot")
+                ? " · Hotspot: " + (root.hotspotSsid.length > 0 ? root.hotspotSsid : "Active")
+                : "";
             if (root.netType === "hotspot") {
                 const name = root.netConnection.length > 0 ? root.netConnection : "Hotspot";
                 return "Hotspot: " + name + speedSuffix;
             }
             if (root.netType === "wifi") {
                 const name = root.netConnection.length > 0 ? root.netConnection : "Wi-Fi";
-                return name + " (" + root.netSignal + "%)" + speedSuffix;
+                return name + " (" + root.netSignal + "%)" + hotspotSuffix + speedSuffix;
             }
             if (root.netType === "ethernet")
-                return (root.netConnection.length > 0 ? root.netConnection : "Ethernet") + speedSuffix;
+                return (root.netConnection.length > 0 ? root.netConnection : "Ethernet") + hotspotSuffix + speedSuffix;
             return "Disconnected";
         }
 
@@ -646,6 +673,7 @@ RowLayout {
                         Layout.alignment: Qt.AlignVCenter
                         netType: root.netType
                         signal: root.netSignal
+                        hotspotActive: root.hotspotActive
                     }
 
                     Text {

@@ -11,6 +11,7 @@ export interface HotspotState {
   active: boolean
   ssid: string
   device: string
+  clients?: number
 }
 
 export interface BluetoothState {
@@ -28,6 +29,7 @@ const [hotspotState, setHotspotState] = createState<HotspotState>({
   active: false,
   ssid: "Off",
   device: "",
+  clients: 0,
 })
 
 const [btState, setBtState] = createState<BluetoothState>({
@@ -51,6 +53,8 @@ export async function updateNetwork() {
       "-c",
       [
         "nmcli -t -f DEVICE,TYPE,STATE,CONNECTION device",
+        "echo '---DIY-HOTSPOT---'",
+        "sudo -n /usr/local/bin/diy-hotspot status 2>/dev/null || true",
         "echo '---ACTIVE-WIFI---'",
         "nmcli -t -f TYPE,DEVICE,UUID connection show --active | while IFS=: read -r ctype cdev cuuid; do",
         '  if [ "$ctype" = "802-11-wireless" ]; then',
@@ -65,23 +69,41 @@ export async function updateNetwork() {
       ].join("\n"),
     ])
 
-    const [devSection = "", rest = ""] = out.split("---ACTIVE-WIFI---\n")
+    const [devSection = "", afterDev = ""] = out.split("---DIY-HOTSPOT---\n")
+    const [diySection = "", rest = ""] = afterDev.split("---ACTIVE-WIFI---\n")
     const [activeSection = "", radioSection = ""] = rest.split("---RADIO---\n")
 
     let apActive = false
     let apSsid = "Off"
     let apDevice = ""
     let apConnName = ""
+    let apClients = 0
 
-    for (const line of activeSection.trim().split("\n")) {
-      if (!line) continue
-      const [cdev = "", mode = "", ssid = "", cname = ""] = line.split("\t")
-      if (mode.trim() === "ap") {
-        apActive = true
-        apDevice = cdev.trim()
-        apSsid = ssid.trim() || cname.trim() || "Hotspot"
-        apConnName = cname.trim() || apSsid
-        break
+    const diyRaw = diySection.trim()
+    if (diyRaw.startsWith("{")) {
+      try {
+        const parsed = JSON.parse(diyRaw) as {
+          active?: boolean
+          ssid?: string
+          iface?: string
+          clients?: number
+        }
+        apActive = Boolean(parsed.active)
+        apSsid = parsed.ssid?.trim() || "Hotspot"
+        apDevice = parsed.iface?.trim() || "ap0"
+        apClients = typeof parsed.clients === "number" ? parsed.clients : 0
+      } catch {}
+    } else {
+      for (const line of activeSection.trim().split("\n")) {
+        if (!line) continue
+        const [cdev = "", mode = "", ssid = "", cname = ""] = line.split("\t")
+        if (mode.trim() === "ap") {
+          apActive = true
+          apDevice = cdev.trim()
+          apSsid = ssid.trim() || cname.trim() || "Hotspot"
+          apConnName = cname.trim() || apSsid
+          break
+        }
       }
     }
 
@@ -90,6 +112,7 @@ export async function updateNetwork() {
       active: apActive,
       ssid: apActive ? apSsid : "Off",
       device: apActive ? apDevice : "",
+      clients: apActive ? apClients : 0,
     })
 
     let isConnected = false
@@ -97,7 +120,8 @@ export async function updateNetwork() {
 
     for (const line of devSection.trim().split("\n")) {
       const parts = line.split(":")
-      if (parts[1] === "wifi" && parts[2] === "connected") {
+      const devName = parts[0] || ""
+      if (parts[1] === "wifi" && parts[2] === "connected" && devName !== "ap0" && devName !== apDevice) {
         isConnected = true
         currentSsid = parts.slice(3).join(":") || "Connected"
         break
@@ -106,19 +130,11 @@ export async function updateNetwork() {
 
     const isEnabled = radioSection.trim() === "enabled"
 
-    if (apActive) {
-      setWifiState({
-        enabled: isEnabled,
-        connected: false,
-        ssid: "Hotspot AP",
-      })
-    } else {
-      setWifiState({
-        enabled: isEnabled,
-        connected: isConnected,
-        ssid: isEnabled ? (isConnected ? currentSsid : "Disconnected") : "Disabled",
-      })
-    }
+    setWifiState({
+      enabled: isEnabled,
+      connected: isConnected,
+      ssid: isEnabled ? (isConnected ? currentSsid : "Disconnected") : "Disabled",
+    })
   } catch {}
 }
 
@@ -132,47 +148,18 @@ export async function updateHotspot() {
 
 export async function toggleHotspot() {
   try {
+    await execAsync(["sudo", "-n", "/usr/local/bin/diy-hotspot", "toggle"])
     await updateNetwork()
     const current = hotspotState.peek()
-
     if (current.active) {
-      const targetConn = activeHotspotConn || "Hotspot"
-      await execAsync(["nmcli", "connection", "down", targetConn])
+      await execAsync([
+        "notify-send",
+        "Hotspot: ON",
+        `SSID: ${current.ssid}\nRight-click tile to copy password`,
+      ]).catch(() => {})
+    } else {
       await execAsync(["notify-send", "Hotspot", "Hotspot: OFF"]).catch(() => {})
-      await updateNetwork()
-      return
     }
-
-    const res = await execAsync([
-      "sh",
-      "-c",
-      [
-        "dev=$(nmcli -t -f DEVICE,TYPE device | awk -F: '$2==\"wifi\" && $1!=\"\" {print $1; exit}')",
-        'if [ -z "$dev" ]; then',
-        '  echo "No Wi-Fi interface found" >&2',
-        "  exit 1",
-        "fi",
-        "if nmcli -t -f NAME connection show | grep -Fxq Hotspot; then",
-        "  nmcli connection up Hotspot >/dev/null",
-        "else",
-        '  ssid="${DIY_HOTSPOT_SSID:-$(hostname)-Hotspot}"',
-        '  if [ -n "${DIY_HOTSPOT_PASSWORD:-}" ]; then',
-        '    nmcli device wifi hotspot ifname "$dev" con-name Hotspot ssid "$ssid" password "$DIY_HOTSPOT_PASSWORD" >/dev/null',
-        "  else",
-        '    nmcli device wifi hotspot ifname "$dev" con-name Hotspot ssid "$ssid" >/dev/null',
-        "  fi",
-        "fi",
-        "nmcli -s -g 802-11-wireless.ssid connection show Hotspot",
-      ].join("\n"),
-    ])
-
-    const activeSsid = res.trim().split("\n")[0] || "Hotspot"
-    await execAsync([
-      "notify-send",
-      "Hotspot: ON",
-      `SSID: ${activeSsid}\nRight-click tile to copy password`,
-    ]).catch(() => {})
-    await updateNetwork()
   } catch (e) {
     console.error("toggleHotspot error:", e)
     const msg = e instanceof Error ? e.message : String(e)
@@ -186,17 +173,8 @@ export async function openHotspotEditor() {
   try {
     const current = hotspotState.peek()
     if (current.active) {
-      const targetConn = activeHotspotConn || "Hotspot"
       const psk = (
-        await execAsync([
-          "nmcli",
-          "-s",
-          "-g",
-          "802-11-wireless-security.psk",
-          "connection",
-          "show",
-          targetConn,
-        ])
+        await execAsync(["sudo", "-n", "/usr/local/bin/diy-hotspot", "password"])
       ).trim()
       if (psk) {
         await execAsync(["wl-copy", psk])
@@ -218,8 +196,19 @@ export async function openHotspotEditor() {
     await execAsync([
       "sh",
       "-c",
-      "command -v nm-connection-editor >/dev/null 2>&1 && nm-connection-editor || kitty --title nmtui -e nmtui",
+      [
+        "if command -v wihotspot >/dev/null 2>&1; then",
+        "  wihotspot",
+        "else",
+        "  kitty --title 'Hotspot Settings' -e sh -c '",
+        "    printf \"New Hotspot SSID: \"; IFS= read -r ssid;",
+        "    printf \"New Passphrase (>=8 chars): \"; stty -echo; IFS= read -r pass; stty echo; echo;",
+        "    sudo -n /usr/local/bin/diy-hotspot set \"$ssid\" \"$pass\" && echo \"Updated!\" || echo \"Failed.\";",
+        "    sleep 1.5'",
+        "fi",
+      ].join("\n"),
     ])
+    await updateNetwork()
   } catch (e) {
     console.error("openHotspotEditor error:", e)
   }
