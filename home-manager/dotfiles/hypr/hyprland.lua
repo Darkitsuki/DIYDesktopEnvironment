@@ -174,8 +174,8 @@ hl.config({
         border_size = 1,
 
         col = {
-            --active_border   = { colors = {"rgba(33ccffee)", "rgba(00ff99ee)"}, angle = 45 },
-            active_border   = "rgba(288cffee)",
+            active_border   = { colors = {"rgba(288cff55)", "rgba(33ccff55)"}, angle = 45 },
+            -- active_border   = "rgba(288cffee)",
             inactive_border = "rgba(595959aa)",
         },
 
@@ -284,6 +284,8 @@ hl.config({
         force_default_wallpaper = 0,    -- Set to 0 or 1 to disable the anime mascot wallpapers
         disable_hyprland_logo   = true, -- If true disables the random hyprland logo / anime girl background. :(
         vrr                     = 0,
+        session_lock_xray       = true,
+        session_lock_blur       = true,
     },
 })
 
@@ -362,7 +364,7 @@ hl.bind(mainMod .. " + P", hl.dsp.window.pseudo())
 hl.bind(mainMod .. " + J", hl.dsp.layout("togglesplit"))    -- dwindle only
 
 -- Lock screen with hyprlock
-hl.bind(mainMod .. " + L", hl.dsp.exec_cmd("pidof hyprlock || hyprlock"), { description = "Lock screen" })
+hl.bind(mainMod .. " + L", hl.dsp.exec_cmd("~/.config/hypr/scripts/hyprlock-smart.sh"), { description = "Lock screen" })
 
 -- Move focus with mainMod + arrow keys
 hl.bind(mainMod .. " + left",  hl.dsp.focus({ direction = "left" }))

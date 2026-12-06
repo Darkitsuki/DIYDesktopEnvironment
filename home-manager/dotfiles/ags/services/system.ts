@@ -165,7 +165,7 @@ export const POWER_ACTIONS: PowerAction[] = [
     id: "lock",
     label: "Lock",
     icon: "󰌾",
-    command: "nohup sh -c 'pidof hyprlock >/dev/null || hyprlock' >/dev/null 2>&1 &",
+    command: 'nohup sh -c \'"$HOME/.config/hypr/scripts/hyprlock-smart.sh"\' >/dev/null 2>&1 &',
   },
   {
     id: "suspend",
@@ -258,7 +258,7 @@ export async function toggleKeepAwake(): Promise<boolean> {
 
 export async function lockScreen(): Promise<void> {
   try {
-    await execAsync(["sh", "-c", "nohup sh -c 'pidof hyprlock || hyprlock' >/dev/null 2>&1 &"])
+    await execAsync(["sh", "-c", 'nohup "$HOME/.config/hypr/scripts/hyprlock-smart.sh" >/dev/null 2>&1 &'])
   } catch (e) {
     console.error("lockScreen error:", e)
   }

@@ -335,7 +335,7 @@ PanelWindow {
                                     hoverEnabled: true
                                     cursorShape: Qt.PointingHandCursor
                                     onClicked: {
-                                        Quickshell.execDetached(["sh", "-c", "pidof hyprlock || hyprlock"]);
+                                        Quickshell.execDetached(["sh", "-c", 'exec "$HOME/.config/hypr/scripts/hyprlock-smart.sh"']);
                                         root.closeNow();
                                     }
                                 }
