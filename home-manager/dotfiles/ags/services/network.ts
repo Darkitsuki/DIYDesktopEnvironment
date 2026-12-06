@@ -5,6 +5,7 @@ export interface WifiState {
   enabled: boolean
   connected: boolean
   ssid: string
+  band: string
 }
 
 export interface HotspotState {
@@ -23,6 +24,7 @@ const [wifiState, setWifiState] = createState<WifiState>({
   enabled: true,
   connected: false,
   ssid: "Disconnected",
+  band: "",
 })
 
 const [hotspotState, setHotspotState] = createState<HotspotState>({
@@ -66,12 +68,18 @@ export async function updateNetwork() {
         "done",
         "echo '---RADIO---'",
         "nmcli radio wifi",
+        "echo '---WIFI-FREQ---'",
+        "nmcli -t -f DEVICE,TYPE,STATE device | awk -F: '$2==\"wifi\" && $3==\"connected\" && $1!=\"ap0\" {print $1}' | while IFS= read -r wdev; do",
+        '  printf "DEV:%s\\n" "$wdev"',
+        '  iw dev "$wdev" info 2>/dev/null || iw dev "$wdev" link 2>/dev/null || true',
+        "done",
       ].join("\n"),
     ])
 
     const [devSection = "", afterDev = ""] = out.split("---DIY-HOTSPOT---\n")
     const [diySection = "", rest = ""] = afterDev.split("---ACTIVE-WIFI---\n")
-    const [activeSection = "", radioSection = ""] = rest.split("---RADIO---\n")
+    const [activeSection = "", afterActive = ""] = rest.split("---RADIO---\n")
+    const [radioSection = "", freqSection = ""] = afterActive.split("---WIFI-FREQ---\n")
 
     let apActive = false
     let apSsid = "Off"
@@ -117,12 +125,14 @@ export async function updateNetwork() {
 
     let isConnected = false
     let currentSsid = "Disconnected"
+    let wifiDev = ""
 
     for (const line of devSection.trim().split("\n")) {
       const parts = line.split(":")
       const devName = parts[0] || ""
       if (parts[1] === "wifi" && parts[2] === "connected" && devName !== "ap0" && devName !== apDevice) {
         isConnected = true
+        wifiDev = devName
         currentSsid = parts.slice(3).join(":") || "Connected"
         break
       }
@@ -130,10 +140,32 @@ export async function updateNetwork() {
 
     const isEnabled = radioSection.trim() === "enabled"
 
+    let band = ""
+    if (isEnabled && isConnected && wifiDev) {
+      let inTargetDev = false
+      for (const line of freqSection.split("\n")) {
+        const trimmed = line.trim()
+        if (trimmed.startsWith("DEV:")) {
+          inTargetDev = trimmed.slice(4).trim() === wifiDev
+          continue
+        }
+        if (!inTargetDev) continue
+        const m = trimmed.match(/\((\d+(?:\.\d+)?)\s*MHz\)/) || trimmed.match(/freq:\s*(\d+(?:\.\d+)?)/)
+        if (m && m[1]) {
+          const freq = parseFloat(m[1])
+          if (freq >= 5925) band = "6 GHz"
+          else if (freq >= 5000) band = "5 GHz"
+          else if (freq >= 2400) band = "2.4 GHz"
+          break
+        }
+      }
+    }
+
     setWifiState({
       enabled: isEnabled,
       connected: isConnected,
       ssid: isEnabled ? (isConnected ? currentSsid : "Disconnected") : "Disabled",
+      band,
     })
   } catch {}
 }

@@ -91,7 +91,7 @@ export default function QuickToggles() {
         <ToggleCard
           icon={wifi.as((w) => (w.connected ? "󰤨" : w.enabled ? "󰤩" : "󰤭"))}
           title={wifi.as((w) => w.ssid)}
-          subtitle="Wi-Fi"
+          subtitle={wifi.as((w) => (w.connected && w.band ? `Wi-Fi · ${w.band}` : "Wi-Fi"))}
           active={wifi.as((w) => w.connected)}
           onPrimaryClick={toggleWifi}
           onSecondaryClick={openWifiEditor}
