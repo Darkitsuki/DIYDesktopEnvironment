@@ -187,6 +187,63 @@ link_text        = 0xff89b4fa
 accent           = 0xff89b4fa
 accent_secondary = 0xff288cff
 EOF
+
+  cat >"$CACHE_DIR/btop.theme" <<'EOF'
+# DIYDesktopEnvironment Static Theme for btop (Catppuccin Mocha + Electric Blue)
+
+theme[main_bg]="#1e1e2e"
+theme[main_fg]="#cdd6f4"
+theme[title]="#89b4fa"
+theme[hi_fg]="#288cff"
+theme[selected_bg]="#288cff"
+theme[selected_fg]="#11111b"
+theme[inactive_fg]="#6c7086"
+theme[graph_text]="#a6adc8"
+theme[meter_bg]="#45475a"
+theme[proc_misc]="#74c7ec"
+
+theme[cpu_box]="#89b4fa"
+theme[mem_box]="#94e2d5"
+theme[net_box]="#cba6f7"
+theme[proc_box]="#6c7086"
+theme[div_line]="#45475a"
+
+theme[temp_start]="#a6e3a1"
+theme[temp_mid]="#f9e2af"
+theme[temp_end]="#f38ba8"
+
+theme[cpu_start]="#94e2d5"
+theme[cpu_mid]="#89b4fa"
+theme[cpu_end]="#288cff"
+
+theme[free_start]="#94e2d5"
+theme[free_mid]="#a6e3a1"
+theme[free_end]="#89b4fa"
+
+theme[cached_start]="#74c7ec"
+theme[cached_mid]="#89b4fa"
+theme[cached_end]="#cba6f7"
+
+theme[available_start]="#89b4fa"
+theme[available_mid]="#74c7ec"
+theme[available_end]="#94e2d5"
+
+theme[used_start]="#fab387"
+theme[used_mid]="#eba0ac"
+theme[used_end]="#f38ba8"
+
+theme[download_start]="#74c7ec"
+theme[download_mid]="#89b4fa"
+theme[download_end]="#288cff"
+
+theme[upload_start]="#cba6f7"
+theme[upload_mid]="#f5c2e7"
+theme[upload_end]="#f38ba8"
+
+theme[process_start]="#74c7ec"
+theme[process_mid]="#89b4fa"
+theme[process_end]="#cba6f7"
+EOF
 }
 
 reload_consumers() {
@@ -204,6 +261,8 @@ reload_consumers() {
     # shellcheck disable=SC2086
     kill -SIGUSR1 $kitty_pids 2>/dev/null || true
   fi
+
+  pkill -USR2 -x btop 2>/dev/null || true
 }
 
 apply_theme() {

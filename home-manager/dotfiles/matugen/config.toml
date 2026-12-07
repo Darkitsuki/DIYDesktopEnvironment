@@ -27,3 +27,7 @@ output_path = "~/.cache/diy-theme/hyprlock-colors.conf"
 [templates.hyprtoolkit]
 input_path = "~/.config/matugen/templates/hyprtoolkit-colors.conf"
 output_path = "~/.cache/diy-theme/hyprtoolkit-colors.conf"
+
+[templates.btop]
+input_path = "~/.config/matugen/templates/btop.theme"
+output_path = "~/.cache/diy-theme/btop.theme"
