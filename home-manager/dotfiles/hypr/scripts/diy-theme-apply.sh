@@ -11,6 +11,8 @@ TIMER_DROPIN_DIR="$HOME/.config/systemd/user/${TIMER_UNIT}.d"
 TIMER_DROPIN_FILE="$TIMER_DROPIN_DIR/interval.conf"
 TRANSITION_DURATION="5"
 TRANSITION_DURATION_MS="$(awk -v d="$TRANSITION_DURATION" 'BEGIN { printf "%d", d * 1000 + 0.5 }')"
+WALLPAPER_DECODE_DELAY="0.3"
+SNAP_DELAY="$(awk -v d="$TRANSITION_DURATION" 'BEGIN { printf "%.2f", d * 0.5 }')"
 WALLPAPER_PID=""
 
 mkdir -p "$CACHE_DIR"
@@ -210,6 +212,10 @@ apply_theme() {
   scheme="$(jq -r '.scheme // "scheme-tonal-spot"' "$STATE_FILE")"
   wallpaper="$(jq -r '.wallpaper // ""' "$STATE_FILE")"
 
+  if [ -n "${WALLPAPER_PID:-}" ]; then
+    sleep "$WALLPAPER_DECODE_DELAY"
+  fi
+
   if [ "$mode" = "dynamic" ] && [ -n "$wallpaper" ] && [ -f "$wallpaper" ]; then
     matugen image "$wallpaper" -m dark -t "$scheme" --source-color-index 0 -c "$MATUGEN_CFG" -q
     local tmp_colors
@@ -218,6 +224,10 @@ apply_theme() {
     mv "$tmp_colors" "$CACHE_DIR/colors.json"
   else
     write_static_theme
+  fi
+
+  if [ -n "${WALLPAPER_PID:-}" ]; then
+    sleep "$SNAP_DELAY"
   fi
   reload_consumers
 }
