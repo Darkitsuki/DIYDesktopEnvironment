@@ -320,11 +320,6 @@ check_smart_guards() {
     return 1
   fi
 
-  if pidof hyprlock >/dev/null 2>&1; then
-    echo "Skipping rotation: hyprlock is running."
-    return 1
-  fi
-
   return 0
 }
 
