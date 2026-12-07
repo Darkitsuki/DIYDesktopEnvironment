@@ -328,19 +328,145 @@ compute_transition_pos() {
   echo "0.50,0.50"
 }
 
+compute_multimonitor_plan() {
+  local origin="$1"
+  local duration="$2"
+  local mon_json="$3"
+  local cpos="$4"
+
+  [ -n "$mon_json" ] || return 0
+  command -v python3 >/dev/null 2>&1 || return 0
+
+  MON_JSON="$mon_json" python3 - "$origin" "$duration" "$cpos" <<'PY'
+import json, math, os, secrets, sys
+
+origin = sys.argv[1]
+duration = max(0.35, float(sys.argv[2]))
+cpos = sys.argv[3].strip()
+
+try:
+    raw = json.loads(os.environ.get("MON_JSON", ""))
+except Exception:
+    sys.exit(0)
+
+if not isinstance(raw, list) or len(raw) < 2:
+    sys.exit(0)
+
+monitors = []
+for m in raw:
+    if m.get("disabled"):
+        continue
+    name = m.get("name", "")
+    if not name:
+        continue
+    scale = float(m.get("scale") or 1.0)
+    if scale <= 0:
+        scale = 1.0
+    lw = float(m.get("width") or 1920) / scale
+    lh = float(m.get("height") or 1080) / scale
+    if int(m.get("transform") or 0) % 2 == 1:
+        lw, lh = lh, lw
+    monitors.append({
+        "name": name,
+        "x": float(m.get("x") or 0.0),
+        "y": float(m.get("y") or 0.0),
+        "lw": lw,
+        "lh": lh,
+        "focused": bool(m.get("focused", False)),
+    })
+
+if len(monitors) < 2:
+    sys.exit(0)
+
+rng = secrets.SystemRandom()
+gx = gy = None
+
+if origin == "random":
+    m0 = rng.choice(monitors)
+    gx = m0["x"] + (0.10 + rng.random() * 0.80) * m0["lw"]
+    gy = m0["y"] + (0.10 + rng.random() * 0.80) * m0["lh"]
+else:
+    if "," in cpos:
+        parts = cpos.split(",", 1)
+        try:
+            gx = float(parts[0].strip())
+            gy = float(parts[1].strip())
+        except ValueError:
+            gx = gy = None
+    if gx is None or gy is None:
+        m0 = next((m for m in monitors if m["focused"]), monitors[0])
+        gx = m0["x"] + m0["lw"] * 0.5
+        gy = m0["y"] + m0["lh"] * 0.5
+
+def corners(m):
+    x0, y0, x1, y1 = m["x"], m["y"], m["x"] + m["lw"], m["y"] + m["lh"]
+    return ((x0, y0), (x1, y0), (x0, y1), (x1, y1))
+
+r_max = max(
+    math.hypot(cx - gx, cy - gy)
+    for m in monitors
+    for (cx, cy) in corners(m)
+)
+if r_max <= 0:
+    r_max = 1.0
+speed = r_max / duration
+
+for m in monitors:
+    cx = min(max(gx, m["x"]), m["x"] + m["lw"])
+    cy = min(max(gy, m["y"]), m["y"] + m["lh"])
+    nx = (cx - m["x"]) / m["lw"] if m["lw"] > 0 else 0.5
+    ny = (cy - m["y"]) / m["lh"] if m["lh"] > 0 else 0.5
+    d_enter = math.hypot(cx - gx, cy - gy)
+    d_exit = max(math.hypot(px - gx, py - gy) for (px, py) in corners(m))
+    delay_m = d_enter / speed
+    dur_m = max(0.35, (d_exit - d_enter) / speed)
+    print(f"{m['name']}\t{nx:.2f},{ny:.2f}\t{delay_m:.2f}\t{dur_m:.2f}")
+PY
+}
+
 set_wallpaper_image() {
   local img="$1"
-  local cmd origin pos
+  local cmd origin pos mon_json cpos plan
   cmd="$(wallpaper_cmd)"
   if [ -n "$cmd" ] && [ -f "$img" ]; then
     origin="$(jq -r '.transitionOrigin // "cursor"' "$STATE_FILE")"
-    pos="$(compute_transition_pos "$origin")"
-    echo "Transition: origin=${origin} --transition-pos ${pos} --invert-y --transition-duration ${TRANSITION_DURATION}"
-    (
-      "$cmd" img "$img" --transition-type grow --transition-pos "$pos" --invert-y --transition-duration "$TRANSITION_DURATION" --transition-fps 144 >/dev/null 2>&1 || \
-        "$cmd" img "$img" >/dev/null 2>&1 || true
-    ) &
-    WALLPAPER_PID=$!
+    mon_json="$(hyprctl monitors -j 2>/dev/null || true)"
+    cpos="$(hyprctl cursorpos 2>/dev/null || true)"
+    plan="$(compute_multimonitor_plan "$origin" "$TRANSITION_DURATION" "$mon_json" "$cpos" 2>/dev/null || true)"
+
+    if [ -n "$plan" ]; then
+      while IFS=$'\t' read -r m_name m_pos m_delay m_dur; do
+        [ -n "$m_name" ] || continue
+        echo "Transition[${m_name}]: origin=${origin} pos=${m_pos} delay=${m_delay}s duration=${m_dur}s"
+      done <<<"$plan"
+
+      (
+        pids=()
+        while IFS=$'\t' read -r m_name m_pos m_delay m_dur; do
+          [ -n "$m_name" ] || continue
+          (
+            if [ "$m_delay" != "0.00" ]; then
+              sleep "$m_delay"
+            fi
+            "$cmd" img -o "$m_name" "$img" --transition-type grow --transition-pos "$m_pos" --invert-y --transition-duration "$m_dur" --transition-fps 144 >/dev/null 2>&1 || \
+              "$cmd" img -o "$m_name" "$img" >/dev/null 2>&1 || true
+          ) &
+          pids+=("$!")
+        done <<<"$plan"
+        for pid in "${pids[@]}"; do
+          wait "$pid" 2>/dev/null || true
+        done
+      ) &
+      WALLPAPER_PID=$!
+    else
+      pos="$(compute_transition_pos "$origin")"
+      echo "Transition: origin=${origin} --transition-pos ${pos} --invert-y --transition-duration ${TRANSITION_DURATION}"
+      (
+        "$cmd" img "$img" --transition-type grow --transition-pos "$pos" --invert-y --transition-duration "$TRANSITION_DURATION" --transition-fps 144 >/dev/null 2>&1 || \
+          "$cmd" img "$img" >/dev/null 2>&1 || true
+      ) &
+      WALLPAPER_PID=$!
+    fi
   fi
 }
 
