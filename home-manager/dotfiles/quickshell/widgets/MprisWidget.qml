@@ -172,11 +172,11 @@ PanelWindow {
         root.expanded = false;
 
         const track = (p.trackTitle ? p.trackTitle.trim() : "").toLowerCase();
-        const hint = ((p.desktopEntry || "") + " " + (p.identity || "")).toLowerCase().trim();
+        const hint = ((p.dbusName || "") + " " + (p.desktopEntry || "") + " " + (p.identity || "")).toLowerCase().trim();
         Quickshell.execDetached([
             "sh",
             "-c",
-            "track=\"$1\"; hint=\"$2\"; addr=$(hyprctl clients -j 2>/dev/null | jq -r --arg tr \"$track\" --arg h \"$hint\" 'def match_title: select(((.title // \"\") | ascii_downcase) as $t | (($tr | length) >= 3 and ($t | contains($tr))) or ($t | contains(\"youtube music\"))); def match_class: select((((.class // \"\") | ascii_downcase) as $c | ((.initialClass // \"\") | ascii_downcase) as $ic | ((.title // \"\") | ascii_downcase) as $t | ($h | split(\" \") | any(. != \"\" and (($c | contains(.)) or ($ic | contains(.)) or ($t | contains(.))))))); (first(.[] | match_title | .address) // first(.[] | match_class | .address)) // empty'); [ -n \"$addr\" ] && hyprctl eval \"hl.dispatch(hl.dsp.focus({ window = 'address:$addr' }))\" >/dev/null 2>&1",
+            "track=\"$1\"; hint=\"$2\"; addr=$(hyprctl clients -j 2>/dev/null | jq -r --arg tr \"$track\" --arg h \"$hint\" '($h | split(\"[ ._/-]+\"; \"\") | map(select(length >= 3 and . != \"org\" and . != \"mpris\" and . != \"mediaplayer2\" and . != \"instance\"))) as $toks | ([ .[] | select(((.title // \"\") | ascii_downcase) as $t | (($tr | length) >= 3 and ($t | contains($tr))) or ($t | contains(\"youtube music\"))) ][0].address // [ .[] | select(((.class // \"\") | ascii_downcase) as $c | ((.initialClass // \"\") | ascii_downcase) as $ic | ((.title // \"\") | ascii_downcase) as $t | any($toks[]; . as $tok | ($c | contains($tok)) or ($ic | contains($tok)) or ($t | contains($tok)))) ][0].address // empty)'); [ -n \"$addr\" ] && hyprctl eval \"hl.dispatch(hl.dsp.focus({ window = 'address:$addr' }))\" >/dev/null 2>&1",
             "--",
             track,
             hint
@@ -362,7 +362,7 @@ PanelWindow {
         onTriggered: root.copiedFeedback = false
     }
 
-    // Dynamic input mask bounds covering top visualizer strip + bridge + drop-down card
+    // Dynamic input mask container wrapping both top visualizer strip and drop-down card
     Item {
         id: maskContainer
         anchors.horizontalCenter: parent.horizontalCenter
@@ -372,12 +372,12 @@ PanelWindow {
 
         HoverHandler {
             id: surfaceHover
+            blocking: false
         }
-    }
 
-    // -------------------------------------------------------------------------
-    // Top Zone: Always-Visible Borderless 48-Bar Live Sound Visualizer
-    // -------------------------------------------------------------------------
+        // ---------------------------------------------------------------------
+        // Top Zone: Always-Visible Borderless 48-Bar Live Sound Visualizer
+        // ---------------------------------------------------------------------
     Item {
         id: vizStrip
         anchors.horizontalCenter: parent.horizontalCenter
@@ -1342,5 +1342,6 @@ PanelWindow {
                 }
             }
         }
+    }
     }
 }
