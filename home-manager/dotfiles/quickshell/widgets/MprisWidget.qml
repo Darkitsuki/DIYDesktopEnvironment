@@ -59,7 +59,8 @@ PanelWindow {
         return "Audio";
     }
 
-    readonly property bool anyHovered: collapsedMouse.containsMouse || vizHover.hovered || bridgeHover.hovered || cardHover.hovered
+    readonly property bool anyHovered: surfaceHover.hovered
+    onAnyHoveredChanged: root.syncHover()
 
     function emptySpectrum() {
         const arr = [];
@@ -166,18 +167,18 @@ PanelWindow {
         const p = root.activePlayer;
         if (!p)
             return;
-        if (p.canRaise) {
-            p.raise();
-            return;
-        }
+        openTimer.stop();
+        closeTimer.stop();
+        root.expanded = false;
+
+        const track = (p.trackTitle ? p.trackTitle.trim() : "").toLowerCase();
         const hint = ((p.desktopEntry || "") + " " + (p.identity || "")).toLowerCase().trim();
-        if (!hint)
-            return;
         Quickshell.execDetached([
             "sh",
             "-c",
-            "hint=\"$1\"; addr=$(hyprctl clients -j 2>/dev/null | jq -r --arg h \"$hint\" 'first(.[] | select(((.class // \"\") | ascii_downcase) as $c | ((.title // \"\") | ascii_downcase) as $t | ($h | split(\" \") | any(. != \"\" and (($c | contains(.)) or ($t | contains(.)))))) | .address) // empty'); [ -n \"$addr\" ] && hyprctl dispatch focuswindow \"address:$addr\"",
+            "track=\"$1\"; hint=\"$2\"; addr=$(hyprctl clients -j 2>/dev/null | jq -r --arg tr \"$track\" --arg h \"$hint\" 'def match_title: select(((.title // \"\") | ascii_downcase) as $t | (($tr | length) >= 3 and ($t | contains($tr))) or ($t | contains(\"youtube music\"))); def match_class: select((((.class // \"\") | ascii_downcase) as $c | ((.initialClass // \"\") | ascii_downcase) as $ic | ((.title // \"\") | ascii_downcase) as $t | ($h | split(\" \") | any(. != \"\" and (($c | contains(.)) or ($ic | contains(.)) or ($t | contains(.))))))); (first(.[] | match_title | .address) // first(.[] | match_class | .address)) // empty'); [ -n \"$addr\" ] && hyprctl eval \"hl.dispatch(hl.dsp.focus({ window = 'address:$addr' }))\" >/dev/null 2>&1",
             "--",
+            track,
             hint
         ]);
     }
@@ -368,6 +369,10 @@ PanelWindow {
         y: 0
         width: (root.expanded || islandCard.opacity > 0.01) ? islandCard.width : vizStrip.width
         height: (root.expanded || islandCard.opacity > 0.01) ? (islandCard.y + islandCard.height) : vizStrip.height
+
+        HoverHandler {
+            id: surfaceHover
+        }
     }
 
     // -------------------------------------------------------------------------
@@ -387,11 +392,6 @@ PanelWindow {
 
         Behavior on opacity { Anim { kind: "effects" } }
         Behavior on scale { Anim { kind: "spatialFast" } }
-
-        HoverHandler {
-            id: vizHover
-            onHoveredChanged: root.syncHover()
-        }
 
         Row {
             id: vizRow
@@ -488,11 +488,8 @@ PanelWindow {
             id: collapsedMouse
             anchors.fill: parent
             enabled: root.hasActiveMedia
-            hoverEnabled: true
             cursorShape: Qt.PointingHandCursor
             acceptedButtons: Qt.LeftButton
-
-            onContainsMouseChanged: root.syncHover()
 
             onClicked: {
                 if (!root.hasActiveMedia || root.hasFullscreen)
@@ -501,21 +498,6 @@ PanelWindow {
                 closeTimer.stop();
                 root.expanded = !root.expanded;
             }
-        }
-    }
-
-    // Hover bridge between visualizer strip (y: 0..34) and drop-down card (y: 40)
-    Item {
-        id: hoverBridge
-        anchors.horizontalCenter: parent.horizontalCenter
-        y: 34
-        width: 356
-        height: 8
-        visible: root.expanded || islandCard.opacity > 0.01
-
-        HoverHandler {
-            id: bridgeHover
-            onHoveredChanged: root.syncHover()
         }
     }
 
@@ -545,11 +527,6 @@ PanelWindow {
         Behavior on opacity { Anim { kind: "effects" } }
         Behavior on color { CAnim { kind: "effects" } }
         Behavior on border.color { CAnim { kind: "effects" } }
-
-        HoverHandler {
-            id: cardHover
-            onHoveredChanged: root.syncHover()
-        }
 
         // ---------------------------------------------------------------------
         // Expanded Mode: Media Controls + Audio Strip + Players & Recent
@@ -683,7 +660,7 @@ PanelWindow {
                                             anchors.centerIn: parent
                                             spacing: 4
                                             Text {
-                                                text: "󰏌"
+                                                text: "\uf08e"
                                                 font.family: Theme.fontFamily
                                                 font.pixelSize: Theme.fontSizeXs
                                                 color: Theme.accent
@@ -724,7 +701,7 @@ PanelWindow {
                                             anchors.centerIn: parent
                                             spacing: 4
                                             Text {
-                                                text: root.copiedFeedback ? "󰄬" : "󰆏"
+                                                text: root.copiedFeedback ? "\uf00c" : "\uf0c5"
                                                 font.family: Theme.fontFamily
                                                 font.pixelSize: Theme.fontSizeXs
                                                 color: root.copiedFeedback ? Theme.green : Theme.accent
@@ -1185,7 +1162,7 @@ PanelWindow {
                                         spacing: 4
 
                                         Text {
-                                            text: "󰓃"
+                                            text: /headphone|headset|buds|airpods/i.test(root.audioSinkName) ? "\uf025" : "\uf028"
                                             font.family: Theme.fontFamily
                                             font.pixelSize: Theme.fontSizeXs
                                             color: Theme.accent
