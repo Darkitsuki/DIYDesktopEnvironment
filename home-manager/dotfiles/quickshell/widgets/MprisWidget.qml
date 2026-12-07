@@ -204,7 +204,7 @@ PanelWindow {
         running: root.isPlaying && root.hasCava
         command: [
             "sh", "-c",
-            "printf '[general]\\nbars = 48\\nframerate = 60\\nlower_cutoff_freq = 20\\nhigher_cutoff_freq = 20000\\n[output]\\nmethod = raw\\nchannels = mono\\nraw_target = /dev/stdout\\ndata_format = ascii\\nascii_max_range = 100\\n[smoothing]\\nmonstercat = 1\\nnoise_reduction = 68\\n[eq]\\n1 = 0.85\\n2 = 0.95\\n3 = 1.05\\n4 = 1.15\\n5 = 1.30\\n6 = 1.45\\n' | exec cava -p /dev/stdin"
+            "printf '[general]\\nbars = 48\\nframerate = 60\\nlower_cutoff_freq = 20\\nhigher_cutoff_freq = 16500\\n[output]\\nmethod = raw\\nchannels = mono\\nraw_target = /dev/stdout\\ndata_format = ascii\\nascii_max_range = 100\\n[smoothing]\\nmonstercat = 1\\nnoise_reduction = 68\\n[eq]\\n1 = 0.85\\n2 = 0.95\\n3 = 1.05\\n4 = 1.15\\n5 = 1.30\\n6 = 1.45\\n' | exec cava -p /dev/stdin"
         ]
         stdout: SplitParser {
             onRead: function(line) {
@@ -348,7 +348,7 @@ PanelWindow {
                         id: vizBar
 
                         readonly property real level: root.spectrumLevels[vizSlot.index] || 0
-                        readonly property bool active: root.isPlaying && level > 0.01
+                        readonly property bool active: root.isPlaying && level > 0.05
                         property color topColor: {
                             if (!root.isPlaying)
                                 return Theme.subtext1;
