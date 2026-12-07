@@ -9,6 +9,9 @@ MATUGEN_CFG="$HOME/.config/matugen/config.toml"
 TIMER_UNIT="diy-wallpaper-rotate.timer"
 TIMER_DROPIN_DIR="$HOME/.config/systemd/user/${TIMER_UNIT}.d"
 TIMER_DROPIN_FILE="$TIMER_DROPIN_DIR/interval.conf"
+TRANSITION_DURATION="5"
+TRANSITION_DURATION_MS="$(awk -v d="$TRANSITION_DURATION" 'BEGIN { printf "%d", d * 1000 + 0.5 }')"
+WALLPAPER_PID=""
 
 mkdir -p "$CACHE_DIR"
 
@@ -40,9 +43,10 @@ EOF
 }
 
 write_static_theme() {
-  cat >"$CACHE_DIR/colors.json" <<'EOF'
+  cat >"$CACHE_DIR/colors.json" <<EOF
 {
   "mode": "static",
+  "transitionDurationMs": ${TRANSITION_DURATION_MS},
   "base": "#1e1e2e",
   "mantle": "#181825",
   "crust": "#11111b",
@@ -208,6 +212,10 @@ apply_theme() {
 
   if [ "$mode" = "dynamic" ] && [ -n "$wallpaper" ] && [ -f "$wallpaper" ]; then
     matugen image "$wallpaper" -m dark -t "$scheme" --source-color-index 0 -c "$MATUGEN_CFG" -q
+    local tmp_colors
+    tmp_colors="$(mktemp "$CACHE_DIR/colors.json.XXXXXX")"
+    jq --argjson ms "$TRANSITION_DURATION_MS" '. + {transitionDurationMs: $ms}' "$CACHE_DIR/colors.json" >"$tmp_colors"
+    mv "$tmp_colors" "$CACHE_DIR/colors.json"
   else
     write_static_theme
   fi
@@ -258,11 +266,23 @@ set_wallpaper_image() {
   if [ -n "$cmd" ] && [ -f "$img" ]; then
     origin="$(jq -r '.transitionOrigin // "cursor"' "$STATE_FILE")"
     pos="$(compute_transition_pos "$origin")"
-    echo "Transition: origin=${origin} --transition-pos ${pos} --invert-y"
-    "$cmd" img "$img" --transition-type grow --transition-pos "$pos" --invert-y --transition-duration 5 --transition-fps 144 >/dev/null 2>&1 || \
-      "$cmd" img "$img" >/dev/null 2>&1 || true
+    echo "Transition: origin=${origin} --transition-pos ${pos} --invert-y --transition-duration ${TRANSITION_DURATION}"
+    (
+      "$cmd" img "$img" --transition-type grow --transition-pos "$pos" --invert-y --transition-duration "$TRANSITION_DURATION" --transition-fps 144 >/dev/null 2>&1 || \
+        "$cmd" img "$img" >/dev/null 2>&1 || true
+    ) &
+    WALLPAPER_PID=$!
   fi
 }
+
+wait_wallpaper() {
+  if [ -n "${WALLPAPER_PID:-}" ]; then
+    wait "$WALLPAPER_PID" 2>/dev/null || true
+    WALLPAPER_PID=""
+  fi
+}
+
+trap wait_wallpaper EXIT
 
 update_state_field() {
   local jq_expr="$1"
@@ -392,6 +412,7 @@ while [ $# -gt 0 ]; do
       wp="$(jq -r '.wallpaper // ""' "$STATE_FILE")"
       if [ -n "$wp" ] && [ -f "$wp" ]; then
         set_wallpaper_image "$wp"
+        wait_wallpaper
       fi
       shift
       ;;
@@ -404,6 +425,7 @@ while [ $# -gt 0 ]; do
       update_state_field '.wallpaper = $w' --arg w "$wp"
       set_wallpaper_image "$wp"
       apply_theme
+      wait_wallpaper
       systemctl --user try-restart "$TIMER_UNIT" >/dev/null 2>&1 || true
       shift 2
       ;;
@@ -436,6 +458,7 @@ while [ $# -gt 0 ]; do
         update_state_field '.wallpaper = $w' --arg w "$next_wp"
         set_wallpaper_image "$next_wp"
         apply_theme
+        wait_wallpaper
         systemctl --user try-restart "$TIMER_UNIT" >/dev/null 2>&1 || true
       fi
       shift

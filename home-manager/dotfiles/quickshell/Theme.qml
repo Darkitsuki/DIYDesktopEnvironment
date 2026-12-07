@@ -9,6 +9,7 @@ QtObject {
 
     readonly property string name: themeMode === "dynamic" ? "Dynamic (Matugen)" : "Catppuccin Mocha (Electric Blue)"
     property string themeMode: "static"
+    property int themeTransitionMs: 2000
 
     readonly property string homeDir: Quickshell.env("HOME") || ""
     readonly property string colorsFilePath: homeDir !== "" ? (homeDir + "/.cache/diy-theme/colors.json") : ""
@@ -25,6 +26,18 @@ QtObject {
     property color text: "#cdd6f4"
     property color subtext1: "#bac2de"
     property color subtext0: "#a6adc8"
+
+    Behavior on base { ColorAnimation { duration: root.themeTransitionMs; easing.type: Easing.InOutCubic } }
+    Behavior on mantle { ColorAnimation { duration: root.themeTransitionMs; easing.type: Easing.InOutCubic } }
+    Behavior on crust { ColorAnimation { duration: root.themeTransitionMs; easing.type: Easing.InOutCubic } }
+    Behavior on surface0 { ColorAnimation { duration: root.themeTransitionMs; easing.type: Easing.InOutCubic } }
+    Behavior on surface1 { ColorAnimation { duration: root.themeTransitionMs; easing.type: Easing.InOutCubic } }
+    Behavior on surface2 { ColorAnimation { duration: root.themeTransitionMs; easing.type: Easing.InOutCubic } }
+    Behavior on overlay0 { ColorAnimation { duration: root.themeTransitionMs; easing.type: Easing.InOutCubic } }
+    Behavior on overlay1 { ColorAnimation { duration: root.themeTransitionMs; easing.type: Easing.InOutCubic } }
+    Behavior on text { ColorAnimation { duration: root.themeTransitionMs; easing.type: Easing.InOutCubic } }
+    Behavior on subtext1 { ColorAnimation { duration: root.themeTransitionMs; easing.type: Easing.InOutCubic } }
+    Behavior on subtext0 { ColorAnimation { duration: root.themeTransitionMs; easing.type: Easing.InOutCubic } }
 
     // Translucent & glass tokens derived from active palette
     readonly property color baseTranslucent: Qt.rgba(base.r, base.g, base.b, 0.92)
@@ -45,6 +58,15 @@ QtObject {
     property color peach: "#fab387"
     property color red: "#f38ba8"
     property color mauve: "#cba6f7"
+
+    Behavior on accent { ColorAnimation { duration: root.themeTransitionMs; easing.type: Easing.InOutCubic } }
+    Behavior on accentActive { ColorAnimation { duration: root.themeTransitionMs; easing.type: Easing.InOutCubic } }
+    Behavior on accentForeground { ColorAnimation { duration: root.themeTransitionMs; easing.type: Easing.InOutCubic } }
+    Behavior on blue { ColorAnimation { duration: root.themeTransitionMs; easing.type: Easing.InOutCubic } }
+    Behavior on sapphire { ColorAnimation { duration: root.themeTransitionMs; easing.type: Easing.InOutCubic } }
+    Behavior on teal { ColorAnimation { duration: root.themeTransitionMs; easing.type: Easing.InOutCubic } }
+    Behavior on red { ColorAnimation { duration: root.themeTransitionMs; easing.type: Easing.InOutCubic } }
+    Behavior on mauve { ColorAnimation { duration: root.themeTransitionMs; easing.type: Easing.InOutCubic } }
 
     // Typography
     readonly property string fontFamily: "JetBrainsMono Nerd Font"
@@ -134,6 +156,11 @@ QtObject {
             const c = JSON.parse(raw);
             if (!c || typeof c !== "object")
                 return;
+            if (c.transitionDurationMs !== undefined) {
+                const ms = Math.round(Number(c.transitionDurationMs));
+                if (!isNaN(ms))
+                    themeTransitionMs = Math.max(0, Math.min(10000, ms));
+            }
             if (c.mode) themeMode = String(c.mode);
             if (c.base) base = c.base;
             if (c.mantle) mantle = c.mantle;
