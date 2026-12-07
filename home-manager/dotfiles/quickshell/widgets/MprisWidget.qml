@@ -337,72 +337,79 @@ PanelWindow {
             Repeater {
                 model: root.barCount
 
-                delegate: Rectangle {
-                    id: vizBar
+                delegate: Item {
+                    id: vizSlot
                     required property int index
 
-                    readonly property real level: root.spectrumLevels[index] || 0
-                    readonly property bool active: root.isPlaying && level > 0.01
-                    property color topColor: {
-                        if (!root.isPlaying)
-                            return Theme.subtext1;
-                        if (level > 0.65)
-                            return Theme.text;
-                        if (level > 0.35)
-                            return Qt.lighter(Theme.accent, 1.22);
-                        return Qt.lighter(Theme.accent, 1.15);
-                    }
-                    property color bottomColor: {
-                        if (!root.isPlaying)
-                            return Theme.subtext0;
-                        if (level > 0.65)
-                            return Theme.accentActive;
-                        if (level > 0.35)
-                            return Theme.sapphire;
-                        return Theme.accent;
-                    }
-
                     width: 4
-                    radius: 2
-                    height: active ? Math.max(3, Math.round(level * vizRow.height)) : 0
-                    opacity: active ? 1.0 : 0.0
-                    y: vizRow.height - height
-
-                    gradient: Gradient {
-                        GradientStop { position: 0.0; color: vizBar.topColor }
-                        GradientStop { position: 1.0; color: vizBar.bottomColor }
-                    }
+                    height: vizRow.height
 
                     Rectangle {
-                        z: -1
-                        visible: parent.height > 0
-                        anchors.centerIn: parent
-                        width: parent.width + 2
-                        height: parent.height + 2
-                        radius: parent.radius + 1
-                        color: Qt.rgba(Theme.crust.r, Theme.crust.g, Theme.crust.b, 0.55)
-                    }
+                        id: vizBar
 
-                    Behavior on height {
-                        NumberAnimation {
-                            duration: 45
-                            easing.type: Easing.OutQuad
+                        readonly property real level: root.spectrumLevels[vizSlot.index] || 0
+                        readonly property bool active: root.isPlaying && level > 0.01
+                        property color topColor: {
+                            if (!root.isPlaying)
+                                return Theme.subtext1;
+                            if (level > 0.65)
+                                return Theme.text;
+                            if (level > 0.35)
+                                return Qt.lighter(Theme.accent, 1.22);
+                            return Qt.lighter(Theme.accent, 1.15);
                         }
-                    }
-
-                    Behavior on opacity {
-                        NumberAnimation {
-                            duration: 70
-                            easing.type: Easing.OutQuad
+                        property color bottomColor: {
+                            if (!root.isPlaying)
+                                return Theme.subtext0;
+                            if (level > 0.65)
+                                return Theme.accentActive;
+                            if (level > 0.35)
+                                return Theme.sapphire;
+                            return Theme.accent;
                         }
-                    }
 
-                    Behavior on topColor {
-                        CAnim { kind: "effectsFast" }
-                    }
+                        anchors.bottom: parent.bottom
+                        width: parent.width
+                        radius: 2
+                        height: active ? Math.max(3, Math.round(level * vizSlot.height)) : 0
+                        opacity: active ? 1.0 : 0.0
 
-                    Behavior on bottomColor {
-                        CAnim { kind: "effectsFast" }
+                        gradient: Gradient {
+                            GradientStop { position: 0.0; color: vizBar.topColor }
+                            GradientStop { position: 1.0; color: vizBar.bottomColor }
+                        }
+
+                        Rectangle {
+                            z: -1
+                            visible: parent.height > 0
+                            anchors.centerIn: parent
+                            width: parent.width + 2
+                            height: parent.height + 2
+                            radius: parent.radius + 1
+                            color: Qt.rgba(Theme.crust.r, Theme.crust.g, Theme.crust.b, 0.55)
+                        }
+
+                        Behavior on height {
+                            NumberAnimation {
+                                duration: 45
+                                easing.type: Easing.OutQuad
+                            }
+                        }
+
+                        Behavior on opacity {
+                            NumberAnimation {
+                                duration: 70
+                                easing.type: Easing.OutQuad
+                            }
+                        }
+
+                        Behavior on topColor {
+                            CAnim { kind: "effectsFast" }
+                        }
+
+                        Behavior on bottomColor {
+                            CAnim { kind: "effectsFast" }
+                        }
                     }
                 }
             }
