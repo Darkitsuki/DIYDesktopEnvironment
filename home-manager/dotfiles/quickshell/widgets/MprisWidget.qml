@@ -15,15 +15,20 @@ PanelWindow {
 
     required property var modelData
 
+    readonly property int barCount: 48
     property string selectedPlayerIdentity: ""
     property bool hasCava: false
     property bool expanded: false
-    property var spectrumLevels: [
-        0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
-        0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0
-    ]
+    property var spectrumLevels: emptySpectrum()
     property real fallbackPhase: 0
     property var trackHistory: []
+
+    function emptySpectrum() {
+        const arr = [];
+        for (let i = 0; i < barCount; i++)
+            arr.push(0);
+        return arr;
+    }
 
     readonly property string screenName: (modelData && modelData.name) ? modelData.name : ""
 
@@ -154,12 +159,8 @@ PanelWindow {
     }
 
     onIsPlayingChanged: {
-        if (!isPlaying) {
-            root.spectrumLevels = [
-                0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
-                0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0
-            ];
-        }
+        if (!isPlaying)
+            root.spectrumLevels = root.emptySpectrum();
     }
 
     screen: modelData
@@ -187,7 +188,7 @@ PanelWindow {
     }
 
     // -------------------------------------------------------------------------
-    // Cava Availability & Live 32-Bar Spectrum Process (active only when playing)
+    // Cava Availability & Live 48-Bar Spectrum Process (active only when playing)
     // -------------------------------------------------------------------------
     Process {
         id: cavaCheckProc
@@ -203,7 +204,7 @@ PanelWindow {
         running: root.isPlaying && root.hasCava
         command: [
             "sh", "-c",
-            "printf '[general]\\nbars = 32\\nframerate = 60\\nlower_cutoff_freq = 35\\nhigher_cutoff_freq = 16000\\n[output]\\nmethod = raw\\nchannels = mono\\nraw_target = /dev/stdout\\ndata_format = ascii\\nascii_max_range = 100\\n[smoothing]\\nmonstercat = 1\\nnoise_reduction = 68\\n[eq]\\n1 = 0.85\\n2 = 0.95\\n3 = 1.05\\n4 = 1.20\\n5 = 1.35\\n' | exec cava -p /dev/stdin"
+            "printf '[general]\\nbars = 48\\nframerate = 60\\nlower_cutoff_freq = 20\\nhigher_cutoff_freq = 20000\\n[output]\\nmethod = raw\\nchannels = mono\\nraw_target = /dev/stdout\\ndata_format = ascii\\nascii_max_range = 100\\n[smoothing]\\nmonstercat = 1\\nnoise_reduction = 68\\n[eq]\\n1 = 0.85\\n2 = 0.95\\n3 = 1.05\\n4 = 1.15\\n5 = 1.30\\n6 = 1.45\\n' | exec cava -p /dev/stdin"
         ]
         stdout: SplitParser {
             onRead: function(line) {
@@ -212,7 +213,7 @@ PanelWindow {
                     return;
                 const parts = raw.split(";");
                 const next = [];
-                for (let i = 0; i < 32; i++) {
+                for (let i = 0; i < root.barCount; i++) {
                     const val = i < parts.length ? parseInt(parts[i], 10) : 0;
                     next.push(isNaN(val) ? 0 : Math.max(0, Math.min(1, val / 100)));
                 }
@@ -229,8 +230,9 @@ PanelWindow {
         onTriggered: {
             root.fallbackPhase += 0.35;
             const next = [];
-            for (let i = 0; i < 32; i++) {
-                const bassToTreble = 1.0 - (i / 31.0) * 0.48;
+            const denom = Math.max(1, root.barCount - 1);
+            for (let i = 0; i < root.barCount; i++) {
+                const bassToTreble = 1.0 - (i / denom) * 0.48;
                 const waveA = 0.5 + 0.5 * Math.sin(root.fallbackPhase + i * 0.37);
                 const waveB = 0.5 + 0.5 * Math.cos(root.fallbackPhase * 1.43 + i * 0.71);
                 next.push(Math.max(0.10, Math.min(1.0, (waveA * 0.65 + waveB * 0.35) * bassToTreble)));
@@ -279,7 +281,7 @@ PanelWindow {
         anchors.horizontalCenter: parent.horizontalCenter
         y: 1
         clip: true
-        width: root.expanded ? 540 : 240
+        width: root.expanded ? 540 : 356
         height: root.expanded ? 236 : Theme.pillHeight
         radius: Theme.radiusLg
         color: root.expanded ? Theme.surfaceElevated : "transparent"
@@ -317,7 +319,7 @@ PanelWindow {
         }
 
         // ---------------------------------------------------------------------
-        // Collapsed Mode: Borderless 32-Bar Live Sound Visualizer
+        // Collapsed Mode: Borderless 48-Bar Live Sound Visualizer
         // ---------------------------------------------------------------------
         Row {
             id: vizRow
@@ -333,7 +335,7 @@ PanelWindow {
             }
 
             Repeater {
-                model: 32
+                model: root.barCount
 
                 delegate: Rectangle {
                     id: vizBar
