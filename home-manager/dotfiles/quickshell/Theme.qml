@@ -36,6 +36,7 @@ QtObject {
     // Electric Blue & semantic accents
     property color accent: "#89b4fa"
     property color accentActive: "#288cff"
+    property color accentForeground: "#11111b"
     property color blue: "#89b4fa"
     property color sapphire: "#74c7ec"
     property color teal: "#94e2d5"
@@ -115,6 +116,7 @@ QtObject {
         subtext0 = "#a6adc8";
         accent = "#89b4fa";
         accentActive = "#288cff";
+        accentForeground = "#11111b";
         blue = "#89b4fa";
         sapphire = "#74c7ec";
         teal = "#94e2d5";
@@ -146,6 +148,7 @@ QtObject {
             if (c.subtext0) subtext0 = c.subtext0;
             if (c.accent) accent = c.accent;
             if (c.accentActive) accentActive = c.accentActive;
+            if (c.onAccent) accentForeground = c.onAccent;
             if (c.blue) blue = c.blue;
             if (c.sapphire) sapphire = c.sapphire;
             if (c.teal) teal = c.teal;

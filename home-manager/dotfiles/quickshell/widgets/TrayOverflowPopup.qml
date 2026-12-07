@@ -304,7 +304,7 @@ PopupWindow {
                                         font.family: Theme.fontFamilySans
                                         font.pixelSize: Theme.fontSizeSm
                                         font.weight: Font.DemiBold
-                                        color: syncNowMouse.containsMouse ? Theme.crust : Theme.text
+                                        color: syncNowMouse.containsMouse ? Theme.accentForeground : Theme.text
                                     }
 
                                     MouseArea {

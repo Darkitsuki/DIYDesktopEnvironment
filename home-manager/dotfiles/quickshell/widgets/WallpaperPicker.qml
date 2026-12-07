@@ -304,7 +304,7 @@ PanelWindow {
                                                 font.family: Theme.fontFamilySans
                                                 font.pixelSize: Theme.fontSizeSm
                                                 font.weight: modeChip.active ? Font.DemiBold : Font.Normal
-                                                color: modeChip.active ? Theme.crust : Theme.subtext1
+                                                color: modeChip.active ? Theme.accentForeground : Theme.subtext1
                                             }
 
                                             MouseArea {
@@ -419,7 +419,7 @@ PanelWindow {
                                             font.family: Theme.fontFamilySans
                                             font.pixelSize: Theme.fontSizeSm
                                             font.weight: schemeBtn.active ? Font.DemiBold : Font.Normal
-                                            color: schemeBtn.active ? Theme.crust : Theme.text
+                                            color: schemeBtn.active ? Theme.accentForeground : Theme.text
                                         }
 
                                         MouseArea {
@@ -454,14 +454,14 @@ PanelWindow {
                                         text: "󰑐"
                                         font.family: Theme.fontFamily
                                         font.pixelSize: Theme.fontSizeSm
-                                        color: root.autoRotate ? Theme.crust : Theme.accent
+                                        color: root.autoRotate ? Theme.accentForeground : Theme.accent
                                     }
                                     Text {
                                         text: "Auto-Rotate"
                                         font.family: Theme.fontFamilySans
                                         font.pixelSize: Theme.fontSizeSm
                                         font.weight: root.autoRotate ? Font.DemiBold : Font.Normal
-                                        color: root.autoRotate ? Theme.crust : Theme.text
+                                        color: root.autoRotate ? Theme.accentForeground : Theme.text
                                     }
                                 }
 

@@ -9,7 +9,8 @@
 @define-color subtext0 {{colors.on_surface_variant.default.hex}};
 @define-color subtext1 {{colors.on_surface_variant.default.hex}};
 @define-color blue {{colors.primary.default.hex}};
-@define-color electric_blue {{colors.primary_container.default.hex}};
+@define-color electric_blue {{colors.primary.default.hex}};
+@define-color on_accent {{colors.on_primary.default.hex}};
 @define-color sapphire {{colors.secondary.default.hex}};
 @define-color sky {{colors.tertiary.default.hex}};
 @define-color red {{colors.error.default.hex}};

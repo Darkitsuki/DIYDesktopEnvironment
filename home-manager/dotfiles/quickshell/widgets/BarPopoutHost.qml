@@ -308,7 +308,7 @@ PanelWindow {
                                 font.family: Theme.fontFamilySans
                                 font.pixelSize: Theme.fontSizeSm
                                 font.weight: Font.DemiBold
-                                color: syncNowMouse.containsMouse ? Theme.crust : Theme.text
+                                color: syncNowMouse.containsMouse ? Theme.accentForeground : Theme.text
                             }
 
                             MouseArea {
@@ -552,7 +552,7 @@ PanelWindow {
                                     font.weight: dayCell.modelData.isToday ? Font.Bold : Font.Normal
                                     color: {
                                         if (dayCell.modelData.isToday)
-                                            return Theme.crust;
+                                            return Theme.accentForeground;
                                         if (dayCell.modelData.inMonth)
                                             return Theme.text;
                                         return Theme.overlay0;

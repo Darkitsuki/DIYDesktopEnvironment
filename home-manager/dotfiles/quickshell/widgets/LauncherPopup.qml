@@ -1567,7 +1567,7 @@ PanelWindow {
                                     anchors.right: parent.right
                                     color: Theme.text
                                     selectionColor: Theme.accentActive
-                                    selectedTextColor: Theme.crust
+                                    selectedTextColor: Theme.accentForeground
                                     font.family: Theme.fontFamilySans
                                     font.pixelSize: Theme.fontSizeMd
                                     clip: true
@@ -1655,7 +1655,7 @@ PanelWindow {
                                     text: ""
                                     font.family: Theme.fontFamily
                                     font.pixelSize: Theme.fontSizeSm
-                                    color: root.viewMode === "list" ? Theme.crust : Theme.subtext0
+                                    color: root.viewMode === "list" ? Theme.accentForeground : Theme.subtext0
 
                                     Behavior on color {
                                         ColorAnimation { duration: 180 }
@@ -1678,7 +1678,7 @@ PanelWindow {
                                     text: "󰕰"
                                     font.family: Theme.fontFamily
                                     font.pixelSize: Theme.fontSizeSm
-                                    color: root.viewMode === "grid" ? Theme.crust : Theme.subtext0
+                                    color: root.viewMode === "grid" ? Theme.accentForeground : Theme.subtext0
 
                                     Behavior on color {
                                         ColorAnimation { duration: 180 }
@@ -1736,7 +1736,7 @@ PanelWindow {
                                         font.family: Theme.fontFamily
                                         font.pixelSize: Theme.fontSizeXs
                                         font.weight: root.activeMode === "apps" ? Font.Bold : Font.Medium
-                                        color: root.activeMode === "apps" ? Theme.crust : Theme.subtext0
+                                        color: root.activeMode === "apps" ? Theme.accentForeground : Theme.subtext0
 
                                         Behavior on color {
                                             ColorAnimation { duration: 180 }
@@ -1760,7 +1760,7 @@ PanelWindow {
                                             font.family: Theme.fontFamily
                                             font.pixelSize: 9
                                             font.weight: Font.Bold
-                                            color: root.activeMode === "apps" ? Theme.crust : Theme.subtext0
+                                            color: root.activeMode === "apps" ? Theme.accentForeground : Theme.subtext0
                                         }
                                     }
                                 }
@@ -1786,7 +1786,7 @@ PanelWindow {
                                         font.family: Theme.fontFamily
                                         font.pixelSize: Theme.fontSizeXs
                                         font.weight: root.activeMode === "clipboard" ? Font.Bold : Font.Medium
-                                        color: root.activeMode === "clipboard" ? Theme.crust : Theme.subtext0
+                                        color: root.activeMode === "clipboard" ? Theme.accentForeground : Theme.subtext0
 
                                         Behavior on color {
                                             ColorAnimation { duration: 180 }
@@ -1812,7 +1812,7 @@ PanelWindow {
                                             font.family: Theme.fontFamily
                                             font.pixelSize: 9
                                             font.weight: Font.Bold
-                                            color: root.activeMode === "clipboard" ? Theme.crust : Theme.subtext0
+                                            color: root.activeMode === "clipboard" ? Theme.accentForeground : Theme.subtext0
                                         }
                                     }
                                 }
@@ -1858,7 +1858,7 @@ PanelWindow {
                             text: root.windowPinned ? "󰐃" : "󰐄"
                             font.family: Theme.fontFamily
                             font.pixelSize: Theme.iconSizeSm
-                            color: root.windowPinned ? Theme.crust : (pinBtnMouse.containsMouse ? Theme.accent : Theme.subtext0)
+                            color: root.windowPinned ? Theme.accentForeground : (pinBtnMouse.containsMouse ? Theme.accent : Theme.subtext0)
                         }
 
                         MouseArea {
@@ -1947,7 +1947,7 @@ PanelWindow {
                             font.family: Theme.fontFamilySans
                             font.pixelSize: Theme.fontSizeXs
                             font.weight: Font.Bold
-                            color: Theme.crust
+                            color: Theme.accentForeground
                         }
                     }
                 }
@@ -2536,7 +2536,7 @@ PanelWindow {
                             visible: !gridDelegate.isApps && gridDelegate.modelData.isImage
                             anchors.fill: gridCard
                             radius: Theme.radiusMd
-                            color: Theme.crust
+                            color: Theme.accentForeground
                             border.width: Theme.borderWidth
                             border.color: gridDelegate.isSelected
                                           ? Theme.accent
@@ -2656,7 +2656,7 @@ PanelWindow {
                                     text: ""
                                     font.family: Theme.fontFamily
                                     font.pixelSize: Theme.fontSizeXs
-                                    color: imgGridDelMouse.containsMouse ? Theme.crust : Theme.text
+                                    color: imgGridDelMouse.containsMouse ? Theme.accentForeground : Theme.text
                                 }
 
                                 MouseArea {
@@ -2859,7 +2859,7 @@ PanelWindow {
                         implicitWidth: 112
                         Layout.fillHeight: true
                         radius: Theme.radiusSm
-                        color: Theme.crust
+                        color: Theme.accentForeground
                         border.width: 1
                         border.color: Theme.surface0
 

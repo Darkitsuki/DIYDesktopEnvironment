@@ -708,7 +708,7 @@ PanelWindow {
                                     text: root.isPlaying ? "" : ""
                                     font.family: Theme.fontFamily
                                     font.pixelSize: Theme.fontSizeMd
-                                    color: Theme.crust
+                                    color: Theme.accentForeground
                                 }
 
                                 MouseArea {
@@ -880,7 +880,7 @@ PanelWindow {
                                         font.family: Theme.fontFamilySans
                                         font.pixelSize: Theme.fontSizeXs
                                         font.weight: playerChip.isCurrent ? Font.DemiBold : Font.Normal
-                                        color: playerChip.isCurrent ? Theme.crust : Theme.subtext1
+                                        color: playerChip.isCurrent ? Theme.accentForeground : Theme.subtext1
                                     }
 
                                     MouseArea {

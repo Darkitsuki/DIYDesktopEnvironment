@@ -243,7 +243,7 @@ Rectangle {
                     font.weight: wsPill.isActive ? Font.Bold : (wsPill.isPopulated ? Font.DemiBold : Font.Normal)
                     color: {
                         if (wsPill.isActive)
-                            return Theme.crust;
+                            return Theme.accentForeground;
                         if (wsPill.isUrgent)
                             return Theme.red;
                         if (wsPill.hovered)

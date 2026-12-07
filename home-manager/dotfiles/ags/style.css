@@ -10,6 +10,7 @@
 @define-color subtext1 #bac2de;
 @define-color blue #89b4fa;
 @define-color electric_blue #288cff;
+@define-color on_accent #11111b;
 @define-color sapphire #74c7ec;
 @define-color sky #89dceb;
 @define-color green #a6e3a1;
@@ -126,7 +127,7 @@ window.quick-settings-window,
 }
 
 .action-btn:active .action-btn-icon {
-  color: @crust;
+  color: @on_accent;
 }
 
 .action-btn-icon {
@@ -143,7 +144,7 @@ window.quick-settings-window,
 
 .power-btn:hover .action-btn-icon,
 .power-btn:active .action-btn-icon {
-  color: @crust;
+  color: @on_accent;
 }
 
 /* ========================================= */
@@ -257,7 +258,7 @@ window.quick-settings-window,
 }
 
 .toggle-icon.active {
-  color: @crust;
+  color: @on_accent;
 }
 
 .toggle-title {
@@ -268,7 +269,7 @@ window.quick-settings-window,
 }
 
 .toggle-card.active .toggle-title {
-  color: @crust;
+  color: @on_accent;
 }
 
 .toggle-subtitle {
@@ -470,7 +471,7 @@ scale slider:active {
 
 .play-icon {
   font-size: 16px;
-  color: @crust;
+  color: @on_accent;
 }
 
 /* ========================================= */
@@ -558,7 +559,7 @@ scale slider:active {
 .sync-backup-btn:hover .sync-btn-label,
 .sync-backup-btn:active .sync-btn-icon,
 .sync-backup-btn:active .sync-btn-label {
-  color: @crust;
+  color: @on_accent;
 }
 
 /* ========================================= */
@@ -752,7 +753,7 @@ window.audio-menu-window,
 .audio-device-item.active {
   background-color: @electric_blue;
   border-color: @blue;
-  color: @crust;
+  color: @on_accent;
   font-weight: 700;
 }
 
@@ -763,13 +764,13 @@ window.audio-menu-window,
 .audio-device-item.active .audio-device-item-icon,
 .audio-device-item.active .audio-device-item-label,
 .audio-device-item.active .audio-device-check {
-  color: @crust;
+  color: @on_accent;
   font-weight: 700;
 }
 
 .audio-device-check {
   font-size: 12px;
-  color: @crust;
+  color: @on_accent;
 }
 
 .audio-empty-label {

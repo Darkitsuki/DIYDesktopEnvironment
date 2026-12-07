@@ -56,6 +56,7 @@ write_static_theme() {
   "subtext0": "#a6adc8",
   "accent": "#89b4fa",
   "accentActive": "#288cff",
+  "onAccent": "#11111b",
   "blue": "#89b4fa",
   "sapphire": "#74c7ec",
   "teal": "#94e2d5",
@@ -87,6 +88,7 @@ EOF
 @define-color subtext1 #bac2de;
 @define-color blue #89b4fa;
 @define-color electric_blue #288cff;
+@define-color on_accent #11111b;
 @define-color sapphire #74c7ec;
 @define-color sky #89dceb;
 @define-color red #f38ba8;
@@ -257,7 +259,7 @@ set_wallpaper_image() {
     origin="$(jq -r '.transitionOrigin // "cursor"' "$STATE_FILE")"
     pos="$(compute_transition_pos "$origin")"
     echo "Transition: origin=${origin} --transition-pos ${pos} --invert-y"
-    "$cmd" img "$img" --transition-type grow --transition-pos "$pos" --invert-y --transition-duration 2.0 --transition-fps 144 --transition-bezier 0.22,1.0,0.36,1.0 >/dev/null 2>&1 || \
+    "$cmd" img "$img" --transition-type grow --transition-pos "$pos" --invert-y --transition-duration 5 --transition-fps 144 >/dev/null 2>&1 || \
       "$cmd" img "$img" >/dev/null 2>&1 || true
   fi
 }
