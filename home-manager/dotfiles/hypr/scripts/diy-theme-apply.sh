@@ -507,7 +507,7 @@ check_smart_guards() {
     fi
   fi
 
-  if pgrep -x gamemoded >/dev/null 2>&1; then
+  if command -v gamemoded >/dev/null 2>&1 && gamemoded -s 2>/dev/null | grep -qi "gamemode is active"; then
     echo "Skipping rotation: gamemoded is active."
     return 1
   fi
