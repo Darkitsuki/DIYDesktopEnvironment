@@ -17,7 +17,7 @@ PanelWindow {
     property string themeMode: "static"
     property string scheme: "scheme-tonal-spot"
     property bool autoRotate: false
-    property int intervalMin: 30
+    property string interval: "30m"
 
     readonly property string homeDir: Quickshell.env("HOME") || ""
     readonly property string applyScript: homeDir !== "" ? (homeDir + "/.config/hypr/scripts/diy-theme-apply.sh") : ""
@@ -31,10 +31,12 @@ PanelWindow {
     ]
 
     readonly property var intervalOptions: [
-        { mins: 15,  arg: "15m", label: "15m" },
-        { mins: 30,  arg: "30m", label: "30m" },
-        { mins: 60,  arg: "1h",  label: "1h" },
-        { mins: 180, arg: "3h",  label: "3h" }
+        { id: "30s", label: "30s" },
+        { id: "1m",  label: "1m" },
+        { id: "15m", label: "15m" },
+        { id: "30m", label: "30m" },
+        { id: "1h",  label: "1h" },
+        { id: "3h",  label: "3h" }
     ]
 
     readonly property var focusedScreen: {
@@ -91,7 +93,17 @@ PanelWindow {
             if (s.mode !== undefined) themeMode = String(s.mode);
             if (s.scheme !== undefined) scheme = String(s.scheme);
             if (s.autoRotate !== undefined) autoRotate = !!s.autoRotate;
-            if (s.intervalMin !== undefined) intervalMin = Number(s.intervalMin);
+            if (s.interval !== undefined && String(s.interval) !== "") {
+                interval = String(s.interval);
+            } else if (s.intervalMin !== undefined) {
+                const m = Number(s.intervalMin);
+                if (m === 0.5) interval = "30s";
+                else if (m === 1) interval = "1m";
+                else if (m === 15) interval = "15m";
+                else if (m === 60) interval = "1h";
+                else if (m === 180) interval = "3h";
+                else interval = "30m";
+            }
         } catch (e) {
             // Ignore partial writes
         }
@@ -429,7 +441,7 @@ PanelWindow {
                                     delegate: Rectangle {
                                         id: ivBtn
                                         required property var modelData
-                                        readonly property bool active: root.intervalMin === modelData.mins
+                                        readonly property bool active: root.interval === modelData.id
 
                                         implicitWidth: ivLbl.implicitWidth + 12
                                         implicitHeight: 26
@@ -450,7 +462,7 @@ PanelWindow {
                                         MouseArea {
                                             anchors.fill: parent
                                             cursorShape: Qt.PointingHandCursor
-                                            onClicked: root.runApply(["--interval", ivBtn.modelData.arg])
+                                            onClicked: root.runApply(["--interval", ivBtn.modelData.id])
                                         }
                                     }
                                 }

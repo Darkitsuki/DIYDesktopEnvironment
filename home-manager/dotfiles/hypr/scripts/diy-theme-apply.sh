@@ -215,7 +215,7 @@ set_wallpaper_image() {
   local cmd
   cmd="$(wallpaper_cmd)"
   if [ -n "$cmd" ] && [ -f "$img" ]; then
-    "$cmd" img "$img" --transition-type grow --transition-pos center --transition-duration 1.2 --transition-fps 60 >/dev/null 2>&1 || \
+    "$cmd" img "$img" --transition-type grow --transition-pos center --transition-duration 2.0 --transition-fps 144 --transition-bezier 0.22,1.0,0.36,1.0 >/dev/null 2>&1 || \
       "$cmd" img "$img" >/dev/null 2>&1 || true
   fi
 }
@@ -289,14 +289,16 @@ pick_next_wallpaper() {
 
 set_interval() {
   local iv="$1"
-  local mins=30
+  local mins="30"
   case "$iv" in
-    15m|15) mins=15; iv="15m" ;;
-    30m|30) mins=30; iv="30m" ;;
-    1h|60)  mins=60; iv="1h" ;;
-    3h|180) mins=180; iv="3h" ;;
+    30s)    mins="0.5"; iv="30s" ;;
+    1m|1)   mins="1";   iv="1m" ;;
+    15m|15) mins="15";  iv="15m" ;;
+    30m|30) mins="30";  iv="30m" ;;
+    1h|60)  mins="60";  iv="1h" ;;
+    3h|180) mins="180"; iv="3h" ;;
     *)
-      echo "Invalid interval: $iv (expected 15m|30m|1h|3h)" >&2
+      echo "Invalid interval: $iv (expected 30s|1m|15m|30m|1h|3h)" >&2
       exit 1
       ;;
   esac
@@ -304,10 +306,11 @@ set_interval() {
   mkdir -p "$TIMER_DROPIN_DIR"
   cat >"$TIMER_DROPIN_FILE" <<EOF
 [Timer]
+AccuracySec=1s
 OnActiveSec=
 OnUnitActiveSec=${iv}
 EOF
-  update_state_field '.intervalMin = ($m | tonumber)' --arg m "$mins"
+  update_state_field '.interval = $iv | .intervalMin = ($m | tonumber)' --arg iv "$iv" --arg m "$mins"
   systemctl --user daemon-reload
   systemctl --user try-restart "$TIMER_UNIT" >/dev/null 2>&1 || true
 }
