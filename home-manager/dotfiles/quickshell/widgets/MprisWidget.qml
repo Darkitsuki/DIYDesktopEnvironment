@@ -4,6 +4,7 @@ import Quickshell
 import Quickshell.Hyprland
 import Quickshell.Io
 import Quickshell.Services.Mpris
+import Quickshell.Services.Pipewire
 import Quickshell.Widgets
 import Quickshell.Wayland
 import QtQuick
@@ -22,6 +23,43 @@ PanelWindow {
     property var spectrumLevels: emptySpectrum()
     property real fallbackPhase: 0
     property var trackHistory: []
+    property bool copiedFeedback: false
+
+    // PipeWire Audio State
+    PwObjectTracker {
+        objects: Pipewire.defaultAudioSink ? [Pipewire.defaultAudioSink] : []
+    }
+
+    readonly property var audioSink: Pipewire.defaultAudioSink
+    readonly property bool audioMuted: audioSink && audioSink.audio ? audioSink.audio.muted : false
+    readonly property real audioVolume: {
+        if (!audioSink || !audioSink.audio || isNaN(audioSink.audio.volume))
+            return 0;
+        return Math.max(0, Math.min(1, audioSink.audio.volume));
+    }
+    readonly property int audioVolumePct: Math.round(audioVolume * 100)
+    readonly property string audioIcon: {
+        if (audioMuted || audioVolumePct === 0)
+            return "";
+        if (audioVolumePct >= 66)
+            return "";
+        if (audioVolumePct >= 33)
+            return "";
+        return "";
+    }
+    readonly property string audioSinkName: {
+        if (!audioSink)
+            return "Audio";
+        if (audioSink.nickname && audioSink.nickname.trim().length > 0)
+            return audioSink.nickname.trim();
+        if (audioSink.description && audioSink.description.trim().length > 0)
+            return audioSink.description.trim();
+        if (audioSink.name && audioSink.name.trim().length > 0)
+            return audioSink.name.trim();
+        return "Audio";
+    }
+
+    readonly property bool anyHovered: vizHover.hovered || bridgeHover.hovered || cardHover.hovered
 
     function emptySpectrum() {
         const arr = [];
@@ -124,6 +162,50 @@ PanelWindow {
         return m + ":" + sStr;
     }
 
+    function focusActivePlayer() {
+        const p = root.activePlayer;
+        if (!p)
+            return;
+        if (p.canRaise) {
+            p.raise();
+            return;
+        }
+        const hint = ((p.desktopEntry || "") + " " + (p.identity || "")).toLowerCase().trim();
+        if (!hint)
+            return;
+        Quickshell.execDetached([
+            "sh",
+            "-c",
+            "hint=\"$1\"; addr=$(hyprctl clients -j 2>/dev/null | jq -r --arg h \"$hint\" 'first(.[] | select(((.class // \"\") | ascii_downcase) as $c | ((.title // \"\") | ascii_downcase) as $t | ($h | split(\" \") | any(. != \"\" and (($c | contains(.)) or ($t | contains(.)))))) | .address) // empty'); [ -n \"$addr\" ] && hyprctl dispatch focuswindow \"address:$addr\"",
+            "--",
+            hint
+        ]);
+    }
+
+    function copyCurrentTrack() {
+        const p = root.activePlayer;
+        if (!p)
+            return;
+        const title = (p.trackTitle && p.trackTitle.trim().length > 0)
+            ? p.trackTitle.trim()
+            : ((p.identity) ? p.identity : "");
+        if (!title)
+            return;
+        const artist = (p.trackArtist && p.trackArtist.trim().length > 0) ? p.trackArtist.trim() : "";
+        const text = (artist.length > 0 && artist !== title) ? (title + " - " + artist) : title;
+        Quickshell.execDetached(["wl-copy", "--", text]);
+        root.copiedFeedback = true;
+        copiedResetTimer.restart();
+    }
+
+    function cycleAudioSink() {
+        Quickshell.execDetached([
+            "sh",
+            "-c",
+            "sinks=$(pactl list short sinks 2>/dev/null | awk '{print $2}'); cur=$(pactl get-default-sink 2>/dev/null); next=$(printf '%s\\n' \"$sinks\" | awk -v c=\"$cur\" 'NR==1{first=$0} found{print; exit} $0==c{found=1} END{if(!found || NR==1) print first}'); [ -n \"$next\" ] && [ \"$next\" != \"$cur\" ] && pactl set-default-sink \"$next\""
+        ]);
+    }
+
     function syncHover() {
         if (!root.hasActiveMedia || root.hasFullscreen) {
             openTimer.stop();
@@ -131,7 +213,7 @@ PanelWindow {
             root.expanded = false;
             return;
         }
-        if (islandHover.hovered) {
+        if (root.anyHovered) {
             closeTimer.stop();
             if (!root.expanded && !openTimer.running)
                 openTimer.start();
@@ -164,8 +246,8 @@ PanelWindow {
     }
 
     screen: modelData
-    implicitWidth: 560
-    implicitHeight: 260
+    implicitWidth: 580
+    implicitHeight: 332
     color: "transparent"
 
     WlrLayershell.namespace: "quickshell-media-island"
@@ -181,10 +263,10 @@ PanelWindow {
         top: 3
     }
 
-    visible: !root.hasFullscreen && (root.hasActiveMedia || islandCard.opacity > 0.01)
+    visible: !root.hasFullscreen && (root.hasActiveMedia || vizStrip.opacity > 0.01 || islandCard.opacity > 0.01)
 
     mask: Region {
-        item: islandCard
+        item: maskContainer
     }
 
     // -------------------------------------------------------------------------
@@ -257,7 +339,7 @@ PanelWindow {
         interval: 120
         repeat: false
         onTriggered: {
-            if (root.hasActiveMedia && !root.hasFullscreen && islandHover.hovered)
+            if (root.hasActiveMedia && !root.hasFullscreen && root.anyHovered)
                 root.expanded = true;
         }
     }
@@ -267,75 +349,56 @@ PanelWindow {
         interval: 280
         repeat: false
         onTriggered: {
-            if (!islandHover.hovered)
+            if (!root.anyHovered)
                 root.expanded = false;
         }
     }
 
-    // -------------------------------------------------------------------------
-    // Unified Dynamic Island Card
-    // -------------------------------------------------------------------------
-    Rectangle {
-        id: islandCard
+    Timer {
+        id: copiedResetTimer
+        interval: 1200
+        repeat: false
+        onTriggered: root.copiedFeedback = false
+    }
 
+    // Dynamic input mask bounds covering top visualizer strip + bridge + drop-down card
+    Item {
+        id: maskContainer
         anchors.horizontalCenter: parent.horizontalCenter
-        y: root.expanded ? (Theme.barMargin - 2) : 0
-        clip: true
-        width: root.expanded ? 540 : 356
-        height: root.expanded ? 236 : 34
-        radius: Theme.radiusLg
-        color: root.expanded ? Theme.surfaceElevated : "transparent"
-        border.width: Theme.borderWidth
-        border.color: root.expanded ? Theme.borderColor : "transparent"
+        y: 0
+        width: (root.expanded || islandCard.opacity > 0.01) ? islandCard.width : vizStrip.width
+        height: (root.expanded || islandCard.opacity > 0.01) ? (islandCard.y + islandCard.height) : vizStrip.height
+    }
 
+    // -------------------------------------------------------------------------
+    // Top Zone: Always-Visible Borderless 48-Bar Live Sound Visualizer
+    // -------------------------------------------------------------------------
+    Item {
+        id: vizStrip
+        anchors.horizontalCenter: parent.horizontalCenter
+        y: 0
+        width: 356
+        height: 34
         opacity: root.hasActiveMedia ? 1.0 : 0.0
         scale: root.hasActiveMedia
-            ? ((collapsedMouse.pressed && !root.expanded) ? Theme.pressScale : 1.0)
+            ? (collapsedMouse.pressed ? Theme.pressScale : 1.0)
             : 0.92
         transformOrigin: Item.Top
 
-        Behavior on y {
-            Anim { kind: "spatial" }
-        }
-        Behavior on width {
-            Anim { kind: "spatial" }
-        }
-        Behavior on height {
-            Anim { kind: "spatial" }
-        }
-        Behavior on color {
-            CAnim { kind: "effects" }
-        }
-        Behavior on border.color {
-            CAnim { kind: "effects" }
-        }
-        Behavior on opacity {
-            Anim { kind: "effects" }
-        }
-        Behavior on scale {
-            Anim { kind: "spatialFast" }
-        }
+        Behavior on opacity { Anim { kind: "effects" } }
+        Behavior on scale { Anim { kind: "spatialFast" } }
 
         HoverHandler {
-            id: islandHover
+            id: vizHover
             onHoveredChanged: root.syncHover()
         }
 
-        // ---------------------------------------------------------------------
-        // Collapsed Mode: Borderless 48-Bar Live Sound Visualizer
-        // ---------------------------------------------------------------------
         Row {
             id: vizRow
             anchors.horizontalCenter: parent.horizontalCenter
             y: 1
             spacing: 3
             height: 32
-            opacity: root.expanded ? 0.0 : 1.0
-            visible: opacity > 0.01
-
-            Behavior on opacity {
-                Anim { kind: "effectsFast" }
-            }
 
             Repeater {
                 model: root.barCount
@@ -424,8 +487,7 @@ PanelWindow {
         MouseArea {
             id: collapsedMouse
             anchors.fill: parent
-            enabled: !root.expanded
-            visible: !root.expanded
+            enabled: root.hasActiveMedia
             cursorShape: Qt.PointingHandCursor
             acceptedButtons: Qt.LeftButton | Qt.RightButton
 
@@ -461,9 +523,57 @@ PanelWindow {
                 }
             }
         }
+    }
+
+    // Hover bridge between visualizer strip (y: 0..34) and drop-down card (y: 40)
+    Item {
+        id: hoverBridge
+        anchors.horizontalCenter: parent.horizontalCenter
+        y: 34
+        width: 356
+        height: 8
+        visible: root.expanded || islandCard.opacity > 0.01
+
+        HoverHandler {
+            id: bridgeHover
+            onHoveredChanged: root.syncHover()
+        }
+    }
+
+    // -------------------------------------------------------------------------
+    // Bottom Zone: Drop-Down Media Control Card
+    // -------------------------------------------------------------------------
+    Rectangle {
+        id: islandCard
+
+        anchors.horizontalCenter: parent.horizontalCenter
+        y: root.expanded ? 40 : 28
+        clip: true
+        width: 564
+        height: 276
+        radius: Theme.radiusLg
+        color: Theme.surfaceElevated
+        border.width: Theme.borderWidth
+        border.color: Theme.borderColor
+
+        opacity: (root.expanded && root.hasActiveMedia) ? 1.0 : 0.0
+        visible: opacity > 0.01
+        scale: root.expanded ? 1.0 : 0.96
+        transformOrigin: Item.Top
+
+        Behavior on y { Anim { kind: "spatial" } }
+        Behavior on scale { Anim { kind: "spatial" } }
+        Behavior on opacity { Anim { kind: "effects" } }
+        Behavior on color { CAnim { kind: "effects" } }
+        Behavior on border.color { CAnim { kind: "effects" } }
+
+        HoverHandler {
+            id: cardHover
+            onHoveredChanged: root.syncHover()
+        }
 
         // ---------------------------------------------------------------------
-        // Expanded Mode: Media Controls + Players & Recent Side Panel
+        // Expanded Mode: Media Controls + Audio Strip + Players & Recent
         // ---------------------------------------------------------------------
         LazyTransitionLoader {
             id: mediaContentLoader
@@ -497,7 +607,7 @@ PanelWindow {
                         Layout.fillHeight: true
                         spacing: 10
 
-                        // Art + Metadata
+                        // Art + Metadata + Quick Utilities (Focus / Copy)
                         RowLayout {
                             Layout.fillWidth: true
                             Layout.fillHeight: true
@@ -505,8 +615,8 @@ PanelWindow {
 
                             ClippingRectangle {
                                 id: artFrame
-                                Layout.preferredWidth: 124
-                                Layout.preferredHeight: 124
+                                Layout.preferredWidth: 100
+                                Layout.preferredHeight: 100
                                 Layout.alignment: Qt.AlignVCenter
                                 radius: Theme.radiusMd
                                 color: Theme.surface0
@@ -530,7 +640,7 @@ PanelWindow {
                                     visible: artImage.status !== Image.Ready
                                     text: "󰎈"
                                     font.family: Theme.fontFamily
-                                    font.pixelSize: 36
+                                    font.pixelSize: 32
                                     color: Theme.overlay1
                                 }
                             }
@@ -538,7 +648,7 @@ PanelWindow {
                             ColumnLayout {
                                 Layout.fillWidth: true
                                 Layout.alignment: Qt.AlignVCenter
-                                spacing: 4
+                                spacing: 3
 
                                 Text {
                                     Layout.fillWidth: true
@@ -568,7 +678,96 @@ PanelWindow {
                                     elide: Text.ElideRight
                                     font.family: Theme.fontFamilySans
                                     font.pixelSize: Theme.fontSizeXs
-                                    color: Theme.overlay1
+                                    color: Theme.subtext0
+                                }
+
+                                // Utility strip: Focus Player + Copy Track
+                                RowLayout {
+                                    Layout.fillWidth: true
+                                    Layout.topMargin: 4
+                                    spacing: 6
+
+                                    Rectangle {
+                                        implicitWidth: focusRow.implicitWidth + 12
+                                        implicitHeight: 22
+                                        radius: Theme.radiusSm
+                                        scale: focusMouse.pressed ? Theme.pressScale : 1.0
+                                        color: focusMouse.containsMouse ? Theme.surfaceHover : Theme.surface0
+                                        border.width: Theme.borderWidth
+                                        border.color: focusMouse.containsMouse ? Theme.accent : Theme.glassBorder
+
+                                        Behavior on scale { Anim { kind: "spatialFast" } }
+                                        Behavior on color { CAnim { kind: "effectsFast" } }
+
+                                        RowLayout {
+                                            id: focusRow
+                                            anchors.centerIn: parent
+                                            spacing: 4
+                                            Text {
+                                                text: "󰏌"
+                                                font.family: Theme.fontFamily
+                                                font.pixelSize: Theme.fontSizeXs
+                                                color: Theme.accent
+                                            }
+                                            Text {
+                                                text: "Focus"
+                                                font.family: Theme.fontFamilySans
+                                                font.pixelSize: Theme.fontSizeXs
+                                                color: Theme.subtext1
+                                            }
+                                        }
+
+                                        MouseArea {
+                                            id: focusMouse
+                                            anchors.fill: parent
+                                            hoverEnabled: true
+                                            cursorShape: Qt.PointingHandCursor
+                                            onClicked: root.focusActivePlayer()
+                                        }
+                                    }
+
+                                    Rectangle {
+                                        implicitWidth: copyRow.implicitWidth + 12
+                                        implicitHeight: 22
+                                        radius: Theme.radiusSm
+                                        scale: copyMouse.pressed ? Theme.pressScale : 1.0
+                                        color: copyMouse.containsMouse ? Theme.surfaceHover : Theme.surface0
+                                        border.width: Theme.borderWidth
+                                        border.color: root.copiedFeedback
+                                            ? Theme.green
+                                            : (copyMouse.containsMouse ? Theme.accent : Theme.glassBorder)
+
+                                        Behavior on scale { Anim { kind: "spatialFast" } }
+                                        Behavior on color { CAnim { kind: "effectsFast" } }
+
+                                        RowLayout {
+                                            id: copyRow
+                                            anchors.centerIn: parent
+                                            spacing: 4
+                                            Text {
+                                                text: root.copiedFeedback ? "󰄬" : "󰆏"
+                                                font.family: Theme.fontFamily
+                                                font.pixelSize: Theme.fontSizeXs
+                                                color: root.copiedFeedback ? Theme.green : Theme.accent
+                                            }
+                                            Text {
+                                                text: root.copiedFeedback ? "Copied" : "Copy"
+                                                font.family: Theme.fontFamilySans
+                                                font.pixelSize: Theme.fontSizeXs
+                                                color: root.copiedFeedback ? Theme.green : Theme.subtext1
+                                            }
+                                        }
+
+                                        MouseArea {
+                                            id: copyMouse
+                                            anchors.fill: parent
+                                            hoverEnabled: true
+                                            cursorShape: Qt.PointingHandCursor
+                                            onClicked: root.copyCurrentTrack()
+                                        }
+                                    }
+
+                                    Item { Layout.fillWidth: true }
                                 }
                             }
                         }
@@ -872,13 +1071,180 @@ PanelWindow {
                                 }
                             }
                         }
+                        // Bottom Audio Strip: Mute + Volume Slider + Output Switcher
+                        Rectangle {
+                            Layout.fillWidth: true
+                            implicitHeight: 34
+                            radius: Theme.radiusMd
+                            color: Theme.surface0
+                            border.width: Theme.borderWidth
+                            border.color: Theme.glassBorder
+
+                            RowLayout {
+                                anchors.fill: parent
+                                anchors.leftMargin: 8
+                                anchors.rightMargin: 8
+                                spacing: 8
+
+                                // Mute toggle button
+                                Rectangle {
+                                    implicitWidth: 24
+                                    implicitHeight: 24
+                                    radius: Theme.radiusSm
+                                    color: muteMouse.containsMouse ? Theme.surfaceHover : "transparent"
+
+                                    Text {
+                                        anchors.centerIn: parent
+                                        text: root.audioIcon
+                                        font.family: Theme.fontFamily
+                                        font.pixelSize: Theme.fontSizeMd
+                                        color: root.audioMuted ? Theme.red : Theme.accent
+                                    }
+
+                                    MouseArea {
+                                        id: muteMouse
+                                        anchors.fill: parent
+                                        hoverEnabled: true
+                                        cursorShape: Qt.PointingHandCursor
+                                        onClicked: {
+                                            if (root.audioSink && root.audioSink.audio)
+                                                root.audioSink.audio.muted = !root.audioSink.audio.muted;
+                                        }
+                                    }
+                                }
+
+                                // Interactive Volume Slider (drag + wheel)
+                                Item {
+                                    id: volSlider
+                                    Layout.fillWidth: true
+                                    implicitHeight: 20
+
+                                    Rectangle {
+                                        anchors.verticalCenter: parent.verticalCenter
+                                        anchors.left: parent.left
+                                        anchors.right: parent.right
+                                        height: 5
+                                        radius: 2.5
+                                        color: Theme.surface2
+
+                                        Rectangle {
+                                            width: parent.width * (root.audioMuted ? 0 : root.audioVolume)
+                                            height: parent.height
+                                            radius: parent.radius
+                                            color: root.audioMuted ? Theme.overlay0 : Theme.accent
+                                        }
+                                    }
+
+                                    Rectangle {
+                                        width: 10
+                                        height: 10
+                                        radius: 5
+                                        anchors.verticalCenter: parent.verticalCenter
+                                        x: Math.max(0, Math.min(parent.width - width, parent.width * (root.audioMuted ? 0 : root.audioVolume) - width / 2))
+                                        color: Theme.text
+                                    }
+
+                                    MouseArea {
+                                        anchors.fill: parent
+                                        cursorShape: Qt.PointingHandCursor
+
+                                        function setVolAt(mx) {
+                                            if (!root.audioSink || !root.audioSink.audio)
+                                                return;
+                                            const ratio = Math.max(0, Math.min(1, mx / volSlider.width));
+                                            root.audioSink.audio.volume = ratio;
+                                            if (ratio > 0 && root.audioSink.audio.muted)
+                                                root.audioSink.audio.muted = false;
+                                        }
+
+                                        onPressed: function(mouse) { setVolAt(mouse.x); }
+                                        onPositionChanged: function(mouse) {
+                                            if (pressed)
+                                                setVolAt(mouse.x);
+                                        }
+                                        onWheel: function(wheel) {
+                                            if (!root.audioSink || !root.audioSink.audio)
+                                                return;
+                                            const delta = wheel.angleDelta.y > 0 ? 0.05 : -0.05;
+                                            const next = Math.max(0, Math.min(1, root.audioVolume + delta));
+                                            root.audioSink.audio.volume = next;
+                                            if (delta > 0 && root.audioSink.audio.muted)
+                                                root.audioSink.audio.muted = false;
+                                        }
+                                    }
+                                }
+
+                                // Volume %
+                                Text {
+                                    Layout.preferredWidth: 32
+                                    horizontalAlignment: Text.AlignRight
+                                    text: root.audioMuted ? "Mute" : (root.audioVolumePct + "%")
+                                    font.family: Theme.fontFamily
+                                    font.pixelSize: Theme.fontSizeXs
+                                    color: root.audioMuted ? Theme.red : Theme.subtext1
+                                }
+
+                                // Output device switcher pill
+                                Rectangle {
+                                    Layout.maximumWidth: 126
+                                    implicitWidth: Math.min(126, sinkRow.implicitWidth + 14)
+                                    implicitHeight: 24
+                                    radius: Theme.radiusSm
+                                    scale: sinkMouse.pressed ? Theme.pressScale : 1.0
+                                    color: sinkMouse.containsMouse ? Theme.surfaceHover : Theme.surface1
+                                    border.width: Theme.borderWidth
+                                    border.color: sinkMouse.containsMouse ? Theme.accent : Theme.glassBorder
+
+                                    Behavior on scale { Anim { kind: "spatialFast" } }
+                                    Behavior on color { CAnim { kind: "effectsFast" } }
+
+                                    RowLayout {
+                                        id: sinkRow
+                                        anchors.fill: parent
+                                        anchors.leftMargin: 6
+                                        anchors.rightMargin: 6
+                                        spacing: 4
+
+                                        Text {
+                                            text: "󰓃"
+                                            font.family: Theme.fontFamily
+                                            font.pixelSize: Theme.fontSizeXs
+                                            color: Theme.accent
+                                        }
+
+                                        Text {
+                                            Layout.fillWidth: true
+                                            text: root.audioSinkName
+                                            elide: Text.ElideRight
+                                            font.family: Theme.fontFamilySans
+                                            font.pixelSize: Theme.fontSizeXs
+                                            color: Theme.text
+                                        }
+                                    }
+
+                                    MouseArea {
+                                        id: sinkMouse
+                                        anchors.fill: parent
+                                        hoverEnabled: true
+                                        cursorShape: Qt.PointingHandCursor
+                                        acceptedButtons: Qt.LeftButton | Qt.RightButton
+                                        onClicked: function(mouse) {
+                                            if (mouse.button === Qt.RightButton)
+                                                root.cycleAudioSink();
+                                            else
+                                                Quickshell.execDetached(["ags", "toggle", "audio-menu"]);
+                                        }
+                                    }
+                                }
+                            }
+                        }
                     }
 
                     // Vertical Divider
                     Rectangle {
                         Layout.fillHeight: true
                         implicitWidth: 1
-                        color: Theme.surface1
+                        color: Theme.glassBorder
                     }
 
                     // ---------------------------------------------------------
