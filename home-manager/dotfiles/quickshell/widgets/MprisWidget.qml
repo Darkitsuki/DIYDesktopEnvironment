@@ -178,7 +178,7 @@ PanelWindow {
     }
 
     margins {
-        top: Theme.barMargin
+        top: 3
     }
 
     visible: !root.hasFullscreen && (root.hasActiveMedia || islandCard.opacity > 0.01)
@@ -279,10 +279,10 @@ PanelWindow {
         id: islandCard
 
         anchors.horizontalCenter: parent.horizontalCenter
-        y: 1
+        y: root.expanded ? (Theme.barMargin - 2) : 0
         clip: true
         width: root.expanded ? 540 : 356
-        height: root.expanded ? 236 : Theme.pillHeight
+        height: root.expanded ? 236 : 34
         radius: Theme.radiusLg
         color: root.expanded ? Theme.surfaceElevated : "transparent"
         border.width: Theme.borderWidth
@@ -294,6 +294,9 @@ PanelWindow {
             : 0.92
         transformOrigin: Item.Top
 
+        Behavior on y {
+            Anim { kind: "spatial" }
+        }
         Behavior on width {
             Anim { kind: "spatial" }
         }
@@ -324,9 +327,9 @@ PanelWindow {
         Row {
             id: vizRow
             anchors.horizontalCenter: parent.horizontalCenter
-            y: Math.round((Theme.pillHeight - height) / 2)
+            y: 1
             spacing: 3
-            height: 24
+            height: 32
             opacity: root.expanded ? 0.0 : 1.0
             visible: opacity > 0.01
 
