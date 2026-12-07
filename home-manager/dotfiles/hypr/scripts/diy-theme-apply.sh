@@ -440,7 +440,7 @@ set_wallpaper_image() {
         while IFS=$'\t' read -r m_name m_pos m_dur; do
           [ -n "$m_name" ] || continue
           (
-            "$cmd" img -o "$m_name" "$img" --transition-type grow --transition-pos="${m_pos}" --invert-y --transition-duration "$m_dur" --transition-fps 144 >/dev/null 2>&1 || \
+            "$cmd" img -o "$m_name" "$img" --transition-type grow --transition-pos="${m_pos}" --invert-y --transition-duration "$m_dur" --transition-bezier 0,0,1,1 --transition-fps 144 >/dev/null 2>&1 || \
               "$cmd" img -o "$m_name" "$img" >/dev/null 2>&1 || true
           ) &
           pids+=("$!")
