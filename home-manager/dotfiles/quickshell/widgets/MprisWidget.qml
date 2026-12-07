@@ -342,19 +342,42 @@ PanelWindow {
                     required property int index
 
                     readonly property real level: root.spectrumLevels[index] || 0
-
-                    width: 4
-                    radius: 2
-                    height: root.isPlaying ? Math.max(3, Math.round(3 + level * 21)) : 3
-                    y: vizRow.height - height
-                    color: {
+                    property color topColor: {
                         if (!root.isPlaying)
-                            return Theme.overlay1;
+                            return Theme.subtext1;
+                        if (level > 0.65)
+                            return Theme.text;
+                        if (level > 0.35)
+                            return Qt.lighter(Theme.accent, 1.22);
+                        return Qt.lighter(Theme.accent, 1.15);
+                    }
+                    property color bottomColor: {
+                        if (!root.isPlaying)
+                            return Theme.subtext0;
                         if (level > 0.65)
                             return Theme.accentActive;
                         if (level > 0.35)
                             return Theme.sapphire;
                         return Theme.accent;
+                    }
+
+                    width: 4
+                    radius: 2
+                    height: root.isPlaying ? Math.max(3, Math.round(3 + level * 21)) : 3
+                    y: vizRow.height - height
+
+                    gradient: Gradient {
+                        GradientStop { position: 0.0; color: vizBar.topColor }
+                        GradientStop { position: 1.0; color: vizBar.bottomColor }
+                    }
+
+                    Rectangle {
+                        z: -1
+                        anchors.centerIn: parent
+                        width: parent.width + 2
+                        height: parent.height + 2
+                        radius: parent.radius + 1
+                        color: Qt.rgba(Theme.crust.r, Theme.crust.g, Theme.crust.b, 0.55)
                     }
 
                     Behavior on height {
@@ -364,7 +387,11 @@ PanelWindow {
                         }
                     }
 
-                    Behavior on color {
+                    Behavior on topColor {
+                        CAnim { kind: "effectsFast" }
+                    }
+
+                    Behavior on bottomColor {
                         CAnim { kind: "effectsFast" }
                     }
                 }
