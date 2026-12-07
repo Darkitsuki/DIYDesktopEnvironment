@@ -1,5 +1,6 @@
 import app from "ags/gtk4/app"
 import { Astal } from "ags/gtk4"
+import GLib from "gi://GLib?version=2.0"
 import style from "./style.css"
 import QuickSettings from "./widget/QuickSettings"
 import AudioMenu from "./widget/AudioMenu"
@@ -9,10 +10,27 @@ import OSD from "./widget/OSD"
 import PerfOverlay from "./widget/PerfOverlay"
 import { refreshAllAudio } from "./services/audio"
 
+function loadThemedCss(): string {
+  const overridePath = `${GLib.get_home_dir()}/.cache/diy-theme/ags-colors.css`
+  if (GLib.file_test(overridePath, GLib.FileTest.EXISTS)) {
+    const [ok, bytes] = GLib.file_get_contents(overridePath)
+    if (ok && bytes) {
+      const overrideCss = new TextDecoder().decode(bytes)
+      return `${style}\n${overrideCss}`
+    }
+  }
+  return style
+}
+
 app.start({
-  css: style,
+  css: loadThemedCss(),
   requestHandler(argv, res) {
     const [cmd] = argv
+    if (cmd === "reload-css") {
+      app.apply_css(loadThemedCss(), true)
+      res("ok")
+      return
+    }
     if (cmd === "audio") {
       const am = app.get_window("audio-menu")
       if (am) {

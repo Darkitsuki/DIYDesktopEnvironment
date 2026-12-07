@@ -19,7 +19,7 @@ Applies when editing `hyprland.lua`, `hyprland-gui.lua`, `hyprlock.conf`, `hyprl
 ## Layer Rule Invariants
 
 - `quickshellBarBlur` (`match = { namespace = "^quickshell-bar$" }`): Keep `quickshellBarBlur:set_enabled(false)`; use `quickshellBarAnim` (`animation = "fade"`) only.
-- `quickshellLauncherBlur` (`^quickshell-launcher$`), `quickshellSnippingBlur` (`^quickshell-snipping$`), `hyprlauncherBlur` (`^hyprlauncher$`): Preserve `blur = true`, `ignore_alpha = 0.25`, `animation = "popin 86%"`.
+- `quickshellLauncherBlur` (`^quickshell-launcher$`), `quickshellWallpaperBlur` (`^quickshell-wallpaper$`), `quickshellSnippingBlur` (`^quickshell-snipping$`), `hyprlauncherBlur` (`^hyprlauncher$`): Preserve `blur = true`, `ignore_alpha = 0.25`, `animation = "popin 86%"`.
 - `quickSettingsBlur`, `audioMenuBlur`, `powerMenuBlur`: `blur = true`, `ignore_alpha = 0.2`, `animation = "slide top"`; `osdBlur` uses `animation = "slide bottom"`.
 - `perfOverlayRule` (`^perf-overlay$`) and `screenshotFreezeNoAnim` (`^(hyprpicker|selection)$`): Keep `blur = false, no_anim = true`.
 
@@ -28,6 +28,7 @@ Applies when editing `hyprland.lua`, `hyprland-gui.lua`, `hyprlock.conf`, `hyprl
 | Keybind | Action |
 | :--- | :--- |
 | `SUPER + R` | `hl.dsp.exec_cmd("quickshell ipc call launcher openApps")` |
+| `SUPER + W` | `hl.dsp.exec_cmd("quickshell ipc call wallpaper toggle")` |
 | `SUPER + V` | `hl.dsp.window.float({ action = "toggle" })` |
 | `SUPER + SHIFT + V` | `hl.dsp.exec_cmd("quickshell ipc call launcher openClipboard")` |
 | `SUPER + SHIFT + S` | `hl.dsp.exec_cmd("quickshell ipc call snipping toggle")` |

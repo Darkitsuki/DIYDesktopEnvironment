@@ -119,7 +119,7 @@ local menu        = "hyprlauncher"
 hl.on("hyprland.start", function () 
 --hl.exec_cmd("nm-applet")
 --   hl.exec_cmd("waybar")
-  hl.exec_cmd("hyprpaper")
+--  hl.exec_cmd("hyprpaper") -- Replaced by swww-daemon.service (awww-daemon); hyprpaper.conf kept as rollback target
 --   hl.exec_cmd("steam -silent")
   -- hyprpolkitagent managed via systemd user unit: hyprpolkitagent.service
   hl.exec_cmd("xsettingsd")
@@ -166,6 +166,12 @@ hl.env("HYPRCURSOR_SIZE", "24")
 -----------------------
 
 -- Refer to https://wiki.hypr.land/Configuring/Basics/Variables/
+local diyThemeOk, diyThemeColors = pcall(dofile, (os.getenv("HOME") or "") .. "/.cache/diy-theme/hyprland-colors.lua")
+local activeBorderColor = (diyThemeOk and diyThemeColors and diyThemeColors.active_border)
+    or { colors = {"rgba(288cff55)", "rgba(33ccff55)"}, angle = 45 }
+local inactiveBorderColor = (diyThemeOk and diyThemeColors and diyThemeColors.inactive_border)
+    or "rgba(595959aa)"
+
 hl.config({
     general = {
         gaps_in  = 5,
@@ -174,9 +180,8 @@ hl.config({
         border_size = 1,
 
         col = {
-            active_border   = { colors = {"rgba(288cff55)", "rgba(33ccff55)"}, angle = 45 },
-            -- active_border   = "rgba(288cffee)",
-            inactive_border = "rgba(595959aa)",
+            active_border   = activeBorderColor,
+            inactive_border = inactiveBorderColor,
         },
 
         -- Set to true to enable resizing windows by clicking and dragging on borders and gaps
@@ -360,6 +365,7 @@ hl.bind(mainMod .. " + V", hl.dsp.window.float({ action = "toggle" }))
 hl.bind(mainMod .. " + SHIFT + V", hl.dsp.exec_cmd("quickshell ipc call launcher openClipboard"), { description = "Quickshell: Clipboard history palette" })
 hl.bind(mainMod .. " + F", hl.dsp.window.fullscreen("0"))
 hl.bind(mainMod .. " + R", hl.dsp.exec_cmd("quickshell ipc call launcher openApps"), { description = "Quickshell: App & command palette" })
+hl.bind(mainMod .. " + W", hl.dsp.exec_cmd("quickshell ipc call wallpaper toggle"), { description = "Quickshell: Wallpaper & Theme picker" })
 hl.bind(mainMod .. " + P", hl.dsp.window.pseudo())
 hl.bind(mainMod .. " + J", hl.dsp.layout("togglesplit"))    -- dwindle only
 
@@ -527,6 +533,15 @@ local quickshellLauncherBlur = hl.layer_rule({
     animation = "popin 86%",
 })
 quickshellLauncherBlur:set_enabled(true)
+
+local quickshellWallpaperBlur = hl.layer_rule({
+    name = "quickshell-wallpaper-blur",
+    match = { namespace = "^quickshell-wallpaper$" },
+    blur = true,
+    ignore_alpha = 0.25,
+    animation = "popin 86%",
+})
+quickshellWallpaperBlur:set_enabled(true)
 
 local wofiNoAnim = hl.layer_rule({
     name = "wofi-no-anim",

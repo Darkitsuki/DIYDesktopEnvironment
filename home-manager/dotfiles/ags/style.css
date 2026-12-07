@@ -53,8 +53,8 @@ window.quick-settings-window,
 }
 
 .quicksettings-panel {
-  background-color: rgba(30, 30, 46, 0.92);
-  border: 1px solid rgba(69, 71, 90, 0.7);
+  background-color: alpha(@base, 0.92);
+  border: 1px solid alpha(@surface1, 0.7);
   border-radius: 16px;
   padding: 16px;
   box-shadow: 0 10px 30px rgba(0, 0, 0, 0.5);
@@ -72,8 +72,8 @@ window.quick-settings-window,
 }
 
 .info-badge {
-  background-color: rgba(24, 24, 37, 0.75);
-  border: 1px solid rgba(69, 71, 90, 0.5);
+  background-color: alpha(@mantle, 0.75);
+  border: 1px solid alpha(@surface1, 0.5);
   border-radius: 10px;
   padding: 4px 10px;
 }
@@ -84,29 +84,29 @@ window.quick-settings-window,
 }
 
 .uptime-icon {
-  color: #89dceb;
+  color: @sky;
 }
 
 .battery-icon {
-  color: #a6e3a1;
+  color: @green;
 }
 
 .battery-icon.charging {
-  color: #f9e2af;
+  color: @yellow;
 }
 
 .info-text {
   font-size: 12px;
   font-weight: 600;
-  color: #cdd6f4;
+  color: @text;
 }
 
 .header-actions {
 }
 
 .action-btn {
-  background-color: rgba(24, 24, 37, 0.75);
-  border: 1px solid rgba(69, 71, 90, 0.5);
+  background-color: alpha(@mantle, 0.75);
+  border: 1px solid alpha(@surface1, 0.5);
   border-radius: 10px;
   min-width: 32px;
   min-height: 32px;
@@ -116,34 +116,34 @@ window.quick-settings-window,
 }
 
 .action-btn:hover {
-  background-color: #45475a;
-  border-color: #89b4fa;
+  background-color: @surface1;
+  border-color: @blue;
 }
 
 .action-btn:active {
-  background-color: #288cff;
-  border-color: #89b4fa;
+  background-color: @electric_blue;
+  border-color: @blue;
 }
 
 .action-btn:active .action-btn-icon {
-  color: #11111b;
+  color: @crust;
 }
 
 .action-btn-icon {
   font-size: 15px;
-  color: #cdd6f4;
+  color: @text;
   transition: color 240ms cubic-bezier(0.22, 1, 0.36, 1);
 }
 
 .power-btn:hover,
 .power-btn:active {
-  background-color: #f38ba8;
-  border-color: #f38ba8;
+  background-color: @red;
+  border-color: @red;
 }
 
 .power-btn:hover .action-btn-icon,
 .power-btn:active .action-btn-icon {
-  color: #11111b;
+  color: @crust;
 }
 
 /* ========================================= */
@@ -155,8 +155,8 @@ window.quick-settings-window,
 }
 
 .stat-card {
-  background-color: #181825;
-  border: 1px solid #313244;
+  background-color: @mantle;
+  border: 1px solid @surface0;
   border-radius: 12px;
   padding: 8px 6px;
   transition: background-color 260ms cubic-bezier(0.22, 1, 0.36, 1),
@@ -164,27 +164,27 @@ window.quick-settings-window,
 }
 
 .stat-card:hover {
-  background-color: #313244;
-  border-color: rgba(137, 180, 250, 0.4);
+  background-color: @surface0;
+  border-color: alpha(@blue, 0.4);
 }
 
 .stat-icon {
   font-size: 14px;
-  color: #89b4fa;
+  color: @blue;
   transition: color 240ms cubic-bezier(0.22, 1, 0.36, 1);
 }
 
 .stat-value {
   font-size: 11px;
   font-weight: 700;
-  color: #cdd6f4;
+  color: @text;
   transition: color 240ms cubic-bezier(0.22, 1, 0.36, 1);
 }
 
 /* Suspended state (e.g. GPU D3cold sleep) */
 .stat-card.suspended .stat-icon,
 .stat-card.suspended .stat-value {
-  color: #6c7086;
+  color: @overlay0;
 }
 
 /* Warning state (>= 75°C, high load) */
@@ -206,7 +206,7 @@ window.quick-settings-window,
 
 .stat-card.critical .stat-icon,
 .stat-card.critical .stat-value {
-  color: #f38ba8;
+  color: @red;
 }
 
 /* ========================================= */
@@ -217,8 +217,8 @@ window.quick-settings-window,
 }
 
 .toggle-card {
-  background-color: #313244;
-  border: 1px solid rgba(69, 71, 90, 0.6);
+  background-color: @surface0;
+  border: 1px solid alpha(@surface1, 0.6);
   border-radius: 12px;
   padding: 10px 12px;
   transition: background-color 270ms cubic-bezier(0.22, 1, 0.36, 1),
@@ -226,68 +226,68 @@ window.quick-settings-window,
 }
 
 .toggle-card:hover {
-  background-color: #45475a;
-  border-color: rgba(137, 180, 250, 0.4);
+  background-color: @surface1;
+  border-color: alpha(@blue, 0.4);
 }
 
 .toggle-card:active {
-  background-color: #585b70;
-  border-color: #89b4fa;
+  background-color: @surface2;
+  border-color: @blue;
 }
 
 .toggle-card.active {
-  background-color: #288cff;
-  border-color: #89b4fa;
+  background-color: @electric_blue;
+  border-color: @blue;
 }
 
 .toggle-card.active:hover {
-  background-color: #74c7ec;
+  background-color: @sapphire;
 }
 
 .toggle-card.active:active {
-  background-color: #89b4fa;
-  border-color: #cdd6f4;
+  background-color: @blue;
+  border-color: @text;
 }
 
 .toggle-icon {
   font-size: 20px;
-  color: #89b4fa;
+  color: @blue;
   margin-right: 4px;
   transition: color 250ms cubic-bezier(0.22, 1, 0.36, 1);
 }
 
 .toggle-icon.active {
-  color: #11111b;
+  color: @crust;
 }
 
 .toggle-title {
   font-size: 12px;
   font-weight: 700;
-  color: #cdd6f4;
+  color: @text;
   transition: color 250ms cubic-bezier(0.22, 1, 0.36, 1);
 }
 
 .toggle-card.active .toggle-title {
-  color: #11111b;
+  color: @crust;
 }
 
 .toggle-subtitle {
   font-size: 10px;
   font-weight: 500;
-  color: #a6adc8;
+  color: @subtext0;
   transition: color 250ms cubic-bezier(0.22, 1, 0.36, 1);
 }
 
 .toggle-card.active .toggle-subtitle {
-  color: #1e1e2e;
+  color: @base;
 }
 
 /* ========================================= */
 /* Sliders Section                           */
 /* ========================================= */
 .sliders-card {
-  background-color: rgba(24, 24, 37, 0.75);
-  border: 1px solid rgba(69, 71, 90, 0.5);
+  background-color: alpha(@mantle, 0.75);
+  border: 1px solid alpha(@surface1, 0.5);
   border-radius: 14px;
   padding: 12px;
   margin-top: 4px;
@@ -309,29 +309,29 @@ window.quick-settings-window,
 }
 
 .slider-icon-btn:hover {
-  background-color: rgba(69, 71, 90, 0.5);
+  background-color: alpha(@surface1, 0.5);
 }
 
 .slider-icon-btn:active {
-  background-color: rgba(137, 180, 250, 0.25);
+  background-color: alpha(@blue, 0.25);
 }
 
 .slider-icon {
   font-size: 18px;
-  color: #89b4fa;
+  color: @blue;
   transition: color 220ms cubic-bezier(0.22, 1, 0.36, 1);
 }
 
 .slider-value-label {
   font-size: 11px;
   font-weight: 600;
-  color: #a6adc8;
+  color: @subtext0;
   min-width: 36px;
 }
 
 /* GTK4 Scale / Slider Styling */
 scale trough {
-  background-color: #313244;
+  background-color: @surface0;
   border-radius: 8px;
   min-height: 8px;
   min-width: 8px;
@@ -339,22 +339,22 @@ scale trough {
 }
 
 scale:hover trough {
-  background-color: #45475a;
+  background-color: @surface1;
 }
 
 scale highlight {
-  background-color: #288cff;
+  background-color: @electric_blue;
   border-radius: 8px;
   transition: background-color 220ms cubic-bezier(0.22, 1, 0.36, 1);
 }
 
 scale:hover highlight {
-  background-color: #89b4fa;
+  background-color: @blue;
 }
 
 scale slider {
-  background-color: #cdd6f4;
-  border: 2px solid #1e1e2e;
+  background-color: @text;
+  border: 2px solid @base;
   border-radius: 50%;
   min-width: 14px;
   min-height: 14px;
@@ -368,25 +368,25 @@ scale slider {
 
 scale slider:hover {
   background-color: #ffffff;
-  border-color: #89b4fa;
+  border-color: @blue;
   min-width: 16px;
   min-height: 16px;
 }
 
 scale slider:active {
-  background-color: #89b4fa;
-  border-color: #288cff;
+  background-color: @blue;
+  border-color: @electric_blue;
   min-width: 17px;
   min-height: 17px;
-  box-shadow: 0 0 0 3px rgba(40, 140, 255, 0.25);
+  box-shadow: 0 0 0 3px alpha(@electric_blue, 0.25);
 }
 
 /* ========================================= */
 /* MPRIS Media Card                          */
 /* ========================================= */
 .media-card {
-  background-color: rgba(24, 24, 37, 0.85);
-  border: 1px solid rgba(69, 71, 90, 0.5);
+  background-color: alpha(@mantle, 0.85);
+  border: 1px solid alpha(@surface1, 0.5);
   border-radius: 14px;
   padding: 10px 12px;
   margin-top: 2px;
@@ -395,12 +395,12 @@ scale slider:active {
 }
 
 .media-card:hover {
-  background-color: rgba(30, 30, 46, 0.92);
-  border-color: rgba(137, 180, 250, 0.45);
+  background-color: alpha(@base, 0.92);
+  border-color: alpha(@blue, 0.45);
 }
 
 .media-art-box {
-  background-color: #313244;
+  background-color: @surface0;
   border-radius: 10px;
   min-width: 42px;
   min-height: 42px;
@@ -409,26 +409,26 @@ scale slider:active {
 
 .media-art-icon {
   font-size: 22px;
-  color: #89b4fa;
+  color: @blue;
 }
 
 .media-title {
   font-size: 13px;
   font-weight: 700;
-  color: #cdd6f4;
+  color: @text;
 }
 
 .media-artist {
   font-size: 11px;
-  color: #a6adc8;
+  color: @subtext0;
 }
 
 .media-controls {
 }
 
 .media-btn {
-  background-color: #313244;
-  border: 1px solid rgba(69, 71, 90, 0.5);
+  background-color: @surface0;
+  border: 1px solid alpha(@surface1, 0.5);
   border-radius: 8px;
   min-width: 28px;
   min-height: 28px;
@@ -438,47 +438,47 @@ scale slider:active {
 }
 
 .media-btn:hover {
-  background-color: #45475a;
-  border-color: #89b4fa;
+  background-color: @surface1;
+  border-color: @blue;
 }
 
 .media-btn:active {
-  background-color: #585b70;
-  border-color: #89b4fa;
+  background-color: @surface2;
+  border-color: @blue;
 }
 
 .media-play-btn {
-  background-color: #288cff;
-  border-color: #89b4fa;
+  background-color: @electric_blue;
+  border-color: @blue;
   min-width: 32px;
   min-height: 32px;
 }
 
 .media-play-btn:hover {
-  background-color: #74c7ec;
+  background-color: @sapphire;
 }
 
 .media-play-btn:active {
-  background-color: #89b4fa;
-  border-color: #cdd6f4;
+  background-color: @blue;
+  border-color: @text;
 }
 
 .media-btn-icon {
   font-size: 14px;
-  color: #cdd6f4;
+  color: @text;
 }
 
 .play-icon {
   font-size: 16px;
-  color: #11111b;
+  color: @crust;
 }
 
 /* ========================================= */
 /* Compact Cloud & .config Sync Strip        */
 /* ========================================= */
 .sync-strip {
-  background-color: rgba(24, 24, 37, 0.85);
-  border: 1px solid #313244;
+  background-color: alpha(@mantle, 0.85);
+  border: 1px solid @surface0;
   border-radius: 14px;
   padding: 8px 10px;
   margin-top: 2px;
@@ -487,38 +487,38 @@ scale slider:active {
 }
 
 .sync-strip:hover {
-  border-color: rgba(137, 180, 250, 0.4);
+  border-color: alpha(@blue, 0.4);
 }
 
 .sync-status-icon {
   font-size: 16px;
-  color: #a6e3a1;
+  color: @green;
   min-width: 18px;
 }
 
 .sync-status-icon.syncing {
-  color: #89b4fa;
+  color: @blue;
 }
 
 .sync-status-icon.failed {
-  color: #f38ba8;
+  color: @red;
 }
 
 .sync-title {
   font-size: 11px;
   font-weight: 700;
-  color: #cdd6f4;
+  color: @text;
 }
 
 .sync-subtitle {
   font-size: 10px;
   font-weight: 500;
-  color: #a6adc8;
+  color: @subtext0;
 }
 
 .sync-btn {
-  background-color: #313244;
-  border: 1px solid rgba(69, 71, 90, 0.6);
+  background-color: @surface0;
+  border: 1px solid alpha(@surface1, 0.6);
   border-radius: 10px;
   padding: 5px 8px;
   transition: background-color 250ms cubic-bezier(0.22, 1, 0.36, 1),
@@ -526,39 +526,39 @@ scale slider:active {
 }
 
 .sync-btn:hover {
-  background-color: #45475a;
-  border-color: #89b4fa;
+  background-color: @surface1;
+  border-color: @blue;
 }
 
 .sync-btn:active {
-  background-color: #585b70;
-  border-color: #89b4fa;
+  background-color: @surface2;
+  border-color: @blue;
 }
 
 .sync-btn-icon {
   font-size: 12px;
-  color: #89b4fa;
+  color: @blue;
   transition: color 240ms cubic-bezier(0.22, 1, 0.36, 1);
 }
 
 .sync-btn-label {
   font-size: 11px;
   font-weight: 600;
-  color: #cdd6f4;
+  color: @text;
   transition: color 240ms cubic-bezier(0.22, 1, 0.36, 1);
 }
 
 .sync-backup-btn:hover,
 .sync-backup-btn:active {
-  background-color: #288cff;
-  border-color: #89b4fa;
+  background-color: @electric_blue;
+  border-color: @blue;
 }
 
 .sync-backup-btn:hover .sync-btn-icon,
 .sync-backup-btn:hover .sync-btn-label,
 .sync-backup-btn:active .sync-btn-icon,
 .sync-backup-btn:active .sync-btn-label {
-  color: #11111b;
+  color: @crust;
 }
 
 /* ========================================= */
@@ -571,8 +571,8 @@ window.osd-window,
 }
 
 .osd-pill {
-  background-color: rgba(30, 30, 46, 0.9);
-  border: 1px solid rgba(137, 180, 250, 0.45);
+  background-color: alpha(@base, 0.9);
+  border: 1px solid alpha(@blue, 0.45);
   border-radius: 999px;
   padding: 10px 18px;
   box-shadow: 0 8px 24px rgba(0, 0, 0, 0.48);
@@ -582,7 +582,7 @@ window.osd-window,
 }
 
 .osd-pill.active {
-  border-color: rgba(137, 180, 250, 0.65);
+  border-color: alpha(@blue, 0.65);
 }
 
 .osd-pill.muted {
@@ -591,32 +591,32 @@ window.osd-window,
 
 .osd-icon {
   font-size: 18px;
-  color: #89b4fa;
+  color: @blue;
   min-width: 20px;
   transition: color 220ms cubic-bezier(0.22, 1, 0.36, 1);
 }
 
 .osd-pill.muted .osd-icon {
-  color: #f38ba8;
+  color: @red;
 }
 
 .osd-label {
   font-size: 12px;
   font-weight: 700;
-  color: #cdd6f4;
+  color: @text;
   min-width: 68px;
 }
 
 .osd-value {
   font-size: 12px;
   font-weight: 700;
-  color: #89b4fa;
+  color: @blue;
   min-width: 36px;
   transition: color 220ms cubic-bezier(0.22, 1, 0.36, 1);
 }
 
 .osd-pill.muted .osd-value {
-  color: #a6adc8;
+  color: @subtext0;
 }
 
 levelbar.osd-bar {
@@ -625,7 +625,7 @@ levelbar.osd-bar {
 }
 
 levelbar.osd-bar trough {
-  background-color: #313244;
+  background-color: @surface0;
   border: none;
   border-radius: 999px;
   min-height: 8px;
@@ -636,8 +636,8 @@ levelbar.osd-bar block.filled,
 levelbar.osd-bar block.filled.low,
 levelbar.osd-bar block.filled.high,
 levelbar.osd-bar block.filled.full {
-  background-color: #288cff;
-  background-image: linear-gradient(90deg, #288cff, #89b4fa);
+  background-color: @electric_blue;
+  background-image: linear-gradient(90deg, @electric_blue, @blue);
   border: none;
   border-radius: 999px;
   min-height: 8px;
@@ -654,7 +654,7 @@ levelbar.osd-bar block.empty {
 .osd-pill.muted levelbar.osd-bar block.filled.low,
 .osd-pill.muted levelbar.osd-bar block.filled.high,
 .osd-pill.muted levelbar.osd-bar block.filled.full {
-  background-color: #585b70;
+  background-color: @surface2;
   background-image: none;
 }
 
@@ -668,8 +668,8 @@ window.audio-menu-window,
 }
 
 .audiomenu-panel {
-  background-color: rgba(30, 30, 46, 0.92);
-  border: 1px solid rgba(69, 71, 90, 0.7);
+  background-color: alpha(@base, 0.92);
+  border: 1px solid alpha(@surface1, 0.7);
   border-radius: 16px;
   padding: 16px;
   box-shadow: 0 10px 30px rgba(0, 0, 0, 0.5);
@@ -681,18 +681,18 @@ window.audio-menu-window,
 
 .audiomenu-header-icon {
   font-size: 16px;
-  color: #89b4fa;
+  color: @blue;
 }
 
 .audiomenu-header-title {
   font-size: 13px;
   font-weight: 700;
-  color: #cdd6f4;
+  color: @text;
 }
 
 .audio-section {
-  background-color: rgba(24, 24, 37, 0.78);
-  border: 1px solid rgba(69, 71, 90, 0.5);
+  background-color: alpha(@mantle, 0.78);
+  border: 1px solid alpha(@surface1, 0.5);
   border-radius: 14px;
   padding: 10px 12px;
 }
@@ -700,13 +700,13 @@ window.audio-menu-window,
 .audio-section-title {
   font-size: 11px;
   font-weight: 700;
-  color: #89b4fa;
+  color: @blue;
   letter-spacing: 0.3px;
 }
 
 .audio-device-list {
-  background-color: #181825;
-  border: 1px solid #313244;
+  background-color: @mantle;
+  border: 1px solid @surface0;
   border-radius: 10px;
   padding: 4px;
 }
@@ -716,65 +716,65 @@ window.audio-menu-window,
   border: 1px solid transparent;
   border-radius: 8px;
   padding: 6px 8px;
-  color: #cdd6f4;
+  color: @text;
   transition: background-color 240ms cubic-bezier(0.22, 1, 0.36, 1),
     border-color 240ms cubic-bezier(0.22, 1, 0.36, 1),
     color 240ms cubic-bezier(0.22, 1, 0.36, 1);
 }
 
 .audio-device-item:hover {
-  background-color: #313244;
-  border-color: rgba(137, 180, 250, 0.35);
+  background-color: @surface0;
+  border-color: alpha(@blue, 0.35);
 }
 
 .audio-device-item:active {
-  background-color: #45475a;
-  border-color: #89b4fa;
+  background-color: @surface1;
+  border-color: @blue;
 }
 
 .audio-device-item.unavailable .audio-device-item-label,
 .audio-device-item.unavailable .audio-device-item-icon {
-  color: #a6adc8;
+  color: @subtext0;
 }
 
 .audio-device-item-icon {
   font-size: 13px;
-  color: #89b4fa;
+  color: @blue;
   min-width: 16px;
 }
 
 .audio-device-item-label {
   font-size: 11px;
   font-weight: 500;
-  color: #cdd6f4;
+  color: @text;
 }
 
 .audio-device-item.active {
-  background-color: #288cff;
-  border-color: #89b4fa;
-  color: #11111b;
+  background-color: @electric_blue;
+  border-color: @blue;
+  color: @crust;
   font-weight: 700;
 }
 
 .audio-device-item.active:hover {
-  background-color: #74c7ec;
+  background-color: @sapphire;
 }
 
 .audio-device-item.active .audio-device-item-icon,
 .audio-device-item.active .audio-device-item-label,
 .audio-device-item.active .audio-device-check {
-  color: #11111b;
+  color: @crust;
   font-weight: 700;
 }
 
 .audio-device-check {
   font-size: 12px;
-  color: #11111b;
+  color: @crust;
 }
 
 .audio-empty-label {
   font-size: 11px;
-  color: #6c7086;
+  color: @overlay0;
   padding: 4px 6px;
 }
 
@@ -783,35 +783,35 @@ window.audio-menu-window,
 }
 
 .app-stream-row {
-  background-color: #181825;
-  border: 1px solid #313244;
+  background-color: @mantle;
+  border: 1px solid @surface0;
   border-radius: 10px;
   padding: 8px 10px;
   transition: border-color 240ms cubic-bezier(0.22, 1, 0.36, 1);
 }
 
 .app-stream-row:hover {
-  border-color: rgba(137, 180, 250, 0.4);
+  border-color: alpha(@blue, 0.4);
 }
 
 .app-stream-icon {
-  color: #89b4fa;
+  color: @blue;
 }
 
 .app-stream-name {
   font-size: 11px;
   font-weight: 700;
-  color: #cdd6f4;
+  color: @text;
 }
 
 .app-stream-media {
   font-size: 10px;
-  color: #a6adc8;
+  color: @subtext0;
 }
 
 .app-stream-mute-btn {
-  background-color: #313244;
-  border: 1px solid rgba(69, 71, 90, 0.5);
+  background-color: @surface0;
+  border: 1px solid alpha(@surface1, 0.5);
   border-radius: 8px;
   min-width: 26px;
   min-height: 26px;
@@ -821,8 +821,8 @@ window.audio-menu-window,
 }
 
 .app-stream-mute-btn:hover {
-  background-color: #45475a;
-  border-color: #89b4fa;
+  background-color: @surface1;
+  border-color: @blue;
 }
 
 .app-stream-mute-btn.muted {
@@ -832,11 +832,11 @@ window.audio-menu-window,
 
 .app-stream-mute-icon {
   font-size: 13px;
-  color: #89b4fa;
+  color: @blue;
 }
 
 .app-stream-mute-btn.muted .app-stream-mute-icon {
-  color: #f38ba8;
+  color: @red;
 }
 
 .app-stream-pct {
@@ -853,8 +853,8 @@ window.power-menu-window,
 }
 
 .powermenu-panel {
-  background-color: rgba(30, 30, 46, 0.94);
-  border: 1px solid rgba(69, 71, 90, 0.7);
+  background-color: alpha(@base, 0.94);
+  border: 1px solid alpha(@surface1, 0.7);
   border-radius: 14px;
   padding: 6px;
   box-shadow: 0 10px 30px rgba(0, 0, 0, 0.5);
@@ -865,13 +865,13 @@ window.power-menu-window,
   border: none;
   border-radius: 9px;
   padding: 6px 10px;
-  color: #cdd6f4;
+  color: @text;
   transition: background-color 240ms cubic-bezier(0.22, 1, 0.36, 1),
     color 240ms cubic-bezier(0.22, 1, 0.36, 1);
 }
 
 .powermenu-item:hover {
-  background-color: #313244;
+  background-color: @surface0;
   color: #ffffff;
 }
 
@@ -883,18 +883,18 @@ window.power-menu-window,
 
 .powermenu-item-icon {
   font-size: 14px;
-  color: #89b4fa;
+  color: @blue;
   min-width: 16px;
 }
 
 .powermenu-item.danger .powermenu-item-icon {
-  color: #f38ba8;
+  color: @red;
 }
 
 .powermenu-item-label {
   font-size: 13px;
   font-weight: 600;
-  color: #cdd6f4;
+  color: @text;
 }
 
 .powermenu-item:hover .powermenu-item-label,
@@ -916,8 +916,8 @@ window.perf-overlay-window,
 }
 
 .perf-overlay-pill {
-  background-color: rgba(24, 24, 37, 0.85);
-  border: 1px solid #313244;
+  background-color: alpha(@mantle, 0.85);
+  border: 1px solid @surface0;
   border-radius: 999px;
   padding: 6px 14px;
   box-shadow: 0 6px 18px rgba(0, 0, 0, 0.45);
@@ -929,13 +929,13 @@ window.perf-overlay-window,
 
 .perf-icon {
   font-size: 13px;
-  color: #89b4fa;
+  color: @blue;
 }
 
 .perf-value {
   font-size: 11px;
   font-weight: 700;
-  color: #cdd6f4;
+  color: @text;
   font-variant-numeric: tabular-nums;
   font-feature-settings: "tnum" 1;
 }
@@ -946,7 +946,7 @@ window.perf-overlay-window,
 
 .perf-sep {
   font-size: 11px;
-  color: #45475a;
+  color: @surface1;
 }
 
 .perf-item.warning .perf-icon,
@@ -960,12 +960,12 @@ window.perf-overlay-window,
 .perf-item.critical .perf-value,
 .critical .perf-icon,
 .critical .perf-value {
-  color: #f38ba8;
+  color: @red;
 }
 
 .perf-item.suspended .perf-icon,
 .perf-item.suspended .perf-value,
 .suspended .perf-icon,
 .suspended .perf-value {
-  color: #6c7086;
+  color: @overlay0;
 }

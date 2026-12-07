@@ -41,6 +41,10 @@
 @define-color popover_fg_color #cdd6f4;
 @define-color dialog_bg_color #1e1e2e;
 @define-color dialog_fg_color #cdd6f4;
+@define-color surface0 #313244;
+@define-color surface1 #45475a;
+
+@import url("../../.cache/diy-theme/gtk-colors.css");
 
 /* Top-Level Containers */
 window,
@@ -57,9 +61,9 @@ filechooser stack,
 filechooser revealer,
 .background,
 .background:backdrop {
-  background-color: #1e1e2e;
+  background-color: @theme_bg_color;
   background-image: none;
-  color: #cdd6f4;
+  color: @theme_fg_color;
   font-size: 13px;
 }
 
@@ -75,13 +79,13 @@ frame,
 frame > border,
 viewport,
 viewport.frame {
-  background-color: #1e1e2e;
+  background-color: @theme_bg_color;
   border: none;
 }
 
 paned > separator,
 separator {
-  background-color: rgba(49, 50, 68, 0.7);
+  background-color: alpha(@surface0, 0.7);
   background-image: none;
   min-width: 1px;
   min-height: 1px;
@@ -92,9 +96,9 @@ headerbar,
 headerbar:backdrop,
 .titlebar,
 .titlebar:backdrop {
-  background-color: #181825;
+  background-color: @headerbar_bg_color;
   background-image: none;
-  color: #cdd6f4;
+  color: @theme_fg_color;
   border-bottom: none;
   box-shadow: none;
   min-height: 32px;
@@ -111,10 +115,10 @@ headerbar button.toggle,
 headerbar togglebutton,
 .titlebar button,
 .titlebar button.toggle {
-  background-color: rgba(49, 50, 68, 0.75);
+  background-color: alpha(@surface0, 0.75);
   background-image: none;
-  color: #cdd6f4;
-  border: 1px solid rgba(69, 71, 90, 0.6);
+  color: @theme_fg_color;
+  border: 1px solid alpha(@surface1, 0.6);
   border-radius: 6px;
   min-height: 24px;
   padding: 2px 8px;
@@ -129,9 +133,9 @@ togglebutton:hover,
 headerbar button:hover,
 headerbar button.toggle:hover,
 headerbar togglebutton:hover {
-  background-color: #45475a;
+  background-color: @surface1;
   background-image: none;
-  color: #cdd6f4;
+  color: @theme_fg_color;
 }
 
 button:active,
@@ -140,10 +144,10 @@ button.toggle:checked,
 togglebutton:checked,
 headerbar button.toggle:checked,
 headerbar togglebutton:checked {
-  background-color: rgba(137, 180, 250, 0.22);
+  background-color: alpha(@accent_color, 0.22);
   background-image: none;
-  color: #89b4fa;
-  border-color: rgba(137, 180, 250, 0.55);
+  color: @accent_color;
+  border-color: alpha(@accent_color, 0.55);
 }
 
 button.flat,
@@ -154,7 +158,7 @@ button.flat:backdrop {
 }
 
 button.flat:hover {
-  background-color: rgba(49, 50, 68, 0.75);
+  background-color: alpha(@surface0, 0.75);
   border-color: transparent;
 }
 
@@ -162,10 +166,10 @@ button.suggested-action,
 button.suggested-action:backdrop,
 headerbar button.suggested-action,
 headerbar button.suggested-action:backdrop {
-  background-color: #288cff;
+  background-color: @theme_selected_bg_color;
   background-image: none;
-  color: #11111b;
-  border-color: #89b4fa;
+  color: @theme_selected_fg_color;
+  border-color: @accent_color;
   font-weight: 600;
 }
 
@@ -173,15 +177,15 @@ button.suggested-action:hover,
 headerbar button.suggested-action:hover {
   background-color: #54a3ff;
   background-image: none;
-  color: #11111b;
+  color: @theme_selected_fg_color;
 }
 
 button.suggested-action:disabled,
 headerbar button.suggested-action:disabled,
 button:disabled {
-  background-color: rgba(49, 50, 68, 0.35);
+  background-color: alpha(@surface0, 0.35);
   background-image: none;
-  color: #6c7086;
+  color: @insensitive_fg_color;
   border-color: transparent;
 }
 
@@ -191,9 +195,9 @@ pathbar,
 filechooser pathbar,
 filechooser .path-bar,
 toolbar {
-  background-color: #1e1e2e;
+  background-color: @theme_bg_color;
   background-image: none;
-  color: #cdd6f4;
+  color: @theme_fg_color;
   border-bottom: none;
   padding: 3px 6px 2px 6px;
 }
@@ -206,9 +210,9 @@ filechooser pathbar button,
 filechooser pathbar togglebutton,
 filechooser .path-bar button,
 filechooser .path-bar togglebutton {
-  background-color: rgba(49, 50, 68, 0.65);
+  background-color: alpha(@surface0, 0.65);
   background-image: none;
-  color: #a6adc8;
+  color: @theme_unfocused_fg_color;
   border: 1px solid transparent;
   border-radius: 6px;
   min-height: 22px;
@@ -226,17 +230,17 @@ pathbar button.slider-button,
 
 pathbar button.slider-button:hover,
 .path-bar button.slider-button:hover {
-  background-color: rgba(49, 50, 68, 0.75);
-  color: #cdd6f4;
+  background-color: alpha(@surface0, 0.75);
+  color: @theme_fg_color;
 }
 
 pathbar button:hover,
 pathbar togglebutton:hover,
 .path-bar button:hover,
 .path-bar togglebutton:hover {
-  background-color: #313244;
+  background-color: @surface0;
   background-image: none;
-  color: #cdd6f4;
+  color: @theme_fg_color;
 }
 
 pathbar button:checked,
@@ -247,10 +251,10 @@ filechooser pathbar button:checked,
 filechooser pathbar togglebutton:checked,
 filechooser .path-bar button:checked,
 filechooser .path-bar togglebutton:checked {
-  background-color: rgba(137, 180, 250, 0.22);
+  background-color: alpha(@accent_color, 0.22);
   background-image: none;
-  color: #89b4fa;
-  border-color: rgba(137, 180, 250, 0.45);
+  color: @accent_color;
+  border-color: alpha(@accent_color, 0.45);
   font-weight: 600;
 }
 
@@ -259,9 +263,9 @@ placessidebar,
 placessidebar:backdrop,
 placessidebar list,
 placessidebar viewport {
-  background-color: #181825;
+  background-color: @headerbar_bg_color;
   background-image: none;
-  color: #cdd6f4;
+  color: @theme_fg_color;
   border-right: none;
   -gtk-icon-style: regular;
 }
@@ -272,7 +276,7 @@ placessidebar row {
   min-height: 22px;
   margin: 1px 6px;
   padding: 2px 6px;
-  color: #cdd6f4;
+  color: @theme_fg_color;
 }
 
 button box,
@@ -297,45 +301,45 @@ placessidebar row button.sidebar-button {
   min-height: 18px;
   min-width: 18px;
   padding: 1px 3px;
-  color: #a6adc8;
+  color: @theme_unfocused_fg_color;
 }
 
 placessidebar row button:hover {
-  background-color: rgba(69, 71, 90, 0.75);
-  color: #cdd6f4;
+  background-color: alpha(@surface1, 0.75);
+  color: @theme_fg_color;
 }
 
 placessidebar row:hover:not(:selected) {
-  background-color: rgba(49, 50, 68, 0.7);
+  background-color: alpha(@surface0, 0.7);
 }
 
 placessidebar row:selected,
 placessidebar row:selected:hover,
 placessidebar row:selected:backdrop {
-  background-color: rgba(137, 180, 250, 0.22);
-  color: #89b4fa;
+  background-color: alpha(@accent_color, 0.22);
+  color: @accent_color;
   font-weight: 600;
 }
 
 /* Compact File List & Column Headers */
 treeview.view,
 treeview.view:backdrop {
-  background-color: #1e1e2e;
+  background-color: @theme_bg_color;
   background-image: none;
-  color: #cdd6f4;
+  color: @theme_fg_color;
   padding: 2px 4px;
   -gtk-icon-style: regular;
 }
 
 treeview.view:hover {
-  background-color: rgba(49, 50, 68, 0.65);
+  background-color: alpha(@surface0, 0.65);
 }
 
 treeview.view:selected,
 treeview.view:selected:focus,
 treeview.view:selected:backdrop {
-  background-color: rgba(40, 140, 255, 0.26);
-  color: #cdd6f4;
+  background-color: alpha(@theme_selected_bg_color, 0.26);
+  color: @theme_fg_color;
 }
 
 treeview.view header button,
@@ -343,9 +347,9 @@ treeview.view header button:backdrop,
 treeview header button,
 treeview header button:backdrop,
 column-header button {
-  background-color: #1e1e2e;
+  background-color: @theme_bg_color;
   background-image: none;
-  color: #a6adc8;
+  color: @theme_unfocused_fg_color;
   border: none;
   border-bottom: none;
   border-right: none;
@@ -358,18 +362,18 @@ column-header button {
 
 treeview.view header button:hover,
 treeview header button:hover {
-  background-color: rgba(49, 50, 68, 0.65);
+  background-color: alpha(@surface0, 0.65);
   background-image: none;
-  color: #cdd6f4;
+  color: @theme_fg_color;
 }
 
 /* Compact Bottom Actionbar & Inputs */
 actionbar,
 actionbar:backdrop,
 actionbar > revealer > box {
-  background-color: #181825;
+  background-color: @headerbar_bg_color;
   background-image: none;
-  color: #cdd6f4;
+  color: @theme_fg_color;
   border-top: none;
   padding: 2px 6px;
 }
@@ -378,31 +382,31 @@ entry,
 entry:backdrop,
 searchbar,
 searchbar > revealer > box {
-  background-color: #313244;
+  background-color: @surface0;
   background-image: none;
-  color: #cdd6f4;
-  border: 1px solid #45475a;
+  color: @theme_fg_color;
+  border: 1px solid @surface1;
   border-radius: 8px;
   min-height: 24px;
   padding: 2px 8px;
 }
 
 entry:focus {
-  border-color: #89b4fa;
+  border-color: @accent_color;
 }
 
 combobox button,
 combobox box {
-  background-color: #313244;
+  background-color: @surface0;
   background-image: none;
-  color: #cdd6f4;
-  border-color: #45475a;
+  color: @theme_fg_color;
+  border-color: @surface1;
   min-height: 22px;
   padding: 1px 6px;
 }
 
 checkbutton check {
-  background-color: #313244;
+  background-color: @surface0;
   background-image: none;
   border: 1px solid #585b70;
   border-radius: 4px;
@@ -411,10 +415,10 @@ checkbutton check {
 }
 
 checkbutton check:checked {
-  background-color: #288cff;
+  background-color: @theme_selected_bg_color;
   background-image: none;
-  color: #11111b;
-  border-color: #89b4fa;
+  color: @theme_selected_fg_color;
+  border-color: @accent_color;
 }
 
 /* Compact GTK3 Context & Options Menus */
@@ -424,10 +428,10 @@ menu,
 popover,
 popover.background,
 .popover {
-  background-color: #181825;
+  background-color: @headerbar_bg_color;
   background-image: none;
-  color: #cdd6f4;
-  border: 1px solid #45475a;
+  color: @theme_fg_color;
+  border: 1px solid @surface1;
   border-radius: 8px;
   padding: 3px;
   box-shadow: 0 6px 18px rgba(17, 17, 27, 0.65);
@@ -440,7 +444,7 @@ menu menuitem,
 popover modelbutton {
   background-color: transparent;
   background-image: none;
-  color: #cdd6f4;
+  color: @theme_fg_color;
   border-radius: 6px;
   min-height: 22px;
   padding: 3px 8px;
@@ -457,43 +461,43 @@ menu menuitem:selected,
 .context-menu menuitem:hover,
 popover modelbutton:hover,
 popover modelbutton:selected {
-  background-color: rgba(137, 180, 250, 0.22);
+  background-color: alpha(@accent_color, 0.22);
   background-image: none;
-  color: #89b4fa;
+  color: @accent_color;
 }
 
 menuitem:disabled,
 menu menuitem:disabled,
 popover modelbutton:disabled {
-  color: #6c7086;
+  color: @insensitive_fg_color;
   background-color: transparent;
 }
 
 menuitem accelerator,
 menu menuitem accelerator {
-  color: #a6adc8;
+  color: @theme_unfocused_fg_color;
 }
 
 menuitem check,
 menuitem radio {
-  background-color: #313244;
+  background-color: @surface0;
   background-image: none;
   border: 1px solid #585b70;
   border-radius: 4px;
-  color: #11111b;
+  color: @theme_selected_fg_color;
 }
 
 menuitem check:checked,
 menuitem radio:checked {
-  background-color: #288cff;
+  background-color: @theme_selected_bg_color;
   background-image: none;
-  border-color: #89b4fa;
-  color: #11111b;
+  border-color: @accent_color;
+  color: @theme_selected_fg_color;
 }
 
 menu separator,
 menuitem separator {
-  background-color: #313244;
+  background-color: @surface0;
   min-height: 1px;
   margin: 3px 4px;
 }
@@ -505,10 +509,10 @@ scrollbar trough {
 }
 
 scrollbar slider {
-  background-color: rgba(69, 71, 90, 0.8);
+  background-color: alpha(@surface1, 0.8);
   border-radius: 999px;
 }
 
 scrollbar slider:hover {
-  background-color: #89b4fa;
+  background-color: @accent_color;
 }

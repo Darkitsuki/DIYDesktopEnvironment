@@ -1,39 +1,49 @@
 pragma Singleton
 
+import Quickshell
+import Quickshell.Io
 import QtQuick
 
 QtObject {
-    readonly property string name: "Catppuccin Mocha (Electric Blue)"
+    id: root
 
-    // Catppuccin Mocha palette
-    readonly property color base: "#1e1e2e"
-    readonly property color baseTranslucent: Qt.rgba(30 / 255, 30 / 255, 46 / 255, 0.92)
-    readonly property color taskbarBg: Qt.rgba(17 / 255, 17 / 255, 27 / 255, 0.88)
-    readonly property color surfaceTranslucent: Qt.rgba(49 / 255, 50 / 255, 68 / 255, 0.92)
-    readonly property color surfaceElevated: Qt.rgba(36 / 255, 37 / 255, 56 / 255, 0.96)
-    readonly property color surfaceHover: Qt.rgba(69 / 255, 71 / 255, 90 / 255, 0.68)
-    readonly property color mantle: "#181825"
-    readonly property color crust: "#11111b"
-    readonly property color surface0: "#313244"
-    readonly property color surface1: "#45475a"
-    readonly property color surface2: "#585b70"
-    readonly property color overlay0: "#6c7086"
-    readonly property color overlay1: "#7f849c"
-    readonly property color text: "#cdd6f4"
-    readonly property color subtext1: "#bac2de"
-    readonly property color subtext0: "#a6adc8"
+    readonly property string name: themeMode === "dynamic" ? "Dynamic (Matugen)" : "Catppuccin Mocha (Electric Blue)"
+    property string themeMode: "static"
+
+    readonly property string homeDir: Quickshell.env("HOME") || ""
+    readonly property string colorsFilePath: homeDir !== "" ? (homeDir + "/.cache/diy-theme/colors.json") : ""
+
+    // Palette tokens (live-updated from ~/.cache/diy-theme/colors.json; defaults to Catppuccin Mocha + Electric Blue)
+    property color base: "#1e1e2e"
+    property color mantle: "#181825"
+    property color crust: "#11111b"
+    property color surface0: "#313244"
+    property color surface1: "#45475a"
+    property color surface2: "#585b70"
+    property color overlay0: "#6c7086"
+    property color overlay1: "#7f849c"
+    property color text: "#cdd6f4"
+    property color subtext1: "#bac2de"
+    property color subtext0: "#a6adc8"
+
+    // Translucent & glass tokens derived from active palette
+    readonly property color baseTranslucent: Qt.rgba(base.r, base.g, base.b, 0.92)
+    readonly property color taskbarBg: Qt.rgba(crust.r, crust.g, crust.b, 0.88)
+    readonly property color surfaceTranslucent: Qt.rgba(surface0.r, surface0.g, surface0.b, 0.92)
+    readonly property color surfaceElevated: Qt.rgba(mantle.r, mantle.g, mantle.b, 0.96)
+    readonly property color surfaceHover: Qt.rgba(surface1.r, surface1.g, surface1.b, 0.68)
 
     // Electric Blue & semantic accents
-    readonly property color accent: "#89b4fa"
-    readonly property color accentActive: "#288cff"
-    readonly property color blue: "#89b4fa"
-    readonly property color sapphire: "#74c7ec"
-    readonly property color teal: "#94e2d5"
-    readonly property color green: "#a6e3a1"
-    readonly property color yellow: "#f9e2af"
-    readonly property color peach: "#fab387"
-    readonly property color red: "#f38ba8"
-    readonly property color mauve: "#cba6f7"
+    property color accent: "#89b4fa"
+    property color accentActive: "#288cff"
+    property color blue: "#89b4fa"
+    property color sapphire: "#74c7ec"
+    property color teal: "#94e2d5"
+    property color green: "#a6e3a1"
+    property color yellow: "#f9e2af"
+    property color peach: "#fab387"
+    property color red: "#f38ba8"
+    property color mauve: "#cba6f7"
 
     // Typography
     readonly property string fontFamily: "JetBrainsMono Nerd Font"
@@ -65,7 +75,7 @@ QtObject {
     readonly property int borderWidth: 1
     readonly property color borderColor: surface1
     readonly property color borderActive: accent
-    readonly property color glassBorder: Qt.rgba(205 / 255, 214 / 255, 244 / 255, 0.08)
+    readonly property color glassBorder: Qt.rgba(text.r, text.g, text.b, 0.08)
 
     // Motion & micro-interactions (One UI OutQuint + Spatial/Effects Bezier)
     readonly property int animFast: 130
@@ -89,4 +99,71 @@ QtObject {
     readonly property var curveEffects: [0.34, 0.84, 0.34, 1.0, 1, 1]
     readonly property int animEffectsSlow: 280
     readonly property var curveEffectsSlow: [0.34, 0.88, 0.34, 1.0, 1, 1]
+
+    function resetDefaults() {
+        themeMode = "static";
+        base = "#1e1e2e";
+        mantle = "#181825";
+        crust = "#11111b";
+        surface0 = "#313244";
+        surface1 = "#45475a";
+        surface2 = "#585b70";
+        overlay0 = "#6c7086";
+        overlay1 = "#7f849c";
+        text = "#cdd6f4";
+        subtext1 = "#bac2de";
+        subtext0 = "#a6adc8";
+        accent = "#89b4fa";
+        accentActive = "#288cff";
+        blue = "#89b4fa";
+        sapphire = "#74c7ec";
+        teal = "#94e2d5";
+        green = "#a6e3a1";
+        yellow = "#f9e2af";
+        peach = "#fab387";
+        red = "#f38ba8";
+        mauve = "#cba6f7";
+    }
+
+    function applyColorsText(raw) {
+        if (!raw || raw.trim() === "")
+            return;
+        try {
+            const c = JSON.parse(raw);
+            if (!c || typeof c !== "object")
+                return;
+            if (c.mode) themeMode = String(c.mode);
+            if (c.base) base = c.base;
+            if (c.mantle) mantle = c.mantle;
+            if (c.crust) crust = c.crust;
+            if (c.surface0) surface0 = c.surface0;
+            if (c.surface1) surface1 = c.surface1;
+            if (c.surface2) surface2 = c.surface2;
+            if (c.overlay0) overlay0 = c.overlay0;
+            if (c.overlay1) overlay1 = c.overlay1;
+            if (c.text) text = c.text;
+            if (c.subtext1) subtext1 = c.subtext1;
+            if (c.subtext0) subtext0 = c.subtext0;
+            if (c.accent) accent = c.accent;
+            if (c.accentActive) accentActive = c.accentActive;
+            if (c.blue) blue = c.blue;
+            if (c.sapphire) sapphire = c.sapphire;
+            if (c.teal) teal = c.teal;
+            if (c.green) green = c.green;
+            if (c.yellow) yellow = c.yellow;
+            if (c.peach) peach = c.peach;
+            if (c.red) red = c.red;
+            if (c.mauve) mauve = c.mauve;
+        } catch (e) {
+            // Keep active palette on malformed partial writes
+        }
+    }
+
+    readonly property FileView colorsWatcher: FileView {
+        path: root.colorsFilePath
+        watchChanges: root.colorsFilePath !== ""
+        onFileChanged: reload()
+        onLoaded: root.applyColorsText(text())
+        onLoadFailed: root.resetDefaults()
+    }
 }

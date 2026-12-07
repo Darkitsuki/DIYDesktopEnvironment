@@ -1,0 +1,29 @@
+[config]
+
+[templates.quickshell]
+input_path = "~/.config/matugen/templates/colors.json"
+output_path = "~/.cache/diy-theme/colors.json"
+
+[templates.hyprland]
+input_path = "~/.config/matugen/templates/hyprland-colors.lua"
+output_path = "~/.cache/diy-theme/hyprland-colors.lua"
+
+[templates.ags]
+input_path = "~/.config/matugen/templates/ags-colors.css"
+output_path = "~/.cache/diy-theme/ags-colors.css"
+
+[templates.gtk]
+input_path = "~/.config/matugen/templates/gtk-colors.css"
+output_path = "~/.cache/diy-theme/gtk-colors.css"
+
+[templates.kitty]
+input_path = "~/.config/matugen/templates/kitty-colors.conf"
+output_path = "~/.cache/diy-theme/kitty-colors.conf"
+
+[templates.hyprlock]
+input_path = "~/.config/matugen/templates/hyprlock-colors.conf"
+output_path = "~/.cache/diy-theme/hyprlock-colors.conf"
+
+[templates.hyprtoolkit]
+input_path = "~/.config/matugen/templates/hyprtoolkit-colors.conf"
+output_path = "~/.cache/diy-theme/hyprtoolkit-colors.conf"

@@ -25,6 +25,10 @@
 @define-color popover_fg_color #cdd6f4;
 @define-color dialog_bg_color #1e1e2e;
 @define-color dialog_fg_color #cdd6f4;
+@define-color surface0 #313244;
+@define-color surface1 #45475a;
+
+@import url("../../.cache/diy-theme/gtk-colors.css");
 
 /* Compact Nautilus & FileChooser Headerbar & Pathbar */
 .nautilus-window headerbar,
@@ -48,9 +52,9 @@ filechooser headerbar menubutton > button {
 .nautilus-window #NautilusPathBar,
 filechooser #NautilusPathBar,
 filechooser pathbar {
-  background-color: #313244;
+  background-color: @surface0;
   border-radius: 8px;
-  border: 1px solid #45475a;
+  border: 1px solid @surface1;
   min-height: 26px;
   padding: 1px 6px;
 }
@@ -71,14 +75,14 @@ filechooser .navigation-sidebar row {
 
 .nautilus-window .navigation-sidebar row:selected,
 filechooser .navigation-sidebar row:selected {
-  background-color: alpha(#89b4fa, 0.22);
-  color: #89b4fa;
+  background-color: alpha(@accent_color, 0.22);
+  color: @accent_color;
   font-weight: 600;
 }
 
 .nautilus-window .navigation-sidebar row:hover:not(:selected),
 filechooser .navigation-sidebar row:hover:not(:selected) {
-  background-color: alpha(#313244, 0.7);
+  background-color: alpha(@surface0, 0.7);
 }
 
 /* Compact Column Headers & File List / Grid Rows */
@@ -113,7 +117,7 @@ filechooser flowboxchild {
 filechooser flowboxchild:hover,
 filechooser columnview listview row:hover,
 filechooser listview row:hover {
-  background-color: alpha(#313244, 0.65);
+  background-color: alpha(@surface0, 0.65);
 }
 
 .nautilus-window flowboxchild:selected,
@@ -122,16 +126,16 @@ filechooser listview row:hover {
 filechooser flowboxchild:selected,
 filechooser columnview listview row:selected,
 filechooser listview row:selected {
-  background-color: alpha(#288cff, 0.26);
-  outline: 1px solid alpha(#89b4fa, 0.55);
+  background-color: alpha(@accent_bg_color, 0.26);
+  outline: 1px solid alpha(@accent_color, 0.55);
 }
 
 /* Compact Floating Status / Selection Bar */
 .nautilus-window .floating-bar,
 filechooser .floating-bar {
-  background-color: #181825;
-  color: #cdd6f4;
-  border: 1px solid #45475a;
+  background-color: @headerbar_bg_color;
+  color: @window_fg_color;
+  border: 1px solid @surface1;
   border-radius: 8px;
   padding: 2px 8px;
   font-size: 12px;

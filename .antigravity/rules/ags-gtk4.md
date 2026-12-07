@@ -10,7 +10,7 @@ Applies when editing `app.ts`, `style.css`, `services/*.ts`, or `widget/*.tsx`.
   - `quick-settings` (plus alias window `quicksettings`), `audio-menu`, `power-menu` (`Astal.Layer.OVERLAY`, mutually exclusive via `bindPopup`)
   - `quick-settings-backdrop` (`Backdrop.tsx`, `Astal.Layer.TOP`, `Astal.Keymode.NONE`, `Astal.Exclusivity.IGNORE`)
   - `osd` (`OSD.tsx`), `perf-overlay` (`PerfOverlay.tsx`)
-  - Keep `requestHandler` commands (`audio`, `power`) and window names stable (`StatusCluster.qml` calls `ags toggle audio-menu`; `hyprland.lua` calls `ags toggle perf-overlay`).
+  - Keep `requestHandler` commands (`audio`, `power`, `reload-css`) and window names stable (`StatusCluster.qml` calls `ags toggle audio-menu`; `hyprland.lua` calls `ags toggle perf-overlay`; `diy-theme-apply.sh` calls `ags request reload-css`).
 
 ## `style.css` & One UI Motion
 

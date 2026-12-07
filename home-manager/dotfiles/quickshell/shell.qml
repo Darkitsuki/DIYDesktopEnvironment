@@ -37,6 +37,10 @@ ShellRoot {
         id: launcherPopup
     }
 
+    WallpaperPicker {
+        id: wallpaperPicker
+    }
+
     Item {
         id: snippingController
 
@@ -451,6 +455,22 @@ ShellRoot {
 
         function toggle(): void {
             snippingController.toggleOverlay();
+        }
+    }
+
+    IpcHandler {
+        target: "wallpaper"
+
+        function open(): void {
+            wallpaperPicker.open();
+        }
+
+        function close(): void {
+            wallpaperPicker.close();
+        }
+
+        function toggle(): void {
+            wallpaperPicker.toggle();
         }
     }
 

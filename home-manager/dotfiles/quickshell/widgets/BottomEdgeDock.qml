@@ -60,6 +60,12 @@ PanelWindow {
             cmd: ["sh", "-c", "hyprpicker -a"]
         },
         {
+            id: "wallpaper",
+            icon: "󰸉",
+            label: "Wall",
+            cmd: ["quickshell", "ipc", "call", "wallpaper", "toggle"]
+        },
+        {
             id: "gamemode",
             icon: "󰊗",
             label: "Game",
@@ -103,7 +109,7 @@ PanelWindow {
     }
 
     screen: modelData
-    implicitWidth: (isOpen || dockLoader.active) ? 340 : 260
+    implicitWidth: (isOpen || dockLoader.active) ? 400 : 260
     implicitHeight: (isOpen || dockLoader.active) ? 64 : 4
     color: "transparent"
 
