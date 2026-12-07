@@ -342,6 +342,7 @@ PanelWindow {
                     required property int index
 
                     readonly property real level: root.spectrumLevels[index] || 0
+                    readonly property bool active: root.isPlaying && level > 0.01
                     property color topColor: {
                         if (!root.isPlaying)
                             return Theme.subtext1;
@@ -363,7 +364,8 @@ PanelWindow {
 
                     width: 4
                     radius: 2
-                    height: root.isPlaying ? Math.max(3, Math.round(3 + level * 21)) : 3
+                    height: active ? Math.max(3, Math.round(level * vizRow.height)) : 0
+                    opacity: active ? 1.0 : 0.0
                     y: vizRow.height - height
 
                     gradient: Gradient {
@@ -373,6 +375,7 @@ PanelWindow {
 
                     Rectangle {
                         z: -1
+                        visible: parent.height > 0
                         anchors.centerIn: parent
                         width: parent.width + 2
                         height: parent.height + 2
@@ -383,6 +386,13 @@ PanelWindow {
                     Behavior on height {
                         NumberAnimation {
                             duration: 45
+                            easing.type: Easing.OutQuad
+                        }
+                    }
+
+                    Behavior on opacity {
+                        NumberAnimation {
+                            duration: 70
                             easing.type: Easing.OutQuad
                         }
                     }
