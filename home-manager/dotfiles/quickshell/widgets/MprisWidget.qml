@@ -59,7 +59,7 @@ PanelWindow {
         return "Audio";
     }
 
-    readonly property bool anyHovered: vizHover.hovered || bridgeHover.hovered || cardHover.hovered
+    readonly property bool anyHovered: collapsedMouse.containsMouse || vizHover.hovered || bridgeHover.hovered || cardHover.hovered
 
     function emptySpectrum() {
         const arr = [];
@@ -488,39 +488,18 @@ PanelWindow {
             id: collapsedMouse
             anchors.fill: parent
             enabled: root.hasActiveMedia
+            hoverEnabled: true
             cursorShape: Qt.PointingHandCursor
-            acceptedButtons: Qt.LeftButton | Qt.RightButton
+            acceptedButtons: Qt.LeftButton
 
-            onClicked: function(mouse) {
-                if (!root.activePlayer)
-                    return;
-                if (mouse.button === Qt.LeftButton) {
-                    if (root.activePlayer.canTogglePlaying)
-                        root.activePlayer.togglePlaying();
-                    else if (root.isPlaying)
-                        root.activePlayer.pause();
-                    else
-                        root.activePlayer.play();
-                } else if (mouse.button === Qt.RightButton) {
-                    root.activePlayer.next();
-                }
-            }
+            onContainsMouseChanged: root.syncHover()
 
-            onWheel: function(wheel) {
-                if (!root.activePlayer)
+            onClicked: {
+                if (!root.hasActiveMedia || root.hasFullscreen)
                     return;
-                if (wheel.angleDelta.y > 0) {
-                    root.activePlayer.next();
-                } else if (wheel.angleDelta.y < 0) {
-                    if (root.activePlayer.canGoPrevious) {
-                        root.activePlayer.previous();
-                    } else if (root.activePlayer.canSeek && root.activePlayer.position > 3) {
-                        root.activePlayer.position = 0;
-                        root.activePlayer.positionChanged();
-                    } else {
-                        root.activePlayer.previous();
-                    }
-                }
+                openTimer.stop();
+                closeTimer.stop();
+                root.expanded = !root.expanded;
             }
         }
     }
@@ -557,7 +536,7 @@ PanelWindow {
         border.color: Theme.borderColor
 
         opacity: (root.expanded && root.hasActiveMedia) ? 1.0 : 0.0
-        visible: opacity > 0.01
+        visible: root.expanded || opacity > 0.01
         scale: root.expanded ? 1.0 : 0.96
         transformOrigin: Item.Top
 
