@@ -409,18 +409,13 @@ r_max = max(
 )
 if r_max <= 0:
     r_max = 1.0
-speed = r_max / duration
 
 for m in monitors:
-    cx = min(max(gx, m["x"]), m["x"] + m["lw"])
-    cy = min(max(gy, m["y"]), m["y"] + m["lh"])
-    nx = (cx - m["x"]) / m["lw"] if m["lw"] > 0 else 0.5
-    ny = (cy - m["y"]) / m["lh"] if m["lh"] > 0 else 0.5
-    d_enter = math.hypot(cx - gx, cy - gy)
+    nx = (gx - m["x"]) / m["lw"] if m["lw"] > 0 else 0.5
+    ny = (gy - m["y"]) / m["lh"] if m["lh"] > 0 else 0.5
     d_exit = max(math.hypot(px - gx, py - gy) for (px, py) in corners(m))
-    delay_m = d_enter / speed
-    dur_m = max(0.35, (d_exit - d_enter) / speed)
-    print(f"{m['name']}\t{nx:.2f},{ny:.2f}\t{delay_m:.2f}\t{dur_m:.2f}")
+    dur_m = max(0.35, duration * (d_exit / r_max))
+    print(f"{m['name']}\t{nx:.2f},{ny:.2f}\t{dur_m:.2f}")
 PY
 }
 
@@ -435,20 +430,17 @@ set_wallpaper_image() {
     plan="$(compute_multimonitor_plan "$origin" "$TRANSITION_DURATION" "$mon_json" "$cpos" 2>/dev/null || true)"
 
     if [ -n "$plan" ]; then
-      while IFS=$'\t' read -r m_name m_pos m_delay m_dur; do
+      while IFS=$'\t' read -r m_name m_pos m_dur; do
         [ -n "$m_name" ] || continue
-        echo "Transition[${m_name}]: origin=${origin} pos=${m_pos} delay=${m_delay}s duration=${m_dur}s"
+        echo "Transition[${m_name}]: origin=${origin} pos=${m_pos} duration=${m_dur}s"
       done <<<"$plan"
 
       (
         pids=()
-        while IFS=$'\t' read -r m_name m_pos m_delay m_dur; do
+        while IFS=$'\t' read -r m_name m_pos m_dur; do
           [ -n "$m_name" ] || continue
           (
-            if [ "$m_delay" != "0.00" ]; then
-              sleep "$m_delay"
-            fi
-            "$cmd" img -o "$m_name" "$img" --transition-type grow --transition-pos "$m_pos" --invert-y --transition-duration "$m_dur" --transition-fps 144 >/dev/null 2>&1 || \
+            "$cmd" img -o "$m_name" "$img" --transition-type grow --transition-pos="${m_pos}" --invert-y --transition-duration "$m_dur" --transition-fps 144 >/dev/null 2>&1 || \
               "$cmd" img -o "$m_name" "$img" >/dev/null 2>&1 || true
           ) &
           pids+=("$!")
