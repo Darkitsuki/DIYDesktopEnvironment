@@ -347,7 +347,10 @@ PanelWindow {
                     Rectangle {
                         id: vizBar
 
-                        readonly property real level: root.spectrumLevels[vizSlot.index] || 0
+                        readonly property int edgeSpan: 6
+                        readonly property real edgeDist: Math.min(vizSlot.index, root.barCount - 1 - vizSlot.index)
+                        readonly property real edgeTaper: edgeDist < edgeSpan ? Math.sin(((edgeDist + 0.5) / edgeSpan) * (Math.PI / 2)) : 1.0
+                        readonly property real level: (root.spectrumLevels[vizSlot.index] || 0) * edgeTaper
                         readonly property bool active: root.isPlaying && level > 0.05
                         property color topColor: {
                             if (!root.isPlaying)
