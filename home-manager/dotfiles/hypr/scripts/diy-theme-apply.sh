@@ -29,7 +29,9 @@ ensure_state() {
   "wallpaper": "",
   "mode": "static",
   "scheme": "scheme-tonal-spot",
+  "transitionOrigin": "cursor",
   "autoRotate": false,
+  "interval": "30m",
   "intervalMin": 30,
   "skipFullscreen": true
 }
@@ -210,12 +212,52 @@ apply_theme() {
   reload_consumers
 }
 
+compute_transition_pos() {
+  local origin="$1"
+  if [ "$origin" = "random" ]; then
+    local seed
+    seed="$(od -An -N4 -tu4 /dev/urandom | tr -d ' ')"
+    awk -v s="$seed" 'BEGIN {
+      srand(s + 0);
+      printf "%.2f,%.2f\n", 0.10 + rand() * 0.80, 0.10 + rand() * 0.80;
+    }'
+    return 0
+  fi
+
+  local cpos mon_json
+  cpos="$(hyprctl cursorpos 2>/dev/null || true)"
+  mon_json="$(hyprctl monitors -j 2>/dev/null || true)"
+  if [ -n "$cpos" ] && [ -n "$mon_json" ]; then
+    local cx cy mx my mw mh
+    cx="${cpos%%,*}"
+    cy="${cpos#*,}"
+    cx="${cx// /}"
+    cy="${cy// /}"
+    read -r mx my mw mh < <(printf '%s' "$mon_json" | jq -r '(map(select(.focused == true)) | .[0]) // .[0] | "\(.x // 0) \(.y // 0) \(.width // 1920) \(.height // 1080)"' 2>/dev/null || echo "0 0 1920 1080")
+    if [ -n "$cx" ] && [ -n "$cy" ] && [ "${mw:-0}" -gt 0 ] && [ "${mh:-0}" -gt 0 ]; then
+      awk -v cx="$cx" -v cy="$cy" -v mx="$mx" -v my="$my" -v mw="$mw" -v mh="$mh" 'BEGIN {
+        nx = (cx - mx) / mw;
+        ny = (cy - my) / mh;
+        if (nx < 0.0) nx = 0.0; if (nx > 1.0) nx = 1.0;
+        if (ny < 0.0) ny = 0.0; if (ny > 1.0) ny = 1.0;
+        printf "%.2f,%.2f\n", nx, ny;
+      }'
+      return 0
+    fi
+  fi
+
+  echo "0.50,0.50"
+}
+
 set_wallpaper_image() {
   local img="$1"
-  local cmd
+  local cmd origin pos
   cmd="$(wallpaper_cmd)"
   if [ -n "$cmd" ] && [ -f "$img" ]; then
-    "$cmd" img "$img" --transition-type grow --transition-pos center --transition-duration 2.0 --transition-fps 144 --transition-bezier 0.22,1.0,0.36,1.0 >/dev/null 2>&1 || \
+    origin="$(jq -r '.transitionOrigin // "cursor"' "$STATE_FILE")"
+    pos="$(compute_transition_pos "$origin")"
+    echo "Transition: origin=${origin} --transition-pos ${pos} --invert-y"
+    "$cmd" img "$img" --transition-type grow --transition-pos "$pos" --invert-y --transition-duration 2.0 --transition-fps 144 --transition-bezier 0.22,1.0,0.36,1.0 >/dev/null 2>&1 || \
       "$cmd" img "$img" >/dev/null 2>&1 || true
   fi
 }
@@ -235,7 +277,7 @@ check_smart_guards() {
   if [ "$skip_fs" = "true" ] && command -v hyprctl >/dev/null 2>&1; then
     local fs
     fs="$(hyprctl activewindow -j 2>/dev/null | jq -r '.fullscreen // 0' 2>/dev/null || echo 0)"
-    if [ "$fs" != "0" ] && [ "$fs" != "null" ]; then
+    if [ -n "$fs" ] && [ "$fs" != "0" ] && [ "$fs" != "null" ]; then
       echo "Skipping rotation: active window is fullscreen ($fs)."
       return 1
     fi
@@ -307,7 +349,7 @@ set_interval() {
   cat >"$TIMER_DROPIN_FILE" <<EOF
 [Timer]
 AccuracySec=1s
-OnActiveSec=
+OnActiveSec=${iv}
 OnUnitActiveSec=${iv}
 EOF
   update_state_field '.interval = $iv | .intervalMin = ($m | tonumber)' --arg iv "$iv" --arg m "$mins"
@@ -402,6 +444,15 @@ while [ $# -gt 0 ]; do
       ;;
     --interval)
       set_interval "${2:-}"
+      shift 2
+      ;;
+    --transition-origin)
+      orig="${2:-}"
+      if [ "$orig" != "cursor" ] && [ "$orig" != "random" ]; then
+        echo "Invalid transition origin: $orig (expected cursor|random)" >&2
+        exit 1
+      fi
+      update_state_field '.transitionOrigin = $o' --arg o "$orig"
       shift 2
       ;;
     *)

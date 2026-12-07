@@ -16,6 +16,7 @@ PanelWindow {
     property string currentWallpaper: ""
     property string themeMode: "static"
     property string scheme: "scheme-tonal-spot"
+    property string transitionOrigin: "cursor"
     property bool autoRotate: false
     property string interval: "30m"
 
@@ -92,6 +93,8 @@ PanelWindow {
             if (s.wallpaper !== undefined) currentWallpaper = String(s.wallpaper);
             if (s.mode !== undefined) themeMode = String(s.mode);
             if (s.scheme !== undefined) scheme = String(s.scheme);
+            if (s.transitionOrigin !== undefined && String(s.transitionOrigin) !== "")
+                transitionOrigin = String(s.transitionOrigin);
             if (s.autoRotate !== undefined) autoRotate = !!s.autoRotate;
             if (s.interval !== undefined && String(s.interval) !== "") {
                 interval = String(s.interval);
@@ -223,6 +226,44 @@ PanelWindow {
                             }
 
                             Item { Layout.fillWidth: true }
+
+                            // Origin: Cursor / Random toggle
+                            Rectangle {
+                                implicitWidth: origRow.implicitWidth + 14
+                                implicitHeight: 30
+                                radius: Theme.radiusMd
+                                color: origMouse.containsMouse ? Theme.surfaceHover : Theme.surface0
+                                border.width: Theme.borderWidth
+                                border.color: origMouse.containsMouse ? Theme.accent : Theme.borderColor
+
+                                Behavior on color { CAnim { kind: "effectsFast" } }
+
+                                RowLayout {
+                                    id: origRow
+                                    anchors.centerIn: parent
+                                    spacing: 4
+                                    Text {
+                                        text: root.transitionOrigin === "cursor" ? "󰇀" : ""
+                                        font.family: Theme.fontFamily
+                                        font.pixelSize: Theme.fontSizeSm
+                                        color: Theme.accent
+                                    }
+                                    Text {
+                                        text: root.transitionOrigin === "cursor" ? "Origin: Cursor" : "Origin: Random"
+                                        font.family: Theme.fontFamilySans
+                                        font.pixelSize: Theme.fontSizeSm
+                                        color: Theme.text
+                                    }
+                                }
+
+                                MouseArea {
+                                    id: origMouse
+                                    anchors.fill: parent
+                                    hoverEnabled: true
+                                    cursorShape: Qt.PointingHandCursor
+                                    onClicked: root.runApply(["--transition-origin", root.transitionOrigin === "cursor" ? "random" : "cursor"])
+                                }
+                            }
 
                             // Dynamic / Static toggle
                             Rectangle {
