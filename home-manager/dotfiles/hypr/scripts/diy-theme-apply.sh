@@ -382,7 +382,7 @@ rng = secrets.SystemRandom()
 gx = gy = None
 
 if origin == "random":
-    m0 = rng.choice(monitors)
+    m0 = max(monitors, key=lambda m: (m["x"], m["y"]))
     gx = m0["x"] + (0.10 + rng.random() * 0.80) * m0["lw"]
     gy = m0["y"] + (0.10 + rng.random() * 0.80) * m0["lh"]
 else:
