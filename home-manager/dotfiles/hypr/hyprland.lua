@@ -175,7 +175,7 @@ local inactiveBorderColor = (diyThemeOk and diyThemeColors and diyThemeColors.in
 hl.config({
     general = {
         gaps_in  = 5,
-        gaps_out = 10,
+        gaps_out = { top = 8, right = 10, bottom = 10, left = 10 },
 
         border_size = 1,
 
