@@ -354,7 +354,7 @@ Rectangle {
     }
 
     implicitHeight: Theme.pillHeight
-    implicitWidth: wsRow.implicitWidth + Theme.spaceSm * 2
+    implicitWidth: wsRow.implicitWidth + Theme.spaceXs * 2
     radius: Theme.radiusLg
     color: Theme.surfaceTranslucent
     border.width: Theme.borderWidth
@@ -383,7 +383,7 @@ Rectangle {
         anchors.verticalCenter: parent.verticalCenter
         x: wsRow.x + root.trailStart
         width: Math.max(0, root.trailEnd - root.trailStart)
-        height: 22
+        height: 20
         radius: Theme.radiusMd
         color: Theme.accentActive
         visible: root.trailInitialized && width > 0
@@ -393,7 +393,7 @@ Rectangle {
         id: wsRow
         z: 1
         anchors.centerIn: parent
-        spacing: Theme.spaceXs
+        spacing: 3
 
         Repeater {
             id: wsRepeater
@@ -415,10 +415,10 @@ Rectangle {
                 onXChanged: if (isActive) Qt.callLater(root.syncTrail)
                 onWidthChanged: if (isActive) Qt.callLater(root.syncTrail)
 
-                implicitHeight: 22
+                implicitHeight: 20
                 implicitWidth: hasIcons
-                    ? Math.max(isActive ? 34 : 24, pillContent.implicitWidth + 14)
-                    : (isActive ? 34 : 24)
+                    ? Math.max(isActive ? 32 : 20, pillContent.implicitWidth + (isActive ? 16 : 14))
+                    : (isActive ? 32 : 20)
                 radius: Theme.radiusMd
                 scale: wsMouse.pressed ? Theme.pressScale : 1.0
 
@@ -429,6 +429,8 @@ Rectangle {
                         return Qt.rgba(Theme.red.r, Theme.red.g, Theme.red.b, 0.28);
                     if (hovered)
                         return Theme.surfaceHover;
+                    if (isPopulated)
+                        return Qt.rgba(Theme.surface1.r, Theme.surface1.g, Theme.surface1.b, 0.42);
                     return "transparent";
                 }
 
@@ -440,6 +442,8 @@ Rectangle {
                         return "transparent";
                     if (hovered)
                         return Qt.rgba(Theme.accent.r, Theme.accent.g, Theme.accent.b, 0.45);
+                    if (isPopulated)
+                        return Qt.rgba(Theme.text.r, Theme.text.g, Theme.text.b, 0.06);
                     return "transparent";
                 }
 
@@ -462,13 +466,14 @@ Rectangle {
                 RowLayout {
                     id: pillContent
                     anchors.centerIn: parent
-                    spacing: 4
+                    spacing: 5
 
                     Text {
                         text: wsPill.modelData.id.toString()
                         font.family: Theme.fontFamily
                         font.pixelSize: Theme.fontSizeMd
                         font.weight: wsPill.isActive ? Font.Bold : (wsPill.isPopulated ? Font.DemiBold : Font.Normal)
+                        verticalAlignment: Text.AlignVCenter
                         color: {
                             if (wsPill.isActive)
                                 return Theme.accentForeground;
@@ -495,6 +500,8 @@ Rectangle {
                             text: modelData
                             font.family: Theme.fontFamily
                             font.pixelSize: Theme.fontSizeSm
+                            verticalAlignment: Text.AlignVCenter
+                            opacity: wsPill.isActive ? 0.92 : 0.88
                             color: {
                                 if (wsPill.isActive)
                                     return Theme.accentForeground;
@@ -517,6 +524,7 @@ Rectangle {
                         font.family: Theme.fontFamily
                         font.pixelSize: Theme.fontSizeXs
                         font.weight: Font.DemiBold
+                        verticalAlignment: Text.AlignVCenter
                         color: wsPill.isActive ? Theme.accentForeground : Theme.subtext0
 
                         Behavior on color {
@@ -570,7 +578,9 @@ Rectangle {
         Rectangle {
             visible: root.showScratchpad
             implicitWidth: 1
-            implicitHeight: 12
+            implicitHeight: 11
+            Layout.leftMargin: 2
+            Layout.rightMargin: 2
             Layout.alignment: Qt.AlignVCenter
             color: Theme.surface1
         }
@@ -581,7 +591,7 @@ Rectangle {
 
             readonly property bool hovered: scratchMouse.containsMouse
 
-            implicitHeight: 22
+            implicitHeight: 20
             implicitWidth: scratchContent.implicitWidth + 14
             radius: Theme.radiusMd
             scale: scratchMouse.pressed ? Theme.pressScale : 1.0
@@ -591,7 +601,7 @@ Rectangle {
                     return Qt.rgba(Theme.mauve.r, Theme.mauve.g, Theme.mauve.b, 0.24);
                 if (hovered)
                     return Theme.surfaceHover;
-                return "transparent";
+                return Qt.rgba(Theme.surface1.r, Theme.surface1.g, Theme.surface1.b, 0.42);
             }
 
             border.width: Theme.borderWidth
@@ -600,7 +610,7 @@ Rectangle {
                     return Theme.mauve;
                 if (hovered)
                     return Qt.rgba(Theme.mauve.r, Theme.mauve.g, Theme.mauve.b, 0.45);
-                return "transparent";
+                return Qt.rgba(Theme.text.r, Theme.text.g, Theme.text.b, 0.06);
             }
 
             Behavior on implicitWidth {
