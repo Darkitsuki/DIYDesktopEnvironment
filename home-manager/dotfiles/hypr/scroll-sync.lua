@@ -8,7 +8,7 @@ local CLASS_RATIOS = {
     {
         name = "scroll-sync-chromium",
         class = "^(brave-browser|microsoft-edge|chromium|google-chrome|code|Code|antigravity|Antigravity|electron)$",
-        ratio = 0.45,
+        ratio = 0.2,
     },
     {
         name = "scroll-sync-firefox",

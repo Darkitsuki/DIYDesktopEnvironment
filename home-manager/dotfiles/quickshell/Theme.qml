@@ -125,13 +125,13 @@ QtObject {
 
     // Wheel & touchpad scroll step normalization
     readonly property int wheelStepThreshold: 120
-    readonly property bool invertTouchpadBar: true
+    readonly property bool invertTouchpadBar: false
 
     function consumeWheelStep(state, wheel) {
         if (!state || !wheel || wheel.angleDelta.y === 0)
             return 0;
         const dy = wheel.angleDelta.y;
-        const isTouchpad = wheel.pixelDelta.y !== 0;
+        const isTouchpad = (wheel.pixelDelta.y !== 0) || (Math.abs(dy) % 120 !== 0);
         const signedDy = (isTouchpad && root.invertTouchpadBar) ? -dy : dy;
         if ((state.accum > 0 && signedDy < 0) || (state.accum < 0 && signedDy > 0))
             state.accum = 0;
