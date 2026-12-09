@@ -1,4 +1,5 @@
 BraveSoftware/**
+microsoft-edge/**
 Antigravity/**
 antigravity/**
 Antigravity IDE/**

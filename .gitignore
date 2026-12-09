@@ -46,6 +46,7 @@ id_ed25519
 id_ecdsa
 id_dsa
 # === Browser, IDE & Gaming Caches / Bloat ===
+microsoft-edge/
 Antigravity/
 Antigravity IDE/
 CurseForge/
