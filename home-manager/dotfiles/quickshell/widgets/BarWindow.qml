@@ -23,6 +23,12 @@ PanelWindow {
         barWindow: root
     }
 
+    WorkspacePopout {
+        id: workspacePopout
+        modelData: root.modelData
+        barWindow: root
+    }
+
     anchors {
         top: true
         left: true
@@ -101,6 +107,7 @@ PanelWindow {
 
                 WorkspacesWidget {
                     screenName: root.modelData ? root.modelData.name : ""
+                    wsPopout: workspacePopout
                 }
             }
 

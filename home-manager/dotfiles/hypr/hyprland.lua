@@ -393,9 +393,11 @@ for i = 1, 10 do
     hl.bind(mainMod .. " + SHIFT + " .. key,     hl.dsp.window.move({ workspace = i }))
 end
 
--- Example special workspace (scratchpad)
---hl.bind(mainMod .. " + S",         hl.dsp.workspace.toggle_special("magic"))
---hl.bind(mainMod .. " + SHIFT + S", hl.dsp.window.move({ workspace = "special:magic" }))
+-- Special workspace (scratchpad) & smart workspace navigation
+hl.bind(mainMod .. " + grave",         hl.dsp.workspace.toggle_special("magic"),                       { description = "Scratchpad: Toggle special:magic" })
+hl.bind(mainMod .. " + SHIFT + grave", hl.dsp.window.move({ workspace = "special:magic", silent = true }), { description = "Scratchpad: Move window to special:magic" })
+hl.bind(mainMod .. " + Tab",           hl.dsp.focus({ workspace = "previous" }),                       { description = "Workspace: Focus previous" })
+hl.bind(mainMod .. " + N",             hl.dsp.focus({ workspace = "empty" }),                          { description = "Workspace: Focus first empty" })
 
 -- Scroll through existing workspaces with mainMod + scroll
 hl.bind(mainMod .. " + mouse_down", hl.dsp.focus({ workspace = "e+1" }))

@@ -32,6 +32,10 @@ Applies when editing `hyprland.lua`, `hyprland-gui.lua`, `hyprlock.conf`, `hyprl
 | `SUPER + V` | `hl.dsp.window.float({ action = "toggle" })` |
 | `SUPER + SHIFT + V` | `hl.dsp.exec_cmd("quickshell ipc call launcher openClipboard")` |
 | `SUPER + SHIFT + S` | `hl.dsp.exec_cmd("quickshell ipc call snipping toggle")` |
+| `SUPER + grave` | `hl.dsp.workspace.toggle_special("magic")` |
+| `SUPER + SHIFT + grave` | `hl.dsp.window.move({ workspace = "special:magic", silent = true })` |
+| `SUPER + Tab` | `hl.dsp.focus({ workspace = "previous" })` |
+| `SUPER + N` | `hl.dsp.focus({ workspace = "empty" })` |
 | `ALT + R` | `hl.dsp.exec_cmd("ags toggle perf-overlay")` |
 
 ## Validation
