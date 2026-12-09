@@ -770,12 +770,14 @@ RowLayout {
                         }
                     }
 
+                    property var audioWheelState: ({ accum: 0 })
+
                     onWheel: function(wheel) {
                         if (!root.audioSink || !root.audioSink.audio)
                             return;
-                        const step = wheel.angleDelta.y > 0 ? 0.05 : (wheel.angleDelta.y < 0 ? -0.05 : 0);
+                        const step = Theme.consumeWheelStep(audioMouse.audioWheelState, wheel);
                         if (step !== 0) {
-                            const nextVol = Math.max(0.0, Math.min(1.0, root.audioSink.audio.volume + step));
+                            const nextVol = Math.max(0.0, Math.min(1.0, root.audioSink.audio.volume + step * 0.05));
                             root.audioSink.audio.volume = nextVol;
                         }
                     }

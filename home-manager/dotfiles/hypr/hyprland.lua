@@ -316,14 +316,7 @@ hl.config({
         follow_mouse = 1,
 
         accel_profile = "flat",
-        scroll_factor = 1, -- 0.1 - 10.0, 1.0 means no modification
         sensitivity = 0, -- -1.0 - 1.0, 0 means no modification
-
-        touchpad = {
-            natural_scroll = true,
-            --tap-to-click = true,
-            --disable_while_typing = true,
-        },
     },
 })
 
@@ -341,12 +334,14 @@ hl.device({
     sensitivity = 0,
 })
 
--- Independent touchpad sensitivity & acceleration profile
-hl.device({
-  name = "syna32cc:00-06cb:ce7d-touchpad",
-  sensitivity = 0.5,
-  scroll_factor = 0.2,
-  accel_profile = "flat",
+-- Centralized touchpad & wheel scroll synchronization
+require("scroll-sync").apply({
+    touchpad_device = "syna32cc:00-06cb:ce7d-touchpad",
+    touchpad_sensitivity = 0.5,
+    touchpad_accel = "flat",
+    natural_scroll = true,
+    base_touchpad = 0.5,
+    base_mouse = 1.0,
 })
 
 ---------------------

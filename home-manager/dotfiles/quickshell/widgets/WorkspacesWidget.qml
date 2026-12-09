@@ -150,10 +150,12 @@ Rectangle {
     MouseArea {
         anchors.fill: parent
         acceptedButtons: Qt.NoButton
+        property var wsWheelState: ({ accum: 0 })
         onWheel: function(wheel) {
-            if (wheel.angleDelta.y > 0)
+            const step = Theme.consumeWheelStep(wsWheelState, wheel);
+            if (step < 0)
                 root.switchWorkspace("e+1");
-            else if (wheel.angleDelta.y < 0)
+            else if (step > 0)
                 root.switchWorkspace("e-1");
         }
     }

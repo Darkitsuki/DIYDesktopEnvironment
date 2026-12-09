@@ -123,6 +123,27 @@ QtObject {
     readonly property int animEffectsSlow: 280
     readonly property var curveEffectsSlow: [0.34, 0.88, 0.34, 1.0, 1, 1]
 
+    // Wheel & touchpad scroll step normalization
+    readonly property int wheelStepThreshold: 120
+    readonly property bool invertTouchpadBar: true
+
+    function consumeWheelStep(state, wheel) {
+        if (!state || !wheel || wheel.angleDelta.y === 0)
+            return 0;
+        const dy = wheel.angleDelta.y;
+        const isTouchpad = wheel.pixelDelta.y !== 0;
+        const signedDy = (isTouchpad && root.invertTouchpadBar) ? -dy : dy;
+        if ((state.accum > 0 && signedDy < 0) || (state.accum < 0 && signedDy > 0))
+            state.accum = 0;
+        state.accum += signedDy;
+        if (Math.abs(state.accum) >= root.wheelStepThreshold) {
+            const steps = Math.trunc(state.accum / root.wheelStepThreshold);
+            state.accum -= steps * root.wheelStepThreshold;
+            return steps;
+        }
+        return 0;
+    }
+
     function resetDefaults() {
         themeMode = "static";
         base = "#1e1e2e";

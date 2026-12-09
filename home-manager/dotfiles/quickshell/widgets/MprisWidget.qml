@@ -1118,13 +1118,17 @@ PanelWindow {
                                             if (pressed)
                                                 setVolAt(mouse.x);
                                         }
+                                        property var volWheelState: ({ accum: 0 })
+
                                         onWheel: function(wheel) {
                                             if (!root.audioSink || !root.audioSink.audio)
                                                 return;
-                                            const delta = wheel.angleDelta.y > 0 ? 0.05 : -0.05;
-                                            const next = Math.max(0, Math.min(1, root.audioVolume + delta));
+                                            const step = Theme.consumeWheelStep(volWheelState, wheel);
+                                            if (step === 0)
+                                                return;
+                                            const next = Math.max(0.0, Math.min(1.0, root.audioVolume + step * 0.05));
                                             root.audioSink.audio.volume = next;
-                                            if (delta > 0 && root.audioSink.audio.muted)
+                                            if (step > 0 && root.audioSink.audio.muted)
                                                 root.audioSink.audio.muted = false;
                                         }
                                     }
