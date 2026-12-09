@@ -417,8 +417,8 @@ Rectangle {
 
                 implicitHeight: 20
                 implicitWidth: hasIcons
-                    ? Math.max(isActive ? 32 : 20, pillContent.implicitWidth + (isActive ? 16 : 14))
-                    : (isActive ? 32 : 20)
+                    ? Math.max(32, pillContent.implicitWidth + (isActive ? 16 : 14))
+                    : 32
                 radius: Theme.radiusMd
                 scale: wsMouse.pressed ? Theme.pressScale : 1.0
 
