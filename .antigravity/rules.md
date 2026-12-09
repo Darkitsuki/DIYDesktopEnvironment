@@ -17,15 +17,17 @@ Load domain rules from `$HOME/.config/.antigravity/rules/` only when editing tha
 | `home-manager/dotfiles/xdg-desktop-portal/` | `~/.config/xdg-desktop-portal` (`mkOutOfStoreSymlink`) | `hyprland;gtk` portal routing and filechooser backend |
 | `home-manager/dotfiles/mangohud/MangoHud.conf` | `~/.config/mangohud/MangoHud.conf` (`mkOutOfStoreSymlink`) | Compact top-left Catppuccin Mocha game telemetry HUD (`Shift_R+F12`) |
 | `home-manager/dotfiles/brave-flags.conf` | `~/.config/brave-flags.conf` (`mkOutOfStoreSymlink`) | Ozone Wayland + VA-API zero-copy decode flags |
+| `home-manager/dotfiles/matugen/` | `~/.config/matugen` (`mkOutOfStoreSymlink`) | Matugen 4.2.0 templates generating `$HOME/.cache/diy-theme/` |
 | `home-manager/dotfiles/antigravity-cli/` | `~/.gemini/antigravity-cli/statusline.py` (`home.file` `mkOutOfStoreSymlink`) | Minimalist Codex-style Catppuccin Mocha statusline for Antigravity CLI |
-| `systemd/user/` | Live units (gitignored via `systemd/`) | `quickshell.service`, `ags.service`, `rclone-*.service/.timer`, `sd-card-automount.service` |
+| `sddm/` | `/usr/share/sddm/themes/hyprlock-mocha`, `/etc/sddm.conf.d/99-theme.conf` (`install-theme.sh`) | Backed-up `hyprlock-mocha` SDDM theme, drop-in config template (`99-theme.conf.example`), and deploy script |
+| `systemd/user/` | Live units (gitignored via `systemd/`) | `quickshell.service`, `ags.service`, `swww-daemon.service`, `diy-wallpaper-rotate.{service,timer}`, `rclone-*.service/.timer`, `sd-card-automount.service` |
 | `$HOME/.local/bin/` | External scripts (outside repo) | Sync (`sync-config-gdrive.sh`, `mirror-gdrive-sd.sh`, `gdrive-emblems.py`), screenshot/HDR/clipboard helpers |
 
 ## Non-Negotiable Hardware & Compositor Invariants
 
 - **Dual-GPU Affinity & NVIDIA `D3cold`:**
   - `MESA_VK_DEVICE_SELECT="8086:46a6!"`, `__EGL_VENDOR_LIBRARY_FILENAMES="/usr/share/glvnd/egl_vendor.d/50_mesa.json"`, and `__GLX_VENDOR_LIBRARY_NAME="mesa"` are dynamically exported via `$HOME/.config/uwsm/env` (lines 23–32) on the undocked branch (`AQ_DRM_DEVICES="/dev/dri/igpu:/dev/dri/dgpu"`), while docked external-dGPU mode routes `AQ_DRM_DEVICES="/dev/dri/dgpu:/dev/dri/igpu"`.
-  - In undocked/battery mode, `quickshell.service` and `ags.service` MUST keep **0 handles** on `/dev/nvidia*` and `/dev/dri/renderD129` (verify via `lsof`) so the RTX 3050 Ti enters `D3cold`.
+  - In undocked/battery mode, `quickshell.service`, `ags.service`, and `swww-daemon.service` MUST keep **0 handles** on `/dev/nvidia*` and `/dev/dri/renderD129` (verify via `lsof`) so the RTX 3050 Ti enters `D3cold`.
   - Never route desktop shell units onto the dGPU; only explicit offload wrappers (e.g., `curseforge-nvidia`, `prime-run`) unset Mesa isolation.
 - **External Monitor `HDMI-A-2`:** Preserve `1920x1080@180`, `bitdepth = 8`, `cm = "srgb"`, `misc.vrr = 0`, `render.direct_scanout = 2` (`home-manager/dotfiles/hypr/hyprland.lua:189`), and `render.cm_auto_hdr = 0` (explicit HDR toggling lives in `$HOME/.local/bin/hypr-hdr-toggle`).
 
