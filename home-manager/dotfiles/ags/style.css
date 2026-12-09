@@ -970,3 +970,247 @@ window.perf-overlay-window,
 .suspended .perf-value {
   color: @overlay0;
 }
+
+/* ========================================= */
+/* Hotspot Menu Popup (hotspot-menu)         */
+/* ========================================= */
+window.hotspot-menu-window,
+.hotspot-menu-window {
+  background: transparent;
+  background-color: transparent;
+}
+
+.hotspotmenu-panel {
+  background-color: alpha(@base, 0.94);
+  border: 1px solid alpha(@surface1, 0.7);
+  border-radius: 16px;
+  padding: 16px;
+  box-shadow: 0 10px 30px rgba(0, 0, 0, 0.5);
+}
+
+.hotspotmenu-header {
+  padding-bottom: 4px;
+}
+
+.hotspotmenu-header-icon {
+  font-size: 17px;
+  color: @blue;
+}
+
+.hotspotmenu-header-title {
+  font-size: 14px;
+  font-weight: 700;
+  color: @text;
+}
+
+.hotspot-status-pill {
+  font-size: 10px;
+  font-weight: 700;
+  padding: 2px 8px;
+  border-radius: 999px;
+  background-color: @surface0;
+  color: @subtext0;
+  border: 1px solid alpha(@surface1, 0.6);
+}
+
+.hotspot-status-pill.active {
+  background-color: rgba(40, 140, 255, 0.22);
+  color: @blue;
+  border-color: rgba(137, 180, 250, 0.55);
+}
+
+.hotspot-switch {
+  background-color: @surface0;
+  border: 1px solid alpha(@surface1, 0.7);
+  border-radius: 999px;
+  min-width: 40px;
+  min-height: 22px;
+  transition: background-color 240ms cubic-bezier(0.22, 1, 0.36, 1),
+    border-color 240ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.hotspot-switch:checked {
+  background-color: @electric_blue;
+  border-color: @blue;
+}
+
+.hotspot-switch slider {
+  background-color: @text;
+  border-radius: 999px;
+  min-width: 16px;
+  min-height: 16px;
+  margin: 2px;
+}
+
+.hotspot-section {
+  background-color: alpha(@mantle, 0.85);
+  border: 1px solid alpha(@surface0, 0.9);
+  border-radius: 12px;
+  padding: 10px 12px;
+}
+
+.hotspot-section-title {
+  font-size: 11px;
+  font-weight: 700;
+  color: @subtext0;
+  letter-spacing: 0.3px;
+}
+
+.hotspot-field-label {
+  font-size: 10px;
+  font-weight: 600;
+  color: @subtext0;
+}
+
+.hotspot-entry {
+  background-color: @surface0;
+  color: @text;
+  border: 1px solid alpha(@surface1, 0.7);
+  border-radius: 9px;
+  padding: 6px 10px;
+  font-size: 12px;
+  transition: border-color 240ms cubic-bezier(0.22, 1, 0.36, 1),
+    background-color 240ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.hotspot-entry:focus-within,
+.hotspot-entry:focus {
+  border-color: @blue;
+  background-color: alpha(@surface0, 0.95);
+}
+
+.hotspot-copy-btn {
+  background-color: @surface0;
+  border: 1px solid alpha(@surface1, 0.7);
+  border-radius: 9px;
+  min-width: 34px;
+  padding: 4px 8px;
+  transition: background-color 240ms cubic-bezier(0.22, 1, 0.36, 1),
+    border-color 240ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.hotspot-copy-btn:hover {
+  background-color: @surface1;
+  border-color: @blue;
+}
+
+.hotspot-copy-icon {
+  font-size: 14px;
+  color: @blue;
+}
+
+.hotspot-band-btn {
+  background-color: @surface0;
+  border: 1px solid alpha(@surface1, 0.65);
+  border-radius: 9px;
+  padding: 6px 10px;
+  transition: background-color 250ms cubic-bezier(0.22, 1, 0.36, 1),
+    border-color 250ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.hotspot-band-btn:hover {
+  background-color: @surface1;
+  border-color: alpha(@blue, 0.5);
+}
+
+.hotspot-band-btn.active {
+  background-color: @electric_blue;
+  border-color: @blue;
+}
+
+.hotspot-band-label {
+  font-size: 12px;
+  font-weight: 700;
+  color: @text;
+}
+
+.hotspot-band-btn.active .hotspot-band-label {
+  color: #11111b;
+}
+
+.hotspot-action-row {
+  margin-top: 2px;
+}
+
+.hotspot-feedback {
+  font-size: 11px;
+  font-weight: 600;
+  color: @subtext0;
+}
+
+.hotspot-feedback.ok {
+  color: #a6e3a1;
+}
+
+.hotspot-feedback.error {
+  color: @red;
+}
+
+.hotspot-save-btn {
+  background-color: @electric_blue;
+  border: 1px solid @blue;
+  border-radius: 9px;
+  padding: 6px 16px;
+  transition: background-color 250ms cubic-bezier(0.22, 1, 0.36, 1),
+    border-color 250ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.hotspot-save-btn:hover {
+  background-color: #74c7ec;
+}
+
+.hotspot-save-btn:disabled {
+  opacity: 0.55;
+}
+
+.hotspot-save-label {
+  font-size: 12px;
+  font-weight: 700;
+  color: #11111b;
+}
+
+.hotspot-qr-frame {
+  background-color: #ffffff;
+  border-radius: 12px;
+  padding: 8px;
+}
+
+.hotspot-count-badge {
+  font-size: 10px;
+  font-weight: 700;
+  min-width: 20px;
+  padding: 1px 6px;
+  border-radius: 999px;
+  background-color: @surface0;
+  color: @blue;
+}
+
+.hotspot-client-row {
+  background-color: @surface0;
+  border: 1px solid alpha(@surface1, 0.5);
+  border-radius: 9px;
+  padding: 6px 10px;
+}
+
+.hotspot-client-name {
+  font-size: 12px;
+  font-weight: 700;
+  color: @text;
+}
+
+.hotspot-client-ip {
+  font-size: 11px;
+  font-weight: 600;
+  color: @blue;
+}
+
+.hotspot-client-mac {
+  font-size: 10px;
+  color: @subtext0;
+}
+
+.hotspot-empty-label {
+  font-size: 11px;
+  color: @subtext0;
+  padding: 2px 0;
+}

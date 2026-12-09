@@ -2,7 +2,7 @@ import app from "ags/gtk4/app"
 import { Astal, Gtk, Gdk } from "ags/gtk4"
 
 function dismissPopups() {
-  for (const name of ["quick-settings", "audio-menu", "power-menu"]) {
+  for (const name of ["quick-settings", "audio-menu", "power-menu", "hotspot-menu"]) {
     const win = app.get_window(name)
     if (win && win.visible) {
       win.visible = false

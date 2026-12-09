@@ -1,5 +1,7 @@
+import app from "ags/gtk4/app"
 import { createState } from "gnim"
 import { execAsync } from "ags/process"
+import GLib from "gi://GLib?version=2.0"
 
 export interface WifiState {
   enabled: boolean
@@ -13,6 +15,21 @@ export interface HotspotState {
   ssid: string
   device: string
   clients?: number
+}
+
+export interface HotspotClient {
+  mac: string
+  ip: string
+  hostname: string
+}
+
+export interface HotspotDetails {
+  active: boolean
+  ssid: string
+  band: "5" | "2.4"
+  channel: number
+  iface: string
+  clients: HotspotClient[]
 }
 
 export interface BluetoothState {
@@ -34,6 +51,15 @@ const [hotspotState, setHotspotState] = createState<HotspotState>({
   clients: 0,
 })
 
+const [hotspotDetailsState, setHotspotDetailsState] = createState<HotspotDetails>({
+  active: false,
+  ssid: "",
+  band: "5",
+  channel: 0,
+  iface: "p2p-go0",
+  clients: [],
+})
+
 const [btState, setBtState] = createState<BluetoothState>({
   enabled: false,
   connectedDevice: "Off",
@@ -45,6 +71,7 @@ let activeHotspotConn = ""
 
 export const wifi = wifiState
 export const hotspot = hotspotState
+export const hotspotDetails = hotspotDetailsState
 export const bluetooth = btState
 export const powerProfile = profileState
 
@@ -178,16 +205,123 @@ export async function updateHotspot() {
   await updateNetwork()
 }
 
+export async function refreshHotspotDetails(): Promise<HotspotDetails> {
+  try {
+    const raw = (await execAsync(["sudo", "-n", "/usr/local/bin/diy-hotspot", "details"])).trim()
+    if (raw.startsWith("{")) {
+      const parsed = JSON.parse(raw) as Partial<HotspotDetails>
+      const details: HotspotDetails = {
+        active: Boolean(parsed.active),
+        ssid: typeof parsed.ssid === "string" ? parsed.ssid : "",
+        band: parsed.band === "2.4" ? "2.4" : "5",
+        channel: typeof parsed.channel === "number" ? parsed.channel : 0,
+        iface: typeof parsed.iface === "string" ? parsed.iface : "p2p-go0",
+        clients: Array.isArray(parsed.clients)
+          ? parsed.clients.map((c) => ({
+              mac: String(c?.mac ?? ""),
+              ip: String(c?.ip ?? ""),
+              hostname: String(c?.hostname ?? "Unknown device") || "Unknown device",
+            }))
+          : [],
+      }
+      setHotspotDetailsState(details)
+      setHotspotState({
+        active: details.active,
+        ssid: details.active ? details.ssid || "Hotspot" : "Off",
+        device: details.active ? details.iface : "",
+        clients: details.active ? details.clients.length : 0,
+      })
+      return details
+    }
+  } catch (e) {
+    console.error("refreshHotspotDetails error:", e)
+  }
+  return hotspotDetailsState.peek()
+}
+
+export async function getHotspotPassword(): Promise<string> {
+  try {
+    return (await execAsync(["sudo", "-n", "/usr/local/bin/diy-hotspot", "password"])).trim()
+  } catch (e) {
+    console.error("getHotspotPassword error:", e)
+    return ""
+  }
+}
+
+export async function saveHotspotConfig(
+  ssid: string,
+  pass: string,
+  band: "5" | "2.4",
+): Promise<void> {
+  await execAsync(["sudo", "-n", "/usr/local/bin/diy-hotspot", "set", ssid, pass, band])
+  await updateNetwork()
+  await refreshHotspotDetails()
+}
+
+export async function copyHotspotPassword(
+  overridePass?: string,
+  overrideSsid?: string,
+): Promise<boolean> {
+  try {
+    const psk = overridePass !== undefined ? overridePass : await getHotspotPassword()
+    const ssid = overrideSsid || hotspotDetailsState.peek().ssid || hotspotState.peek().ssid || "Hotspot"
+    if (!psk) {
+      await execAsync([
+        "notify-send",
+        "Hotspot",
+        `No password configured for "${ssid}"`,
+      ]).catch(() => {})
+      return false
+    }
+    await execAsync(["wl-copy", psk])
+    await execAsync([
+      "notify-send",
+      "Hotspot Password Copied",
+      `Password for "${ssid}" copied to clipboard`,
+    ]).catch(() => {})
+    return true
+  } catch (e) {
+    console.error("copyHotspotPassword error:", e)
+    return false
+  }
+}
+
+function escapeWifiQrField(val: string): string {
+  return val.replace(/([\\;,:"])/g, "\\$1")
+}
+
+export async function generateHotspotQr(ssid: string, pass: string): Promise<string | null> {
+  if (!ssid || !pass) return null
+  try {
+    const runtimeDir = GLib.get_user_runtime_dir()
+    const qrPath = `${runtimeDir}/diy-hotspot-qr.png`
+    const payload = `WIFI:T:WPA;S:${escapeWifiQrField(ssid)};P:${escapeWifiQrField(pass)};;`
+    await execAsync([
+      "sh",
+      "-c",
+      'umask 077 && command -v qrencode >/dev/null 2>&1 && qrencode -t PNG -s 6 -m 2 -o "$1" "$2" && chmod 600 "$1"',
+      "_",
+      qrPath,
+      payload,
+    ])
+    return qrPath
+  } catch (e) {
+    console.error("generateHotspotQr error:", e)
+    return null
+  }
+}
+
 export async function toggleHotspot() {
   try {
     await execAsync(["sudo", "-n", "/usr/local/bin/diy-hotspot", "toggle"])
     await updateNetwork()
+    await refreshHotspotDetails()
     const current = hotspotState.peek()
     if (current.active) {
       await execAsync([
         "notify-send",
         "Hotspot: ON",
-        `SSID: ${current.ssid}\nRight-click tile to copy password`,
+        `SSID: ${current.ssid}\nRight-click tile for setup & QR code`,
       ]).catch(() => {})
     } else {
       await execAsync(["notify-send", "Hotspot", "Hotspot: OFF"]).catch(() => {})
@@ -203,44 +337,7 @@ export async function toggleHotspot() {
 
 export async function openHotspotEditor() {
   try {
-    const current = hotspotState.peek()
-    if (current.active) {
-      const psk = (
-        await execAsync(["sudo", "-n", "/usr/local/bin/diy-hotspot", "password"])
-      ).trim()
-      if (psk) {
-        await execAsync(["wl-copy", psk])
-        await execAsync([
-          "notify-send",
-          "Hotspot Password Copied",
-          `Password for "${current.ssid}" copied to clipboard`,
-        ]).catch(() => {})
-      } else {
-        await execAsync([
-          "notify-send",
-          "Hotspot",
-          `No password configured for "${current.ssid}"`,
-        ]).catch(() => {})
-      }
-      return
-    }
-
-    await execAsync([
-      "sh",
-      "-c",
-      [
-        "if command -v wihotspot >/dev/null 2>&1; then",
-        "  wihotspot",
-        "else",
-        "  kitty --title 'Hotspot Settings' -e sh -c '",
-        "    printf \"New Hotspot SSID: \"; IFS= read -r ssid;",
-        "    printf \"New Passphrase (>=8 chars): \"; stty -echo; IFS= read -r pass; stty echo; echo;",
-        "    sudo -n /usr/local/bin/diy-hotspot set \"$ssid\" \"$pass\" && echo \"Updated!\" || echo \"Failed.\";",
-        "    sleep 1.5'",
-        "fi",
-      ].join("\n"),
-    ])
-    await updateNetwork()
+    app.toggle_window("hotspot-menu")
   } catch (e) {
     console.error("openHotspotEditor error:", e)
   }

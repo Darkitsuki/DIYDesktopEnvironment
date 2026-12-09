@@ -5,6 +5,7 @@ import style from "./style.css"
 import QuickSettings from "./widget/QuickSettings"
 import AudioMenu from "./widget/AudioMenu"
 import PowerMenu from "./widget/PowerMenu"
+import HotspotMenu from "./widget/HotspotMenu"
 import Backdrop from "./widget/Backdrop"
 import OSD from "./widget/OSD"
 import PerfOverlay from "./widget/PerfOverlay"
@@ -45,6 +46,11 @@ app.start({
       res("ok")
       return
     }
+    if (cmd === "hotspot") {
+      app.toggle_window("hotspot-menu")
+      res("ok")
+      return
+    }
     res(`unknown request: ${argv.join(" ")}`)
   },
   main() {
@@ -52,8 +58,10 @@ app.start({
     const quickSettings = QuickSettings()
     const audioMenu = AudioMenu()
     const powerMenu = PowerMenu()
+    const hotspotMenu = HotspotMenu()
     quickSettings.layer = Astal.Layer.OVERLAY
     audioMenu.layer = Astal.Layer.OVERLAY
+    hotspotMenu.layer = Astal.Layer.OVERLAY
     OSD()
     PerfOverlay()
 
@@ -72,7 +80,8 @@ app.start({
     })
 
     const syncBackdrop = () => {
-      backdrop.visible = quickSettings.visible || audioMenu.visible || powerMenu.visible
+      backdrop.visible =
+        quickSettings.visible || audioMenu.visible || powerMenu.visible || hotspotMenu.visible
     }
 
     // Mutual exclusion & shared backdrop visibility (handles both toggle and Esc/close)
@@ -87,8 +96,9 @@ app.start({
       })
     }
 
-    bindPopup(quickSettings, [audioMenu, powerMenu])
-    bindPopup(audioMenu, [quickSettings, powerMenu])
-    bindPopup(powerMenu, [quickSettings, audioMenu])
+    bindPopup(quickSettings, [audioMenu, powerMenu, hotspotMenu])
+    bindPopup(audioMenu, [quickSettings, powerMenu, hotspotMenu])
+    bindPopup(powerMenu, [quickSettings, audioMenu, hotspotMenu])
+    bindPopup(hotspotMenu, [quickSettings, audioMenu, powerMenu])
   },
 })
