@@ -1,0 +1,12 @@
+[Theme]
+Current=hyprlock-mocha
+CursorTheme=Adwaita
+CursorSize=24
+
+[General]
+DisplayServer=x11
+InputMethod=
+
+[X11]
+DisplayCommand=/etc/sddm/scripts/Xsetup
+DisplayStopCommand=/etc/sddm/scripts/Xstop

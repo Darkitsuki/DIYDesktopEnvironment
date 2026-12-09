@@ -1,0 +1,11 @@
+[SddmGreeterTheme]
+Name=Hyprlock Mocha
+Type=sddm-theme
+Description=1:1 replica of DIYDesktopEnvironment hyprlock (Catppuccin Mocha & Electric Blue)
+License=MIT
+Version=1.0
+Theme-Id=hyprlock-mocha
+Theme-API=2.0
+MainScript=Main.qml
+ConfigFile=theme.conf
+QtVersion=6
