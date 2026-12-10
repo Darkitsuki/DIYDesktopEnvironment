@@ -5,6 +5,7 @@ import { execAsync } from "ags/process"
 import GLib from "gi://GLib?version=2.0"
 import { homeDir } from "../services/config"
 import { refreshAudioDevices, updateMic, updateSpeaker } from "../services/audio"
+import { updateFanBoost } from "../services/fan"
 import Header from "./Header"
 import SystemStats from "./SystemStats"
 import QuickToggles from "./QuickToggles"
@@ -267,6 +268,7 @@ export default function QuickSettings() {
       refreshAudioDevices()
       updateSpeaker()
       updateMic()
+      updateFanBoost()
     }
   })
 

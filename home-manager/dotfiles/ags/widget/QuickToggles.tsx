@@ -15,6 +15,7 @@ import {
   cyclePowerProfile,
 } from "../services/network"
 import { hdr, toggleHdr } from "../services/hdr"
+import { fanBoost, formatFanRpm, toggleFanBoost } from "../services/fan"
 import {
   dnd,
   toggleDnd,
@@ -178,6 +179,22 @@ export default function QuickToggles() {
             }
             lockScreen()
           }}
+        />
+      </box>
+
+      {/* Row 5: Full-Width Max Fan Boost */}
+      <box spacing={8} hexpand>
+        <ToggleCard
+          icon="󰈐"
+          title="Max Fan"
+          subtitle={fanBoost.as((f) => {
+            if (!f.available) return "Unavailable"
+            const rpm = formatFanRpm(f.fan1Rpm, f.fan2Rpm)
+            if (f.active) return rpm ? `Max · ${rpm}` : "Full Speed"
+            return rpm ? `Auto · ${rpm}` : "Auto (BIOS)"
+          })}
+          active={fanBoost.as((f) => f.active)}
+          onPrimaryClick={toggleFanBoost}
         />
       </box>
     </box>
