@@ -259,7 +259,7 @@ Rectangle {
             result.push({
                 id: id,
                 active: id === root.activeWorkspaceId,
-                populated: wsObj !== null || clients.length > 0,
+                populated: clients.length > 0,
                 urgent: wsObj ? wsObj.urgent : false,
                 clients: clients,
                 icons: root.compactIconsForClients(clients),
@@ -535,25 +535,6 @@ Rectangle {
                         Behavior on color {
                             CAnim { kind: "effects" }
                         }
-                    }
-                }
-
-                Rectangle {
-                    anchors.horizontalCenter: parent.horizontalCenter
-                    anchors.bottom: parent.bottom
-                    anchors.bottomMargin: 2
-                    width: 4
-                    height: 2
-                    radius: 1
-                    opacity: (wsPill.isPopulated && !wsPill.isActive && !wsPill.hasIcons) ? 1.0 : 0.0
-                    color: wsPill.isUrgent ? Theme.red : (wsPill.hovered ? Theme.accent : Theme.subtext0)
-
-                    Behavior on opacity {
-                        Anim { kind: "effectsFast" }
-                    }
-
-                    Behavior on color {
-                        CAnim { kind: "effects" }
                     }
                 }
 
