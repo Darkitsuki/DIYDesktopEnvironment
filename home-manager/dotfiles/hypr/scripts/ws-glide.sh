@@ -6,7 +6,7 @@ if [[ ! "$target" =~ ^[1-9][0-9]*$ ]]; then
     exit 1
 fi
 
-STEP_DELAY="${WS_GLIDE_STEP_DELAY:-0.075}"
+STEP_DELAY="${WS_GLIDE_STEP_DELAY:-0.105}"
 PID_FILE="/tmp/hypr-ws-glide-${UID}.pid"
 
 if [[ -f "$PID_FILE" ]]; then

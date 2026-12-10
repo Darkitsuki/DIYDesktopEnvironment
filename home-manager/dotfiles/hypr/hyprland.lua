@@ -254,9 +254,9 @@ hl.animation({ leaf = "layersIn",      enabled = true,  speed = 2.5,  bezier = "
 hl.animation({ leaf = "layersOut",     enabled = true,  speed = 2.2,  bezier = "oneUiGlide", style = "popin 88%" })
 hl.animation({ leaf = "fadeLayersIn",  enabled = true,  speed = 2.4,  bezier = "oneUiGlide" })
 hl.animation({ leaf = "fadeLayersOut", enabled = true,  speed = 2.2,  bezier = "oneUiGlide" })
-hl.animation({ leaf = "workspaces",    enabled = true,  speed = 8.0,  bezier = "oneUiGlide", style = "slide" })
-hl.animation({ leaf = "workspacesIn",  enabled = true,  speed = 8.0,  bezier = "oneUiGlide", style = "slide" })
-hl.animation({ leaf = "workspacesOut", enabled = true,  speed = 8.0,  bezier = "oneUiGlide", style = "slide" })
+hl.animation({ leaf = "workspaces",    enabled = true,  speed = 6.0,  bezier = "oneUiGlide", style = "slide" })
+hl.animation({ leaf = "workspacesIn",  enabled = true,  speed = 6.0,  bezier = "oneUiGlide", style = "slide" })
+hl.animation({ leaf = "workspacesOut", enabled = true,  speed = 6.0,  bezier = "oneUiGlide", style = "slide" })
 hl.animation({ leaf = "zoomFactor",    enabled = true,  speed = 2.6,  bezier = "oneUiGlide" })
 
 -- See https://wiki.hypr.land/Configuring/Layouts/Dwindle-Layout/ for more
