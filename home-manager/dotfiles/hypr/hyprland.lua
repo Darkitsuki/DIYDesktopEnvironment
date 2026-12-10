@@ -291,6 +291,7 @@ hl.config({
         vrr                     = 0,
         session_lock_xray       = true,
         session_lock_blur       = true,
+        initial_workspace_tracking = 2,
     },
 })
 

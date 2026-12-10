@@ -1093,7 +1093,38 @@ PanelWindow {
     function activateAppItem(item) {
         if (!item || !item.entry)
             return;
-        item.entry.execute();
+        const entry = item.entry;
+        const rawCmd = entry.command;
+        if (rawCmd && rawCmd.length > 0) {
+            const wsId = (Hyprland.focusedWorkspace && Hyprland.focusedWorkspace.id > 0)
+                ? Hyprland.focusedWorkspace.id
+                : 0;
+            const shellQuote = s => "'" + String(s).replace(/'/g, "'\\''") + "'";
+            const luaEscape = s => String(s)
+                .replace(/\\/g, "\\\\")
+                .replace(/"/g, "\\\"")
+                .replace(/\r/g, "")
+                .replace(/\n/g, "\\n");
+
+            const argv = [];
+            if (entry.runInTerminal)
+                argv.push("kitty", "-e");
+            for (let i = 0; i < rawCmd.length; i++)
+                argv.push(String(rawCmd[i]));
+
+            let cmdStr = argv.map(shellQuote).join(" ");
+            const workDir = entry.workingDirectory ? String(entry.workingDirectory).trim() : "";
+            if (workDir.length > 0)
+                cmdStr = "cd " + shellQuote(workDir) + " && " + cmdStr;
+
+            const escapedCmd = luaEscape(cmdStr);
+            if (wsId > 0)
+                Hyprland.dispatch("hl.dsp.exec_cmd(\"" + escapedCmd + "\", { workspace = \"" + wsId + " silent\" })");
+            else
+                Hyprland.dispatch("hl.dsp.exec_cmd(\"" + escapedCmd + "\")");
+        } else {
+            entry.execute();
+        }
         if (!root.windowPinned)
             close();
     }
