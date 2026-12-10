@@ -254,9 +254,9 @@ hl.animation({ leaf = "layersIn",      enabled = true,  speed = 2.5,  bezier = "
 hl.animation({ leaf = "layersOut",     enabled = true,  speed = 2.2,  bezier = "oneUiGlide", style = "popin 88%" })
 hl.animation({ leaf = "fadeLayersIn",  enabled = true,  speed = 2.4,  bezier = "oneUiGlide" })
 hl.animation({ leaf = "fadeLayersOut", enabled = true,  speed = 2.2,  bezier = "oneUiGlide" })
-hl.animation({ leaf = "workspaces",    enabled = true,  speed = 3.0,  bezier = "oneUiGlide", style = "slide" })
-hl.animation({ leaf = "workspacesIn",  enabled = true,  speed = 3.0,  bezier = "oneUiGlide", style = "slide" })
-hl.animation({ leaf = "workspacesOut", enabled = true,  speed = 3.0,  bezier = "oneUiGlide", style = "slide" })
+hl.animation({ leaf = "workspaces",    enabled = true,  speed = 8.0,  bezier = "oneUiGlide", style = "slide" })
+hl.animation({ leaf = "workspacesIn",  enabled = true,  speed = 8.0,  bezier = "oneUiGlide", style = "slide" })
+hl.animation({ leaf = "workspacesOut", enabled = true,  speed = 8.0,  bezier = "oneUiGlide", style = "slide" })
 hl.animation({ leaf = "zoomFactor",    enabled = true,  speed = 2.6,  bezier = "oneUiGlide" })
 
 -- See https://wiki.hypr.land/Configuring/Layouts/Dwindle-Layout/ for more
@@ -389,7 +389,7 @@ hl.bind(mainMod .. " + SHIFT + J", hl.dsp.window.move({ direction = "down" }))
 -- Move active window to a workspace with mainMod + SHIFT + [0-9]
 for i = 1, 10 do
     local key = i % 10 -- 10 maps to key 0
-    hl.bind(mainMod .. " + " .. key,             hl.dsp.focus({ workspace = i}))
+    hl.bind(mainMod .. " + " .. key,             hl.dsp.exec_cmd("~/.config/hypr/scripts/ws-glide.sh " .. i))
     hl.bind(mainMod .. " + SHIFT + " .. key,     hl.dsp.window.move({ workspace = i }))
 end
 

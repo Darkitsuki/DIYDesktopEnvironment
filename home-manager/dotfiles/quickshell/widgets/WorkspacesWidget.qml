@@ -1,5 +1,6 @@
 pragma ComponentBehavior: Bound
 
+import Quickshell
 import Quickshell.Io
 import Quickshell.Hyprland
 import QtQuick
@@ -271,10 +272,14 @@ Rectangle {
     function switchWorkspace(target) {
         if (root.wsPopout)
             root.wsPopout.closeImmediate();
-        if (typeof target === "number")
-            Hyprland.dispatch("hl.dsp.focus({ workspace = " + target + " })");
-        else
+        if (typeof target === "number") {
+            if (Theme.homeDir !== "")
+                Quickshell.execDetached([Theme.homeDir + "/.config/hypr/scripts/ws-glide.sh", String(target)]);
+            else
+                Hyprland.dispatch("hl.dsp.focus({ workspace = " + target + " })");
+        } else {
             Hyprland.dispatch("hl.dsp.focus({ workspace = \"" + target + "\" })");
+        }
     }
 
     function toggleScratchpad() {
