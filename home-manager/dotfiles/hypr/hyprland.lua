@@ -188,7 +188,7 @@ hl.config({
         resize_on_border = true,
 
         -- Please see https://wiki.hypr.land/Configuring/Advanced-and-Cool/Tearing/ before you turn this on
-        allow_tearing = true,
+        allow_tearing = false,
 
         layout = "dwindle",
     },
@@ -629,9 +629,8 @@ hl.window_rule({
 })
 
 hl.window_rule({
-    name = "steam-games-immediate-tearing",
+    name = "steam-games-smooth",
     match = { class = "^(steam_app_.*|gamescope|\\.gamescope-wrapped|.*\\.exe)$" },
-    immediate = true,
     no_blur = true,
     no_anim = true,
     no_shadow = true,
