@@ -636,6 +636,11 @@ hl.window_rule({
     no_shadow = true,
 })
 
+-- Route newly opened Steam game windows to Steam's active or recently closed workspace
+require("steam-ws-follow").apply({
+    tray_grace_sec = 90,
+})
+
 hl.window_rule({
   name = "nautilus-default-float",
   match = { class = "^(org\\.gnome\\.Nautilus)$" },
