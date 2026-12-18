@@ -1090,6 +1090,22 @@ PanelWindow {
             close();
     }
 
+    function isSteamDesktopEntry(entry, rawCmd) {
+        const steamIds = { "steam": true, "steam-native": true, "steam-runtime": true };
+        const idRaw = entry && entry.id ? String(entry.id).trim().toLowerCase() : "";
+        const idBase = idRaw.replace(/\.desktop$/, "");
+        if (idBase.length > 0 && steamIds[idBase])
+            return true;
+        if (rawCmd && rawCmd.length > 0) {
+            const cmd0 = String(rawCmd[0]).trim();
+            const slash = cmd0.lastIndexOf("/");
+            const base = (slash >= 0 ? cmd0.slice(slash + 1) : cmd0).toLowerCase();
+            if (base.length > 0 && steamIds[base])
+                return true;
+        }
+        return false;
+    }
+
     function activateAppItem(item) {
         if (!item || !item.entry)
             return;
@@ -1099,6 +1115,8 @@ PanelWindow {
             const wsId = (Hyprland.focusedWorkspace && Hyprland.focusedWorkspace.id > 0)
                 ? Hyprland.focusedWorkspace.id
                 : 0;
+            if (wsId > 0 && isSteamDesktopEntry(entry, rawCmd))
+                Hyprland.dispatch("function() local ok, m = pcall(require, \"steam-ws-follow\"); if ok and m.note_steam_launch then m.note_steam_launch(" + wsId + ") end end");
             const shellQuote = s => "'" + String(s).replace(/'/g, "'\\''") + "'";
             const luaEscape = s => String(s)
                 .replace(/\\/g, "\\\\")

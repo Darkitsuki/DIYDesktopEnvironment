@@ -14,6 +14,7 @@ M.GAME_CLASS_PATTERNS = {
 }
 
 M.DEFAULT_TRAY_GRACE_SEC = 90
+M.DEFAULT_LAUNCH_TTL_SEC = 45
 
 local function regular_ws_id(ws)
     if ws == nil then
@@ -33,7 +34,7 @@ function M.is_steam_window(win)
     if win == nil or type(win.class) ~= "string" then
         return false
     end
-    return win.class == "steam"
+    return win.class:lower() == "steam"
 end
 
 function M.is_game_class(cls, patterns)
@@ -80,6 +81,7 @@ end
 function M.create_tracker(opts)
     opts = opts or {}
     local tray_grace_sec = opts.tray_grace_sec or M.DEFAULT_TRAY_GRACE_SEC
+    local launch_ttl_sec = opts.launch_ttl_sec or M.DEFAULT_LAUNCH_TTL_SEC
     local patterns = opts.game_class_patterns or M.GAME_CLASS_PATTERNS
     local now_fn = opts.now or os.time
     local get_windows_fn = opts.get_windows or function() return {} end
@@ -88,8 +90,25 @@ function M.create_tracker(opts)
     local tracker = {
         last_steam_ws = nil,
         last_steam_closed_at = nil,
+        pending_steam_launch = nil,
         tray_grace_sec = tray_grace_sec,
+        launch_ttl_sec = launch_ttl_sec,
     }
+
+    function tracker:note_steam_launch(ws_id)
+        if type(ws_id) ~= "number" or ws_id <= 0 then
+            return nil
+        end
+        self.pending_steam_launch = {
+            ws = ws_id,
+            at = now_fn(),
+        }
+        return self.pending_steam_launch
+    end
+
+    function tracker:clear_pending_steam_launch()
+        self.pending_steam_launch = nil
+    end
 
     function tracker:seed()
         local ws_id = M.find_steam_workspace(get_windows_fn())
@@ -106,6 +125,23 @@ function M.create_tracker(opts)
         end
 
         if M.is_steam_window(win) then
+            local pending = self.pending_steam_launch
+            if pending and type(pending.ws) == "number" and pending.ws > 0 and type(pending.at) == "number" then
+                local elapsed = now_fn() - pending.at
+                if elapsed >= 0 and elapsed <= self.launch_ttl_sec then
+                    local win_ws = regular_ws_id(win.workspace)
+                    self.last_steam_ws = pending.ws
+                    self.last_steam_closed_at = nil
+                    if win_ws ~= pending.ws then
+                        move_silent_fn(win, pending.ws)
+                        return pending.ws
+                    end
+                    return nil
+                else
+                    self.pending_steam_launch = nil
+                end
+            end
+
             local ws_id = regular_ws_id(win.workspace)
             if ws_id then
                 self.last_steam_ws = ws_id
@@ -154,6 +190,9 @@ function M.create_tracker(opts)
         end
         local ws_id = regular_ws_id(target_ws) or regular_ws_id(win.workspace)
         if ws_id then
+            if self.pending_steam_launch and ws_id ~= self.pending_steam_launch.ws then
+                self.pending_steam_launch = nil
+            end
             self.last_steam_ws = ws_id
             self.last_steam_closed_at = nil
         end
@@ -191,12 +230,26 @@ local function cleanup_subs()
     active_subs = {}
 end
 
+function M.note_steam_launch(ws_id)
+    if M._tracker then
+        return M._tracker:note_steam_launch(ws_id)
+    end
+    return nil
+end
+
+function M.clear_pending_steam_launch()
+    if M._tracker then
+        M._tracker:clear_pending_steam_launch()
+    end
+end
+
 function M.apply(cfg)
     cfg = cfg or {}
     cleanup_subs()
 
     local tracker = M.create_tracker({
         tray_grace_sec = cfg.tray_grace_sec or M.DEFAULT_TRAY_GRACE_SEC,
+        launch_ttl_sec = cfg.launch_ttl_sec or M.DEFAULT_LAUNCH_TTL_SEC,
         game_class_patterns = cfg.game_class_patterns or M.GAME_CLASS_PATTERNS,
         now = os.time,
         get_windows = function()

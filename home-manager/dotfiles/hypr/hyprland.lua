@@ -639,6 +639,7 @@ hl.window_rule({
 -- Route newly opened Steam game windows to Steam's active or recently closed workspace
 require("steam-ws-follow").apply({
     tray_grace_sec = 90,
+    launch_ttl_sec = 45,
 })
 
 hl.window_rule({
