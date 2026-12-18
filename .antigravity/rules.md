@@ -36,6 +36,14 @@ Load domain rules from `$HOME/.config/.antigravity/rules/` only when editing tha
 - **Design Language:** **Catppuccin Mocha + Electric Blue** palette, `Colloid-Catppuccin-Dark` icons across GTK3/GTK4/xsettingsd with `QT_QPA_PLATFORMTHEME=gtk3` in `quickshell.service`, and **One UI glide** deceleration (`oneUiGlide`).
 - **Authoritative Styling Sources:** Do not guess or hardcode spacing, pill/bar heights, corner radii, animation durations, or blur parameters; inspect the authoritative source (`quickshell/Theme.qml`, `hypr/hyprland.lua`, or `ags/style.css`) before modifying UI styling.
 
+## Portability & No-Hardcoding Rules
+
+- **No Personal / Machine Hardcoding:** Never hardcode personal usernames, literal `/home/<user>` paths, hostnames, storage/SD-card UUIDs, or `/run/media/<user>/...` mount paths in tracked code, QML, TSX, Lua, SDDM, or scripts. Always resolve via `$HOME`, `XDG_CONFIG_HOME`, `Quickshell.env("HOME")`, or `machine-config.env` variables (e.g., `DIY_SCRIPTS_DIR`, `DIY_SD_CARD_MOUNT`, `DIY_PRIMARY_MONITOR`, `DIY_EXTERNAL_MONITOR`).
+- **No Distro-Specific FHS Paths:** Avoid hardcoding `/usr/bin/...`, `/usr/local/bin/...`, or `/usr/share/...` in new or modified UI code, scripts, and user systemd units. Resolve executables via `PATH` (or env vars) and provide NixOS-compatible fallbacks where system paths are unavoidable (e.g., check `/run/opengl-driver/share/glvnd/...` alongside `/usr/share/glvnd/...`).
+- **Graceful Degradation for Optional Helpers:** Any UI widget or script calling optional/hardware-specific helpers (`diy-fan-boost`, `diy-hotspot`, `rclone-*` units, DDC/CI) MUST feature-detect availability and hide or degrade cleanly when absent instead of failing or logging errors.
+- **Keep UI Core Pure (No Nix Interpolation in UI Source):** Keep QML, TSX, CSS, and Lua files free of Nix `${pkgs.*}` interpolation so the same files stay usable on both NixOS (via Home Manager / Flakes) and non-NixOS distros (Arch/Fedora).
+- **Legacy Exception Rule:** Do not perform unrequested sweeping refactors of existing legacy hardcoded lines outside the current task's scope; enforce this standard strictly on all newly added or modified lines.
+
 ## Token-Saving Execution Rules
 
 - **Targeted Reads Only:** Use `codesearch` / `grep -rn` to locate symbols first, then read minimal line ranges (`StartLine`/`EndLine`). Never run full-tree scans or read `node_modules/`, `@girs/`, caches, or binary state.
@@ -53,7 +61,7 @@ Load domain rules from `$HOME/.config/.antigravity/rules/` only when editing tha
 After any authorized edit inside `$HOME/.config`:
 1. **Run Domain Validation:** Execute the subsystem's syntax/lint/service checks first.
 2. **Scoped Staging Only:** Run `git -C "$HOME/.config" add <explicit-paths>`. NEVER run `git add -A` or `git add .` (preserves unstaged local overrides such as `btop/btop.conf`, `pavucontrol.ini`, or machine-local `home-manager/flake.nix`).
-3. **Secret & Size Gate:** Confirm `git -C "$HOME/.config" diff --cached` contains zero secrets, tokens, or files `>= 10 MiB`.
+3. **Secret, Portability & Size Gate:** Confirm `git -C "$HOME/.config" diff --cached` contains zero secrets, tokens, files `>= 10 MiB`, or newly hardcoded personal/machine/FHS paths.
 4. **Conventional Commit & Push:**
    ```bash
    git -C "$HOME/.config" commit -m "<type>(<scope>): <summary>"
