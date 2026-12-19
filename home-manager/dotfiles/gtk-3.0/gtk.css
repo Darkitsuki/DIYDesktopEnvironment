@@ -47,44 +47,46 @@
 @import url("../../.cache/diy-theme/gtk-colors.css");
 
 /* Top-Level Containers */
-window,
-window.background,
-window:backdrop,
-dialog,
-dialog:backdrop,
-messagedialog,
+window.filechooser,
+window.filechooser.background,
+window.filechooser:backdrop,
+dialog.filechooser,
+dialog.filechooser:backdrop,
+messagedialog.filechooser,
 filechooser,
 filechooser:backdrop,
 filechooser > box,
 filechooser paned > box,
 filechooser stack,
 filechooser revealer,
-.background,
-.background:backdrop {
+filechooser .background,
+filechooser .background:backdrop {
   background-color: @theme_bg_color;
   background-image: none;
   color: @theme_fg_color;
   font-size: 13px;
 }
 
-*:focus {
+filechooser *:focus,
+window.filechooser *:focus,
+dialog.filechooser *:focus {
   outline: none;
   -gtk-outline-radius: 6px;
 }
 
-scrolledwindow,
-scrolledwindow.frame,
-scrolledwindow > border,
-frame,
-frame > border,
-viewport,
-viewport.frame {
+filechooser scrolledwindow,
+filechooser scrolledwindow.frame,
+filechooser scrolledwindow > border,
+filechooser frame,
+filechooser frame > border,
+filechooser viewport,
+filechooser viewport.frame {
   background-color: @theme_bg_color;
   border: none;
 }
 
-paned > separator,
-separator {
+filechooser paned > separator,
+filechooser separator {
   background-color: alpha(@surface0, 0.7);
   background-image: none;
   min-width: 1px;
@@ -92,10 +94,18 @@ separator {
 }
 
 /* Compact Headerbar */
-headerbar,
-headerbar:backdrop,
-.titlebar,
-.titlebar:backdrop {
+filechooser headerbar,
+filechooser headerbar:backdrop,
+filechooser .titlebar,
+filechooser .titlebar:backdrop,
+window.filechooser headerbar,
+window.filechooser headerbar:backdrop,
+window.filechooser .titlebar,
+window.filechooser .titlebar:backdrop,
+dialog.filechooser headerbar,
+dialog.filechooser headerbar:backdrop,
+dialog.filechooser .titlebar,
+dialog.filechooser .titlebar:backdrop {
   background-color: @headerbar_bg_color;
   background-image: none;
   color: @theme_fg_color;
@@ -105,16 +115,28 @@ headerbar:backdrop,
   padding: 2px 6px;
 }
 
-button,
-button:backdrop,
-button.toggle,
-togglebutton,
-headerbar button,
-headerbar button:backdrop,
-headerbar button.toggle,
-headerbar togglebutton,
-.titlebar button,
-.titlebar button.toggle {
+filechooser button,
+filechooser button:backdrop,
+filechooser button.toggle,
+filechooser togglebutton,
+filechooser headerbar button,
+filechooser headerbar button:backdrop,
+filechooser headerbar button.toggle,
+filechooser headerbar togglebutton,
+filechooser .titlebar button,
+filechooser .titlebar button.toggle,
+window.filechooser headerbar button,
+window.filechooser headerbar button:backdrop,
+window.filechooser headerbar button.toggle,
+window.filechooser headerbar togglebutton,
+window.filechooser .titlebar button,
+window.filechooser .titlebar button.toggle,
+dialog.filechooser headerbar button,
+dialog.filechooser headerbar button:backdrop,
+dialog.filechooser headerbar button.toggle,
+dialog.filechooser headerbar togglebutton,
+dialog.filechooser .titlebar button,
+dialog.filechooser .titlebar button.toggle {
   background-color: alpha(@surface0, 0.75);
   background-image: none;
   color: @theme_fg_color;
@@ -127,45 +149,65 @@ headerbar togglebutton,
   -gtk-icon-shadow: none;
 }
 
-button:hover,
-button.toggle:hover,
-togglebutton:hover,
-headerbar button:hover,
-headerbar button.toggle:hover,
-headerbar togglebutton:hover {
+filechooser button:hover,
+filechooser button.toggle:hover,
+filechooser togglebutton:hover,
+filechooser headerbar button:hover,
+filechooser headerbar button.toggle:hover,
+filechooser headerbar togglebutton:hover,
+window.filechooser headerbar button:hover,
+window.filechooser headerbar button.toggle:hover,
+window.filechooser headerbar togglebutton:hover,
+dialog.filechooser headerbar button:hover,
+dialog.filechooser headerbar button.toggle:hover,
+dialog.filechooser headerbar togglebutton:hover {
   background-color: @surface1;
   background-image: none;
   color: @theme_fg_color;
 }
 
-button:active,
-button:checked,
-button.toggle:checked,
-togglebutton:checked,
-headerbar button.toggle:checked,
-headerbar togglebutton:checked {
+filechooser button:active,
+filechooser button:checked,
+filechooser button.toggle:checked,
+filechooser togglebutton:checked,
+filechooser headerbar button.toggle:checked,
+filechooser headerbar togglebutton:checked,
+window.filechooser headerbar button.toggle:checked,
+window.filechooser headerbar togglebutton:checked,
+dialog.filechooser headerbar button.toggle:checked,
+dialog.filechooser headerbar togglebutton:checked {
   background-color: alpha(@accent_color, 0.22);
   background-image: none;
   color: @accent_color;
   border-color: alpha(@accent_color, 0.55);
 }
 
-button.flat,
-button.flat:backdrop {
+filechooser button.flat,
+filechooser button.flat:backdrop,
+window.filechooser headerbar button.flat,
+window.filechooser headerbar button.flat:backdrop,
+dialog.filechooser headerbar button.flat,
+dialog.filechooser headerbar button.flat:backdrop {
   background-color: transparent;
   background-image: none;
   border-color: transparent;
 }
 
-button.flat:hover {
+filechooser button.flat:hover,
+window.filechooser headerbar button.flat:hover,
+dialog.filechooser headerbar button.flat:hover {
   background-color: alpha(@surface0, 0.75);
   border-color: transparent;
 }
 
-button.suggested-action,
-button.suggested-action:backdrop,
-headerbar button.suggested-action,
-headerbar button.suggested-action:backdrop {
+filechooser button.suggested-action,
+filechooser button.suggested-action:backdrop,
+filechooser headerbar button.suggested-action,
+filechooser headerbar button.suggested-action:backdrop,
+window.filechooser headerbar button.suggested-action,
+window.filechooser headerbar button.suggested-action:backdrop,
+dialog.filechooser headerbar button.suggested-action,
+dialog.filechooser headerbar button.suggested-action:backdrop {
   background-color: @theme_selected_bg_color;
   background-image: none;
   color: @theme_selected_fg_color;
@@ -173,16 +215,22 @@ headerbar button.suggested-action:backdrop {
   font-weight: 600;
 }
 
-button.suggested-action:hover,
-headerbar button.suggested-action:hover {
+filechooser button.suggested-action:hover,
+filechooser headerbar button.suggested-action:hover,
+window.filechooser headerbar button.suggested-action:hover,
+dialog.filechooser headerbar button.suggested-action:hover {
   background-color: #54a3ff;
   background-image: none;
   color: @theme_selected_fg_color;
 }
 
-button.suggested-action:disabled,
-headerbar button.suggested-action:disabled,
-button:disabled {
+filechooser button.suggested-action:disabled,
+filechooser headerbar button.suggested-action:disabled,
+filechooser button:disabled,
+window.filechooser headerbar button.suggested-action:disabled,
+window.filechooser headerbar button:disabled,
+dialog.filechooser headerbar button.suggested-action:disabled,
+dialog.filechooser headerbar button:disabled {
   background-color: alpha(@surface0, 0.35);
   background-image: none;
   color: @insensitive_fg_color;
@@ -190,11 +238,9 @@ button:disabled {
 }
 
 /* Compact Pathbar */
-pathbar,
-.path-bar,
 filechooser pathbar,
 filechooser .path-bar,
-toolbar {
+filechooser toolbar {
   background-color: @theme_bg_color;
   background-image: none;
   color: @theme_fg_color;
@@ -202,10 +248,6 @@ toolbar {
   padding: 3px 6px 2px 6px;
 }
 
-pathbar button,
-pathbar togglebutton,
-.path-bar button,
-.path-bar togglebutton,
 filechooser pathbar button,
 filechooser pathbar togglebutton,
 filechooser .path-bar button,
@@ -221,32 +263,28 @@ filechooser .path-bar togglebutton {
   box-shadow: none;
 }
 
-pathbar button.slider-button,
-.path-bar button.slider-button {
+filechooser pathbar button.slider-button,
+filechooser .path-bar button.slider-button {
   background-color: transparent;
   border-color: transparent;
   padding: 1px 4px;
 }
 
-pathbar button.slider-button:hover,
-.path-bar button.slider-button:hover {
+filechooser pathbar button.slider-button:hover,
+filechooser .path-bar button.slider-button:hover {
   background-color: alpha(@surface0, 0.75);
   color: @theme_fg_color;
 }
 
-pathbar button:hover,
-pathbar togglebutton:hover,
-.path-bar button:hover,
-.path-bar togglebutton:hover {
+filechooser pathbar button:hover,
+filechooser pathbar togglebutton:hover,
+filechooser .path-bar button:hover,
+filechooser .path-bar togglebutton:hover {
   background-color: @surface0;
   background-image: none;
   color: @theme_fg_color;
 }
 
-pathbar button:checked,
-pathbar togglebutton:checked,
-.path-bar button:checked,
-.path-bar togglebutton:checked,
 filechooser pathbar button:checked,
 filechooser pathbar togglebutton:checked,
 filechooser .path-bar button:checked,
@@ -259,10 +297,10 @@ filechooser .path-bar togglebutton:checked {
 }
 
 /* Compact Places Sidebar (Fits All Drives Without Clipping) */
-placessidebar,
-placessidebar:backdrop,
-placessidebar list,
-placessidebar viewport {
+filechooser placessidebar,
+filechooser placessidebar:backdrop,
+filechooser placessidebar list,
+filechooser placessidebar viewport {
   background-color: @headerbar_bg_color;
   background-image: none;
   color: @theme_fg_color;
@@ -270,7 +308,7 @@ placessidebar viewport {
   -gtk-icon-style: regular;
 }
 
-placessidebar row {
+filechooser placessidebar row {
   background-color: transparent;
   border-radius: 6px;
   min-height: 22px;
@@ -279,20 +317,20 @@ placessidebar row {
   color: @theme_fg_color;
 }
 
-button box,
-button > box,
-togglebutton box,
-togglebutton > box,
-placessidebar row box,
-placessidebar row > box,
-placessidebar row revealer {
+filechooser button box,
+filechooser button > box,
+filechooser togglebutton box,
+filechooser togglebutton > box,
+filechooser placessidebar row box,
+filechooser placessidebar row > box,
+filechooser placessidebar row revealer {
   background-color: transparent;
   background-image: none;
 }
 
-placessidebar row button,
-placessidebar row button.image-button,
-placessidebar row button.sidebar-button {
+filechooser placessidebar row button,
+filechooser placessidebar row button.image-button,
+filechooser placessidebar row button.sidebar-button {
   background-color: transparent;
   background-image: none;
   border: none;
@@ -304,26 +342,26 @@ placessidebar row button.sidebar-button {
   color: @theme_unfocused_fg_color;
 }
 
-placessidebar row button:hover {
+filechooser placessidebar row button:hover {
   background-color: alpha(@surface1, 0.75);
   color: @theme_fg_color;
 }
 
-placessidebar row:hover:not(:selected) {
+filechooser placessidebar row:hover:not(:selected) {
   background-color: alpha(@surface0, 0.7);
 }
 
-placessidebar row:selected,
-placessidebar row:selected:hover,
-placessidebar row:selected:backdrop {
+filechooser placessidebar row:selected,
+filechooser placessidebar row:selected:hover,
+filechooser placessidebar row:selected:backdrop {
   background-color: alpha(@accent_color, 0.22);
   color: @accent_color;
   font-weight: 600;
 }
 
 /* Compact File List & Column Headers */
-treeview.view,
-treeview.view:backdrop {
+filechooser treeview.view,
+filechooser treeview.view:backdrop {
   background-color: @theme_bg_color;
   background-image: none;
   color: @theme_fg_color;
@@ -331,22 +369,22 @@ treeview.view:backdrop {
   -gtk-icon-style: regular;
 }
 
-treeview.view:hover {
+filechooser treeview.view:hover {
   background-color: alpha(@surface0, 0.65);
 }
 
-treeview.view:selected,
-treeview.view:selected:focus,
-treeview.view:selected:backdrop {
+filechooser treeview.view:selected,
+filechooser treeview.view:selected:focus,
+filechooser treeview.view:selected:backdrop {
   background-color: alpha(@theme_selected_bg_color, 0.26);
   color: @theme_fg_color;
 }
 
-treeview.view header button,
-treeview.view header button:backdrop,
-treeview header button,
-treeview header button:backdrop,
-column-header button {
+filechooser treeview.view header button,
+filechooser treeview.view header button:backdrop,
+filechooser treeview header button,
+filechooser treeview header button:backdrop,
+filechooser column-header button {
   background-color: @theme_bg_color;
   background-image: none;
   color: @theme_unfocused_fg_color;
@@ -360,17 +398,17 @@ column-header button {
   font-weight: 600;
 }
 
-treeview.view header button:hover,
-treeview header button:hover {
+filechooser treeview.view header button:hover,
+filechooser treeview header button:hover {
   background-color: alpha(@surface0, 0.65);
   background-image: none;
   color: @theme_fg_color;
 }
 
 /* Compact Bottom Actionbar & Inputs */
-actionbar,
-actionbar:backdrop,
-actionbar > revealer > box {
+filechooser actionbar,
+filechooser actionbar:backdrop,
+filechooser actionbar > revealer > box {
   background-color: @headerbar_bg_color;
   background-image: none;
   color: @theme_fg_color;
@@ -378,10 +416,10 @@ actionbar > revealer > box {
   padding: 2px 6px;
 }
 
-entry,
-entry:backdrop,
-searchbar,
-searchbar > revealer > box {
+filechooser entry,
+filechooser entry:backdrop,
+filechooser searchbar,
+filechooser searchbar > revealer > box {
   background-color: @surface0;
   background-image: none;
   color: @theme_fg_color;
@@ -391,12 +429,12 @@ searchbar > revealer > box {
   padding: 2px 8px;
 }
 
-entry:focus {
+filechooser entry:focus {
   border-color: @accent_color;
 }
 
-combobox button,
-combobox box {
+filechooser combobox button,
+filechooser combobox box {
   background-color: @surface0;
   background-image: none;
   color: @theme_fg_color;
@@ -405,7 +443,7 @@ combobox box {
   padding: 1px 6px;
 }
 
-checkbutton check {
+filechooser checkbutton check {
   background-color: @surface0;
   background-image: none;
   border: 1px solid #585b70;
@@ -414,7 +452,7 @@ checkbutton check {
   min-height: 14px;
 }
 
-checkbutton check:checked {
+filechooser checkbutton check:checked {
   background-color: @theme_selected_bg_color;
   background-image: none;
   color: @theme_selected_fg_color;
@@ -422,12 +460,12 @@ checkbutton check:checked {
 }
 
 /* Compact GTK3 Context & Options Menus */
-menu,
-.menu,
-.context-menu,
-popover,
-popover.background,
-.popover {
+filechooser menu,
+filechooser .menu,
+filechooser .context-menu,
+filechooser popover,
+filechooser popover.background,
+filechooser .popover {
   background-color: @headerbar_bg_color;
   background-image: none;
   color: @theme_fg_color;
@@ -437,11 +475,11 @@ popover.background,
   box-shadow: 0 6px 18px rgba(17, 17, 27, 0.65);
 }
 
-menuitem,
-menu menuitem,
-.menu menuitem,
-.context-menu menuitem,
-popover modelbutton {
+filechooser menuitem,
+filechooser menu menuitem,
+filechooser .menu menuitem,
+filechooser .context-menu menuitem,
+filechooser popover modelbutton {
   background-color: transparent;
   background-image: none;
   color: @theme_fg_color;
@@ -453,33 +491,33 @@ popover modelbutton {
   -gtk-icon-shadow: none;
 }
 
-menuitem:hover,
-menuitem:selected,
-menu menuitem:hover,
-menu menuitem:selected,
-.menu menuitem:hover,
-.context-menu menuitem:hover,
-popover modelbutton:hover,
-popover modelbutton:selected {
+filechooser menuitem:hover,
+filechooser menuitem:selected,
+filechooser menu menuitem:hover,
+filechooser menu menuitem:selected,
+filechooser .menu menuitem:hover,
+filechooser .context-menu menuitem:hover,
+filechooser popover modelbutton:hover,
+filechooser popover modelbutton:selected {
   background-color: alpha(@accent_color, 0.22);
   background-image: none;
   color: @accent_color;
 }
 
-menuitem:disabled,
-menu menuitem:disabled,
-popover modelbutton:disabled {
+filechooser menuitem:disabled,
+filechooser menu menuitem:disabled,
+filechooser popover modelbutton:disabled {
   color: @insensitive_fg_color;
   background-color: transparent;
 }
 
-menuitem accelerator,
-menu menuitem accelerator {
+filechooser menuitem accelerator,
+filechooser menu menuitem accelerator {
   color: @theme_unfocused_fg_color;
 }
 
-menuitem check,
-menuitem radio {
+filechooser menuitem check,
+filechooser menuitem radio {
   background-color: @surface0;
   background-image: none;
   border: 1px solid #585b70;
@@ -487,32 +525,32 @@ menuitem radio {
   color: @theme_selected_fg_color;
 }
 
-menuitem check:checked,
-menuitem radio:checked {
+filechooser menuitem check:checked,
+filechooser menuitem radio:checked {
   background-color: @theme_selected_bg_color;
   background-image: none;
   border-color: @accent_color;
   color: @theme_selected_fg_color;
 }
 
-menu separator,
-menuitem separator {
+filechooser menu separator,
+filechooser menuitem separator {
   background-color: @surface0;
   min-height: 1px;
   margin: 3px 4px;
 }
 
-scrollbar,
-scrollbar trough {
+filechooser scrollbar,
+filechooser scrollbar trough {
   background-color: transparent;
   border: none;
 }
 
-scrollbar slider {
+filechooser scrollbar slider {
   background-color: alpha(@surface1, 0.8);
   border-radius: 999px;
 }
 
-scrollbar slider:hover {
+filechooser scrollbar slider:hover {
   background-color: @accent_color;
 }

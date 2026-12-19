@@ -35,6 +35,8 @@ Load domain rules from `$HOME/.config/.antigravity/rules/` only when editing tha
 
 - **Design Language:** **Catppuccin Mocha + Electric Blue** palette, `Colloid-Catppuccin-Dark` icons across GTK3/GTK4/xsettingsd with `QT_QPA_PLATFORMTHEME=gtk3` in `quickshell.service`, and **One UI glide** deceleration (`oneUiGlide`).
 - **Authoritative Styling Sources:** Do not guess or hardcode spacing, pill/bar heights, corner radii, animation durations, or blur parameters; inspect the authoritative source (`quickshell/Theme.qml`, `hypr/hyprland.lua`, or `ags/style.css`) before modifying UI styling.
+- **GTK CSS Scoping Invariant:** In `gtk-3.0/gtk.css` and `gtk-4.0/gtk.css`, only `@define-color` tokens and the Matugen `@import` may be global; every layout/geometry/surface rule (`padding`, `min-height`, `border`, `font-size`, widget selectors) MUST be scoped to a target container (e.g., `filechooser`, `.nautilus-window`) to prevent breaking complex GTK3/GTK4 apps (LibreOffice, GIMP, Inkscape, Pavucontrol).
+- **Session Qt Theming:** `uwsm/env` exports `QT_QPA_PLATFORMTHEME="${QT_QPA_PLATFORMTHEME:-gtk3}"` so Qt5/Qt6 apps inherit the active dark palette and `Colloid-Catppuccin-Dark` icons.
 
 ## Portability & No-Hardcoding Rules
 
