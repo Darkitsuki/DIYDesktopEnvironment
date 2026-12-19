@@ -13,7 +13,7 @@ Load domain rules from `$HOME/.config/.antigravity/rules/` only when editing tha
 | `home-manager/dotfiles/ags/` | `~/.config/ags` (`mkOutOfStoreSymlink`) | AGS v3 / Astal GTK4 + TS quick settings, audio/power menus, OSD, perf overlay |
 | `home-manager/dotfiles/waybar/` | `~/.config/waybar` (`mkOutOfStoreSymlink`) | Legacy status bar; MUST stay intact as rollback target |
 | `home-manager/dotfiles/kitty/` | `~/.config/kitty` (`mkOutOfStoreSymlink`) | Terminal (`JetBrainsMono Nerd Font`, cursor trail, iGPU frame pacing) |
-| `home-manager/dotfiles/gtk-3.0/`, `gtk-4.0/`, `xsettingsd/` | `~/.config/{gtk-3.0,gtk-4.0,xsettingsd}` (`mkOutOfStoreSymlink`) | GTK dark theme (`Adwaita:dark`), `Colloid-Catppuccin-Dark`, `Roboto 11` |
+| `home-manager/dotfiles/gtk-3.0/`, `gtk-4.0/`, `xsettingsd/` | `~/.config/{gtk-3.0,gtk-4.0,xsettingsd}` (`mkOutOfStoreSymlink`) | GTK dark theme (`Adwaita` + `prefer-dark`), `Colloid-Catppuccin-Dark`, `Roboto 11` |
 | `home-manager/dotfiles/xdg-desktop-portal/` | `~/.config/xdg-desktop-portal` (`mkOutOfStoreSymlink`) | `hyprland;gtk` portal routing and filechooser backend |
 | `home-manager/dotfiles/mangohud/MangoHud.conf` | `~/.config/mangohud/MangoHud.conf` (`mkOutOfStoreSymlink`) | Compact top-left Catppuccin Mocha game telemetry HUD (`Shift_R+F12`) |
 | `home-manager/dotfiles/brave-flags.conf` | `~/.config/brave-flags.conf` (`mkOutOfStoreSymlink`) | Ozone Wayland + VA-API zero-copy decode flags |
