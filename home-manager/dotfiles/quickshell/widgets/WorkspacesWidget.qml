@@ -239,16 +239,12 @@ Rectangle {
             if (!ws || ws.id <= 0)
                 continue;
             byId[ws.id] = ws;
-            if (!ws.monitor || ws.monitor.name === root.screenName)
-                ids[ws.id] = true;
+            ids[ws.id] = true;
         }
 
-        // Persistent workspaces 1..5 unless explicitly assigned to another monitor
-        for (let p = 1; p <= 5; p++) {
-            const existing = byId[p];
-            if (!existing || !existing.monitor || existing.monitor.name === root.screenName)
-                ids[p] = true;
-        }
+        // Persistent workspaces 1..5 across all monitors
+        for (let p = 1; p <= 5; p++)
+            ids[p] = true;
 
         const sortedIds = Object.keys(ids).map(k => parseInt(k, 10)).sort((a, b) => a - b);
         const result = [];
