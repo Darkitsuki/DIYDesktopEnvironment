@@ -5,6 +5,7 @@ import Quickshell.Wayland
 import QtQuick
 import QtQuick.Layouts
 import ".."
+import "../services"
 
 PanelWindow {
     id: root
@@ -106,6 +107,7 @@ PanelWindow {
                 }
 
                 WorkspacesWidget {
+                    visible: ShellConfig.showWorkspaces
                     screenName: root.modelData ? root.modelData.name : ""
                     wsPopout: workspacePopout
                 }
@@ -126,14 +128,19 @@ PanelWindow {
                 }
 
                 ClockWidget {
+                    visible: ShellConfig.showClock
                     popoutHost: barPopout
                 }
             }
         }
 
-        MprisWidget {
-            id: mediaIsland
-            modelData: root.modelData
+        LazyLoader {
+            id: mediaIslandLoader
+            active: ShellConfig.showMpris
+
+            MprisWidget {
+                modelData: root.modelData
+            }
         }
     }
 }

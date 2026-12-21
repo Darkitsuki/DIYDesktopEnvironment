@@ -1,11 +1,11 @@
 # Quickshell & Qt6 QML Rules (`home-manager/dotfiles/quickshell/`)
 
-Applies when editing `shell.qml`, `Theme.qml`, `qmldir`, or `widgets/*.qml`.
+Applies when editing `shell.qml`, `Theme.qml`, `qmldir`, `services/*.qml`, or `widgets/*.qml`.
 
 ## Qt6 / QtQuick Conventions
 
 - **Strict Component Scoping:** Begin widget files with `pragma ComponentBehavior: Bound` and declare `required property` on delegates (`BarWindow`, `BarPopoutHost`, `WorkspacePopout`, `WorkspacesWidget`, `LauncherPopup`, `SnippingOverlay`, `StatusCluster`, `TrayOverflowPopup`).
-- **Singleton Theme:** Define all colors, fonts, spacing, radii, and bar heights (`barHeight: 30`, `pillHeight: 28`, `radiusLg: 16`) in `Theme.qml` (`pragma Singleton`, registered via `qmldir`: `singleton Theme 1.0 Theme.qml`). Import via `import ".."` in `widgets/`. Never duplicate palette hex values when a `Theme.*` token fits.
+- **Singleton Theme & Services:** Define all colors, fonts, spacing, radii, and bar heights (`barHeight: 30`, `pillHeight: 28`, `radiusLg: 16`) in `Theme.qml` (`pragma Singleton`, registered via `qmldir`: `singleton Theme 1.0 Theme.qml`). Shared runtime singletons (`EnvConfig`, `ShellConfig`, `NetworkService`) live under `services/` (registered via `services/qmldir`) and are imported via `import "../services"` in `widgets/`. Never duplicate palette hex values when a `Theme.*` token fits or duplicate per-monitor subprocess polling when a shared singleton exists.
 - **No `eval`:** Keep arithmetic evaluation strictly parser-based (`evaluateExpression` in `LauncherPopup.qml`).
 
 ## Layer-Shell Namespaces & IPC Targets
@@ -44,7 +44,7 @@ Applies when editing `shell.qml`, `Theme.qml`, `qmldir`, or `widgets/*.qml`.
 ## Validation
 
 ```bash
-qmllint "$HOME/.config/home-manager/dotfiles/quickshell/shell.qml" "$HOME/.config/home-manager/dotfiles/quickshell/Theme.qml" "$HOME/.config/home-manager/dotfiles/quickshell/widgets/"*.qml
+qmllint "$HOME/.config/home-manager/dotfiles/quickshell/shell.qml" "$HOME/.config/home-manager/dotfiles/quickshell/Theme.qml" "$HOME/.config/home-manager/dotfiles/quickshell/services/"*.qml "$HOME/.config/home-manager/dotfiles/quickshell/widgets/"*.qml
 journalctl --user -u quickshell.service -n 50 --no-pager
 lsof /dev/nvidia* /dev/dri/renderD129 2>/dev/null | grep -i quickshell || true
 ```

@@ -1,0 +1,3 @@
+singleton EnvConfig 1.0 EnvConfig.qml
+singleton ShellConfig 1.0 ShellConfig.qml
+singleton NetworkService 1.0 NetworkService.qml

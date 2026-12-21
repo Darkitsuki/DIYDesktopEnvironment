@@ -9,6 +9,7 @@ import Quickshell.Widgets
 import QtQuick
 import QtQuick.Layouts
 import ".."
+import "../services"
 
 RowLayout {
     id: root
@@ -16,7 +17,8 @@ RowLayout {
     required property var parentWindow
     required property var popoutHost
 
-    readonly property bool gdriveVisible: root.gdriveText.length > 0 && root.gdriveClass !== "disabled"
+    readonly property bool trayVisible: ShellConfig.showTray && trayRepeater.count > 0
+    readonly property bool gdriveVisible: ShellConfig.showGdrive && root.gdriveText.length > 0 && root.gdriveClass !== "disabled"
     readonly property bool driveOpen: root.popoutHost !== null
         && root.popoutHost.isOpen
         && root.popoutHost.activeKind === "drive"
@@ -99,191 +101,6 @@ RowLayout {
     Component.onCompleted: root.refreshFcitx()
 
     // -------------------------------------------------------------------------
-    // Network State (nmcli 5s poll + sysfs 2s speed poll)
-    // -------------------------------------------------------------------------
-    property string netType: "none"
-    property string netConnection: ""
-    property string netDevice: ""
-    property int netSignal: 0
-    property bool hotspotActive: false
-    property string hotspotSsid: ""
-    property real netRxBps: 0
-    property real netTxBps: 0
-    property double prevRxBytes: -1
-    property double prevTxBytes: -1
-    property string prevNetDevice: ""
-    property double prevSampleMs: 0
-
-    function formatNetSpeed(bps) {
-        if (bps < 1024)
-            return "0K";
-        const kbps = bps / 1024;
-        if (kbps < 1024)
-            return Math.round(kbps) + "K";
-        const mbps = kbps / 1024;
-        if (mbps < 10)
-            return mbps.toFixed(1) + "M";
-        if (mbps < 1024)
-            return Math.round(mbps) + "M";
-        const gbps = mbps / 1024;
-        return gbps.toFixed(1) + "G";
-    }
-
-    Process {
-        id: nmcliProcess
-        command: [
-            "sh", "-c",
-            "nmcli -t -f DEVICE,TYPE,STATE,CONNECTION device; echo '---DIY-HOTSPOT---'; sudo -n /usr/local/bin/diy-hotspot status 2>/dev/null || true; echo '---MODE---'; nmcli -t -f TYPE,UUID connection show --active | while IFS=: read -r t u; do if [ \"$t\" = \"802-11-wireless\" ]; then m=$(nmcli -g 802-11-wireless.mode connection show uuid \"$u\" 2>/dev/null || true); if [ \"$m\" = \"ap\" ]; then s=$(nmcli -g 802-11-wireless.ssid connection show uuid \"$u\" 2>/dev/null || true); printf 'ap:%s\\n' \"$s\"; break; fi; fi; done; echo '---SIG---'; nmcli -t -f ACTIVE,SIGNAL dev wifi | grep '^yes:' | head -n 1"
-        ]
-        stdout: StdioCollector {
-            onStreamFinished: {
-                const diySplit = text.split("---DIY-HOTSPOT---");
-                const modeSplit = (diySplit[1] || "").split("---MODE---");
-                const sigSplit = (modeSplit[1] || "").split("---SIG---");
-                const lines = (diySplit[0] || "").trim().split("\n");
-
-                let hsActive = false;
-                let hsSsid = "";
-                let hsIface = "ap0";
-                const diyRaw = (modeSplit[0] || "").trim();
-                if (diyRaw.indexOf("{") === 0) {
-                    try {
-                        const parsed = JSON.parse(diyRaw);
-                        hsActive = Boolean(parsed.active);
-                        hsSsid = (parsed.ssid || "").trim();
-                        if (parsed.iface)
-                            hsIface = parsed.iface.trim();
-                    } catch (e) {}
-                } else {
-                    const modeLine = (sigSplit[0] || "").trim();
-                    if (modeLine.indexOf("ap:") === 0) {
-                        hsActive = true;
-                        hsSsid = modeLine.slice(3).trim();
-                    }
-                }
-
-                let detectedType = "none";
-                let detectedConn = "";
-                let detectedDev = "";
-                for (let i = 0; i < lines.length; i++) {
-                    const parts = lines[i].split(":");
-                    if (parts.length < 4)
-                        continue;
-                    const devName = parts[0];
-                    const devType = parts[1];
-                    const devState = parts[2];
-                    const connName = parts.slice(3).join(":");
-                    if (devState === "connected") {
-                        if (devType === "wifi" && devName !== "ap0" && devName !== hsIface) {
-                            detectedType = "wifi";
-                            detectedConn = connName;
-                            detectedDev = devName;
-                            break;
-                        } else if (devType === "ethernet" && detectedType === "none") {
-                            detectedType = "ethernet";
-                            detectedConn = connName;
-                            detectedDev = devName;
-                        }
-                    }
-                }
-
-                if (detectedType === "none" && hsActive) {
-                    detectedType = "hotspot";
-                    detectedConn = hsSsid.length > 0 ? hsSsid : "Hotspot";
-                    detectedDev = hsIface;
-                }
-
-                let detectedSig = 0;
-                const sigLine = (sigSplit[1] || "").trim();
-                if (sigLine.indexOf("yes:") === 0) {
-                    const parsed = parseInt(sigLine.slice(4), 10);
-                    if (!isNaN(parsed))
-                        detectedSig = Math.max(0, Math.min(100, parsed));
-                }
-
-                root.hotspotActive = hsActive;
-                root.hotspotSsid = hsActive ? (hsSsid.length > 0 ? hsSsid : "Hotspot") : "";
-                root.netType = detectedType;
-                root.netConnection = detectedConn;
-                root.netDevice = detectedDev;
-                root.netSignal = (detectedType === "wifi") ? detectedSig : 0;
-
-                if (detectedType === "none" || detectedDev.length === 0) {
-                    root.netRxBps = 0;
-                    root.netTxBps = 0;
-                    root.prevRxBytes = -1;
-                    root.prevTxBytes = -1;
-                    root.prevNetDevice = "";
-                }
-            }
-        }
-    }
-
-    Timer {
-        interval: 5000
-        running: true
-        repeat: true
-        triggeredOnStart: true
-        onTriggered: {
-            if (!nmcliProcess.running)
-                nmcliProcess.running = true;
-        }
-    }
-
-    Process {
-        id: netSpeedProc
-        command: [
-            "sh", "-c",
-            "cat /sys/class/net/\"$1\"/statistics/rx_bytes /sys/class/net/\"$1\"/statistics/tx_bytes 2>/dev/null",
-            "sh", root.netDevice
-        ]
-        stdout: StdioCollector {
-            onStreamFinished: {
-                const lines = text.trim().split("\n");
-                if (lines.length < 2) {
-                    root.netRxBps = 0;
-                    root.netTxBps = 0;
-                    return;
-                }
-                const rx = parseFloat(lines[0]);
-                const tx = parseFloat(lines[1]);
-                const now = Date.now();
-                if (isNaN(rx) || isNaN(tx))
-                    return;
-
-                if (root.prevNetDevice === root.netDevice && root.prevRxBytes >= 0 && root.prevSampleMs > 0) {
-                    const dt = (now - root.prevSampleMs) / 1000.0;
-                    if (dt > 0.2) {
-                        const dRx = rx - root.prevRxBytes;
-                        const dTx = tx - root.prevTxBytes;
-                        root.netRxBps = dRx >= 0 ? (dRx / dt) : 0;
-                        root.netTxBps = dTx >= 0 ? (dTx / dt) : 0;
-                    }
-                } else {
-                    root.netRxBps = 0;
-                    root.netTxBps = 0;
-                }
-
-                root.prevNetDevice = root.netDevice;
-                root.prevRxBytes = rx;
-                root.prevTxBytes = tx;
-                root.prevSampleMs = now;
-            }
-        }
-    }
-
-    Timer {
-        interval: 2000
-        running: root.netType !== "none" && root.netDevice.length > 0
-        repeat: true
-        triggeredOnStart: true
-        onTriggered: {
-            if (!netSpeedProc.running)
-                netSpeedProc.running = true;
-        }
-    }
-
-    // -------------------------------------------------------------------------
     // Google Drive Sync State (waybar-gdrive-sync 4s poll)
     // -------------------------------------------------------------------------
     property string gdriveText: ""
@@ -292,7 +109,7 @@ RowLayout {
 
     Process {
         id: gdriveProcess
-        command: ["/home/HoaHung/.local/bin/waybar-gdrive-sync"]
+        command: [EnvConfig.scriptPath("waybar-gdrive-sync")]
         stdout: StdioCollector {
             onStreamFinished: {
                 const raw = text.trim();
@@ -316,7 +133,7 @@ RowLayout {
 
     Timer {
         interval: 4000
-        running: true
+        running: ShellConfig.showGdrive
         repeat: true
         triggeredOnStart: true
         onTriggered: {
@@ -379,7 +196,7 @@ RowLayout {
 
     Rectangle {
         id: trayAndDrivePill
-        visible: trayRepeater.count > 0 || root.gdriveVisible
+        visible: root.trayVisible || root.gdriveVisible
         implicitHeight: Theme.pillHeight
         implicitWidth: visible ? (trayRow.implicitWidth + Theme.spaceSm * 2) : 0
         radius: Theme.radiusLg
@@ -399,9 +216,14 @@ RowLayout {
             anchors.centerIn: parent
             spacing: Theme.spaceXs
 
-            Repeater {
-                id: trayRepeater
-                model: SystemTray.items
+            RowLayout {
+                id: trayItemsRow
+                visible: ShellConfig.showTray
+                spacing: Theme.spaceXs
+
+                Repeater {
+                    id: trayRepeater
+                    model: SystemTray.items
 
                 delegate: Rectangle {
                     id: trayItem
@@ -513,9 +335,10 @@ RowLayout {
                     }
                 }
             }
+            }
 
             Rectangle {
-                visible: trayRepeater.count > 0 && root.gdriveVisible
+                visible: root.trayVisible && root.gdriveVisible
                 implicitWidth: 1
                 implicitHeight: 14
                 color: Theme.surface1
@@ -569,7 +392,11 @@ RowLayout {
                             if (root.popoutHost)
                                 root.popoutHost.toggle("drive", driveBtn);
                         } else if (mouse.button === Qt.RightButton) {
-                            Quickshell.execDetached(["nautilus", "/run/media/HoaHung/08444857444849A0/Google Drive"]);
+                            const gdriveDir = EnvConfig.sdCardMount.length > 0
+                                ? (EnvConfig.sdCardMount + "/Google Drive")
+                                : EnvConfig.homeDir;
+                            if (gdriveDir.length > 0)
+                                Quickshell.execDetached(["nautilus", gdriveDir]);
                         }
                     }
 
@@ -587,23 +414,24 @@ RowLayout {
     // -------------------------------------------------------------------------
     Rectangle {
         id: quickSettingsCluster
+        visible: ShellConfig.showQuickSettings && (netSegment.visible || audioSegment.visible || batterySegment.visible)
 
         readonly property bool isLowBattery: root.hasBattery && !root.batteryCharging && root.batteryPct <= 15
         readonly property string netTooltipText: {
-            const speedSuffix = " · ↓" + root.formatNetSpeed(root.netRxBps) + "/s ↑" + root.formatNetSpeed(root.netTxBps) + "/s";
-            const hotspotSuffix = (root.hotspotActive && root.netType !== "hotspot")
-                ? " · Hotspot: " + (root.hotspotSsid.length > 0 ? root.hotspotSsid : "Active")
+            const speedSuffix = " · ↓" + NetworkService.formatNetSpeed(NetworkService.netRxBps) + "/s ↑" + NetworkService.formatNetSpeed(NetworkService.netTxBps) + "/s";
+            const hotspotSuffix = (NetworkService.hotspotActive && NetworkService.netType !== "hotspot")
+                ? " · Hotspot: " + (NetworkService.hotspotSsid.length > 0 ? NetworkService.hotspotSsid : "Active")
                 : "";
-            if (root.netType === "hotspot") {
-                const name = root.netConnection.length > 0 ? root.netConnection : "Hotspot";
+            if (NetworkService.netType === "hotspot") {
+                const name = NetworkService.netConnection.length > 0 ? NetworkService.netConnection : "Hotspot";
                 return "Hotspot: " + name + speedSuffix;
             }
-            if (root.netType === "wifi") {
-                const name = root.netConnection.length > 0 ? root.netConnection : "Wi-Fi";
-                return name + " (" + root.netSignal + "%)" + hotspotSuffix + speedSuffix;
+            if (NetworkService.netType === "wifi") {
+                const name = NetworkService.netConnection.length > 0 ? NetworkService.netConnection : "Wi-Fi";
+                return name + " (" + NetworkService.netSignal + "%)" + hotspotSuffix + speedSuffix;
             }
-            if (root.netType === "ethernet")
-                return (root.netConnection.length > 0 ? root.netConnection : "Ethernet") + hotspotSuffix + speedSuffix;
+            if (NetworkService.netType === "ethernet")
+                return (NetworkService.netConnection.length > 0 ? NetworkService.netConnection : "Ethernet") + hotspotSuffix + speedSuffix;
             return "Disconnected";
         }
 
@@ -657,7 +485,8 @@ RowLayout {
             // Wi-Fi / Network Icon + Live Speed
             Item {
                 id: netSegment
-                implicitWidth: netRow.implicitWidth
+                visible: ShellConfig.showNetwork
+                implicitWidth: visible ? netRow.implicitWidth : 0
                 implicitHeight: Theme.pillHeight
 
                 HoverHandler {
@@ -671,16 +500,16 @@ RowLayout {
 
                     WifiSignalIcon {
                         Layout.alignment: Qt.AlignVCenter
-                        netType: root.netType
-                        signal: root.netSignal
-                        hotspotActive: root.hotspotActive
+                        netType: NetworkService.netType
+                        signal: NetworkService.netSignal
+                        hotspotActive: NetworkService.hotspotActive
                     }
 
                     Text {
                         id: netSpeedLabel
-                        visible: root.netType !== "none"
+                        visible: NetworkService.netType !== "none"
                         Layout.alignment: Qt.AlignVCenter
-                        text: root.formatNetSpeed(Math.max(root.netRxBps, root.netTxBps)) + "/s"
+                        text: NetworkService.formatNetSpeed(Math.max(NetworkService.netRxBps, NetworkService.netTxBps)) + "/s"
                         font.family: Theme.fontFamily
                         font.pixelSize: Theme.fontSizeMd
                         font.weight: Font.Normal
@@ -737,7 +566,8 @@ RowLayout {
             // Audio Icon + %
             Item {
                 id: audioSegment
-                implicitWidth: audioLabel.implicitWidth
+                visible: ShellConfig.showAudio
+                implicitWidth: visible ? audioLabel.implicitWidth : 0
                 implicitHeight: Theme.pillHeight
 
                 Text {
@@ -787,7 +617,7 @@ RowLayout {
             // Battery Icon + %
             Item {
                 id: batterySegment
-                visible: root.hasBattery
+                visible: ShellConfig.showBattery && root.hasBattery
                 implicitWidth: visible ? batteryLabel.implicitWidth : 0
                 implicitHeight: Theme.pillHeight
 

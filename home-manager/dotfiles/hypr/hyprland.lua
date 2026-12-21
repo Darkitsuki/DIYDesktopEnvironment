@@ -717,5 +717,5 @@ hl.config({
   },
 })
 
--- HyprMod managed settings
-require("hyprland-gui")
+-- HyprMod managed settings (optional)
+pcall(require, "hyprland-gui")
