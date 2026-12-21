@@ -1,5 +1,6 @@
 pragma ComponentBehavior: Bound
 
+import Quickshell.Widgets
 import QtQuick
 import QtQuick.Layouts
 import "../../.."
@@ -54,15 +55,14 @@ ColumnLayout {
         }
     }
 
-    // Unified flat preference card
-    Rectangle {
+    // Unified flat preference card (ClippingRectangle prevents square child-row corner bleed)
+    ClippingRectangle {
+        id: card
         Layout.fillWidth: true
         implicitHeight: rowsCol.implicitHeight
         radius: 12
         color: Theme.surfaceTranslucent
-        border.width: Theme.borderWidth
-        border.color: Theme.glassBorder
-        clip: true
+        antialiasing: true
 
         ColumnLayout {
             id: rowsCol
@@ -70,6 +70,17 @@ ColumnLayout {
             anchors.right: parent.right
             anchors.top: parent.top
             spacing: 0
+        }
+
+        // Crisp 1px hairline border drawn above clipped child rows
+        Rectangle {
+            anchors.fill: parent
+            radius: card.radius
+            color: "transparent"
+            border.width: Theme.borderWidth
+            border.color: Theme.glassBorder
+            enabled: false
+            z: 2
         }
     }
 }
