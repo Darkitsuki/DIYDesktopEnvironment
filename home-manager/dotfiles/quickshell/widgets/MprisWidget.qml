@@ -1192,7 +1192,7 @@ PanelWindow {
                                             if (mouse.button === Qt.RightButton)
                                                 root.cycleAudioSink();
                                             else
-                                                Quickshell.execDetached(["ags", "toggle", "audio-menu"]);
+                                                Quickshell.execDetached(["quickshell", "ipc", "call", "popups", "toggleAudioMenu"]);
                                         }
                                     }
                                 }

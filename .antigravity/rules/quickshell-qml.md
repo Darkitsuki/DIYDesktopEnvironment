@@ -23,6 +23,7 @@ Applies when editing `shell.qml`, `Theme.qml`, `qmldir`, `services/*.qml`, or `w
 | `AudioMenuPopup.qml` | `quickshell-audio-menu` | `WlrLayer.Overlay`, `ExclusionMode.Ignore` |
 | `PowerMenuPopup.qml` | `quickshell-power-menu` | `WlrLayer.Overlay`, `ExclusionMode.Ignore` |
 | `OsdOverlay.qml` | `quickshell-osd` | `WlrLayer.Overlay`, `ExclusionMode.Ignore`, click-through |
+| `PerfOverlay.qml` | `quickshell-perf-overlay` | `WlrLayer.Overlay`, `ExclusionMode.Ignore`, click-through |
 | `SnippingOverlay.qml` | `quickshell-snipping` | `WlrLayer.Overlay`, `ExclusionMode.Ignore` |
 | `RightEdgeRail.qml` | `quickshell-edge-right` | `WlrLayer.Top`, `ExclusionMode.Ignore` |
 | `BottomEdgeDock.qml` | `quickshell-edge-bottom` | `WlrLayer.Top`, `ExclusionMode.Ignore` |
@@ -31,7 +32,7 @@ Applies when editing `shell.qml`, `Theme.qml`, `qmldir`, `services/*.qml`, or `w
   - `target: "launcher"` -> `openApps()`, `openClipboard()`, `toggle()`
   - `target: "wallpaper"` -> `open()`, `close()`, `toggle()`
   - `target: "settings"` -> `open(tab)` (`network`, `sound`, `display`, `power`, `appearance`, `hyprland`), `close()`, `toggle()`
-  - `target: "popups"` -> `toggleQuickSettings()`, `toggleAudioMenu()`, `togglePowerMenu()`, `closeAll()`, `showOsd(kind, value, muted)`, `showVolume()`, `showMic()`, `showBrightness()`
+  - `target: "popups"` -> `toggleQuickSettings()`, `toggleAudioMenu()`, `togglePowerMenu()`, `togglePerfOverlay()`, `closeAll()`, `showOsd(kind, value, muted)`, `showVolume()`, `showMic()`, `showBrightness()`
   - `target: "snipping"` -> `open()`, `close()`, `toggle()`
   - `target: "edges"` -> `toggleRight()`, `toggleBottom()`, `closeAll()`
   - Preserve method signatures; `hyprland.lua` binds invoke `quickshell ipc call <target> <method>`.

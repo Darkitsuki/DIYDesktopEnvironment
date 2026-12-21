@@ -469,9 +469,9 @@ RowLayout {
 
             onClicked: function(mouse) {
                 if (mouse.button === Qt.LeftButton) {
-                    Quickshell.execDetached(["ags", "toggle", "quick-settings"]);
+                    Quickshell.execDetached(["quickshell", "ipc", "call", "popups", "toggleQuickSettings"]);
                 } else if (mouse.button === Qt.RightButton) {
-                    Quickshell.execDetached(["ags", "toggle", "power-menu"]);
+                    Quickshell.execDetached(["quickshell", "ipc", "call", "popups", "togglePowerMenu"]);
                 }
             }
         }
@@ -592,9 +592,9 @@ RowLayout {
 
                     onClicked: function(mouse) {
                         if (mouse.button === Qt.LeftButton) {
-                            Quickshell.execDetached(["ags", "toggle", "quick-settings"]);
+                            Quickshell.execDetached(["quickshell", "ipc", "call", "popups", "toggleQuickSettings"]);
                         } else if (mouse.button === Qt.RightButton) {
-                            Quickshell.execDetached(["ags", "toggle", "audio-menu"]);
+                            Quickshell.execDetached(["quickshell", "ipc", "call", "popups", "toggleAudioMenu"]);
                         } else if (mouse.button === Qt.MiddleButton && root.audioSink && root.audioSink.audio) {
                             root.audioSink.audio.muted = !root.audioSink.audio.muted;
                         }

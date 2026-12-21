@@ -96,6 +96,10 @@ ShellRoot {
         id: osdOverlay
     }
 
+    PerfOverlay {
+        id: perfOverlay
+    }
+
     Item {
         id: snippingController
 
@@ -578,6 +582,10 @@ ShellRoot {
 
         function showBrightness(): void {
             osdOverlay.showBrightness();
+        }
+
+        function togglePerfOverlay(): void {
+            perfOverlay.toggle();
         }
     }
 

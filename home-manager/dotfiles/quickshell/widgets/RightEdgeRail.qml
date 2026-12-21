@@ -229,7 +229,7 @@ PanelWindow {
                                         if (mouse.button === Qt.LeftButton && root.audioSink && root.audioSink.audio) {
                                             root.audioSink.audio.muted = !root.audioSink.audio.muted;
                                         } else if (mouse.button === Qt.RightButton) {
-                                            Quickshell.execDetached(["ags", "toggle", "audio-menu"]);
+                                            Quickshell.execDetached(["quickshell", "ipc", "call", "popups", "toggleAudioMenu"]);
                                             root.closeNow();
                                         }
                                     }
@@ -291,7 +291,7 @@ PanelWindow {
                                     hoverEnabled: true
                                     cursorShape: Qt.PointingHandCursor
                                     onClicked: {
-                                        Quickshell.execDetached(["ags", "toggle", "quick-settings"]);
+                                        Quickshell.execDetached(["quickshell", "ipc", "call", "popups", "toggleQuickSettings"]);
                                         root.closeNow();
                                     }
                                 }
@@ -383,7 +383,7 @@ PanelWindow {
                                     hoverEnabled: true
                                     cursorShape: Qt.PointingHandCursor
                                     onClicked: {
-                                        Quickshell.execDetached(["ags", "toggle", "power-menu"]);
+                                        Quickshell.execDetached(["quickshell", "ipc", "call", "popups", "togglePowerMenu"]);
                                         root.closeNow();
                                     }
                                 }
