@@ -296,14 +296,24 @@ Flickable {
                     ? description
                     : pageRoot.fallbackTitle(rawKey, keyLabel, dispatcher, arg);
 
-                let subtitle = dispatcher;
-                if (arg.length > 0)
-                    subtitle += " · " + arg;
-                if (submap.length > 0)
-                    subtitle += " · submap: " + submap;
+                // Suppress purely numeric Hyprland-Lua internal callback IDs
+                const meaningfulArg = (arg.length > 0 && !/^\d+$/.test(arg)) ? arg : "";
+                let subtitle = "";
+                if (description.length > 0) {
+                    if (meaningfulArg.length > 0)
+                        subtitle = dispatcher.length > 0 ? (dispatcher + " · " + meaningfulArg) : meaningfulArg;
+                    if (submap.length > 0)
+                        subtitle = subtitle.length > 0 ? (subtitle + " · submap: " + submap) : ("submap: " + submap);
+                } else {
+                    subtitle = dispatcher;
+                    if (meaningfulArg.length > 0)
+                        subtitle = subtitle.length > 0 ? (subtitle + " · " + meaningfulArg) : meaningfulArg;
+                    if (submap.length > 0)
+                        subtitle = subtitle.length > 0 ? (subtitle + " · submap: " + submap) : ("submap: " + submap);
+                }
 
-                const category = pageRoot.classifyBinding(rawKey, dispatcher, description, arg);
-                const searchText = (title + " " + comboText + " " + rawKey + " " + dispatcher + " " + arg + " " + submap + " " + category).toLowerCase();
+                const category = pageRoot.classifyBinding(rawKey, dispatcher, description, meaningfulArg);
+                const searchText = (title + " " + comboText + " " + rawKey + " " + dispatcher + " " + meaningfulArg + " " + submap + " " + category).toLowerCase();
 
                 results.push({
                     title: title,
