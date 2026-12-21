@@ -362,6 +362,7 @@ hl.bind(mainMod .. " + SHIFT + V", hl.dsp.exec_cmd("quickshell ipc call launcher
 hl.bind(mainMod .. " + F", hl.dsp.window.fullscreen("0"))
 hl.bind(mainMod .. " + R", hl.dsp.exec_cmd("quickshell ipc call launcher openApps"), { description = "Quickshell: App & command palette" })
 hl.bind(mainMod .. " + W", hl.dsp.exec_cmd("quickshell ipc call wallpaper toggle"), { description = "Quickshell: Wallpaper & Theme picker" })
+hl.bind(mainMod .. " + I", hl.dsp.exec_cmd("quickshell ipc call settings toggle"), { description = "Quickshell: Toggle Control Center" })
 hl.bind(mainMod .. " + P", hl.dsp.window.pseudo())
 hl.bind(mainMod .. " + J", hl.dsp.layout("togglesplit"))    -- dwindle only
 
@@ -540,6 +541,15 @@ local quickshellWallpaperBlur = hl.layer_rule({
     animation = "popin 86%",
 })
 quickshellWallpaperBlur:set_enabled(true)
+
+local quickshellControlCenterBlur = hl.layer_rule({
+    name = "quickshell-control-center-blur",
+    match = { namespace = "^quickshell-control-center$" },
+    blur = true,
+    ignore_alpha = 0.25,
+    animation = "popin 86%",
+})
+quickshellControlCenterBlur:set_enabled(true)
 
 local wofiNoAnim = hl.layer_rule({
     name = "wofi-no-anim",

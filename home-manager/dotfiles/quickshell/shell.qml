@@ -9,6 +9,7 @@ import Quickshell.Hyprland
 import Quickshell.Io
 import QtQuick
 import "widgets"
+import "widgets/controlcenter"
 
 ShellRoot {
     id: root
@@ -39,6 +40,10 @@ ShellRoot {
 
     WallpaperPicker {
         id: wallpaperPicker
+    }
+
+    ControlCenterWindow {
+        id: controlCenter
     }
 
     Item {
@@ -471,6 +476,22 @@ ShellRoot {
 
         function toggle(): void {
             wallpaperPicker.toggle();
+        }
+    }
+
+    IpcHandler {
+        target: "settings"
+
+        function open(tab: string): void {
+            controlCenter.open(tab);
+        }
+
+        function close(): void {
+            controlCenter.close();
+        }
+
+        function toggle(): void {
+            controlCenter.toggle();
         }
     }
 

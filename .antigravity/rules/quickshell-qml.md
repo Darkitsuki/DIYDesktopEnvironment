@@ -1,11 +1,11 @@
 # Quickshell & Qt6 QML Rules (`home-manager/dotfiles/quickshell/`)
 
-Applies when editing `shell.qml`, `Theme.qml`, `qmldir`, `services/*.qml`, or `widgets/*.qml`.
+Applies when editing `shell.qml`, `Theme.qml`, `qmldir`, `services/*.qml`, or `widgets/**/*.qml`.
 
 ## Qt6 / QtQuick Conventions
 
-- **Strict Component Scoping:** Begin widget files with `pragma ComponentBehavior: Bound` and declare `required property` on delegates (`BarWindow`, `BarPopoutHost`, `WorkspacePopout`, `WorkspacesWidget`, `LauncherPopup`, `SnippingOverlay`, `StatusCluster`, `TrayOverflowPopup`).
-- **Singleton Theme & Services:** Define all colors, fonts, spacing, radii, and bar heights (`barHeight: 30`, `pillHeight: 28`, `radiusLg: 16`) in `Theme.qml` (`pragma Singleton`, registered via `qmldir`: `singleton Theme 1.0 Theme.qml`). Shared runtime singletons (`EnvConfig`, `ShellConfig`, `NetworkService`) live under `services/` (registered via `services/qmldir`) and are imported via `import "../services"` in `widgets/`. Never duplicate palette hex values when a `Theme.*` token fits or duplicate per-monitor subprocess polling when a shared singleton exists.
+- **Strict Component Scoping:** Begin widget files with `pragma ComponentBehavior: Bound` and declare `required property` on delegates (`BarWindow`, `BarPopoutHost`, `WorkspacePopout`, `WorkspacesWidget`, `LauncherPopup`, `SnippingOverlay`, `StatusCluster`, `TrayOverflowPopup`, `ControlCenterWindow`).
+- **Singleton Theme & Services:** Define all colors, fonts, spacing, radii, and bar heights (`barHeight: 30`, `pillHeight: 28`, `radiusLg: 16`) in `Theme.qml` (`pragma Singleton`, registered via `qmldir`: `singleton Theme 1.0 Theme.qml`). Shared runtime singletons (`EnvConfig`, `ShellConfig`, `NetworkService`, `ThemeHyprService`) live under `services/` (registered via `services/qmldir`) and are imported via `import "../services"` in `widgets/`. Never duplicate palette hex values when a `Theme.*` token fits or duplicate per-monitor subprocess polling when a shared singleton exists.
 - **No `eval`:** Keep arithmetic evaluation strictly parser-based (`evaluateExpression` in `LauncherPopup.qml`).
 
 ## Layer-Shell Namespaces & IPC Targets
@@ -18,6 +18,7 @@ Applies when editing `shell.qml`, `Theme.qml`, `qmldir`, `services/*.qml`, or `w
 | `MprisWidget.qml` | `quickshell-media-island` | `WlrLayer.Top`, `ExclusionMode.Ignore` |
 | `LauncherPopup.qml` | `quickshell-launcher` | `WlrLayer.Overlay`, `ExclusionMode.Ignore` |
 | `WallpaperPicker.qml` | `quickshell-wallpaper` | `WlrLayer.Overlay`, `ExclusionMode.Ignore` |
+| `ControlCenterWindow.qml` | `quickshell-control-center` | `WlrLayer.Overlay`, `ExclusionMode.Ignore` |
 | `SnippingOverlay.qml` | `quickshell-snipping` | `WlrLayer.Overlay`, `ExclusionMode.Ignore` |
 | `RightEdgeRail.qml` | `quickshell-edge-right` | `WlrLayer.Top`, `ExclusionMode.Ignore` |
 | `BottomEdgeDock.qml` | `quickshell-edge-bottom` | `WlrLayer.Top`, `ExclusionMode.Ignore` |
@@ -25,6 +26,7 @@ Applies when editing `shell.qml`, `Theme.qml`, `qmldir`, `services/*.qml`, or `w
 - **`IpcHandler` Targets in `shell.qml`:**
   - `target: "launcher"` -> `openApps()`, `openClipboard()`, `toggle()`
   - `target: "wallpaper"` -> `open()`, `close()`, `toggle()`
+  - `target: "settings"` -> `open(tab)`, `close()`, `toggle()`
   - `target: "snipping"` -> `open()`, `close()`, `toggle()`
   - `target: "edges"` -> `toggleRight()`, `toggleBottom()`, `closeAll()`
   - Preserve method signatures; `hyprland.lua` binds invoke `quickshell ipc call <target> <method>`.
@@ -44,7 +46,7 @@ Applies when editing `shell.qml`, `Theme.qml`, `qmldir`, `services/*.qml`, or `w
 ## Validation
 
 ```bash
-qmllint "$HOME/.config/home-manager/dotfiles/quickshell/shell.qml" "$HOME/.config/home-manager/dotfiles/quickshell/Theme.qml" "$HOME/.config/home-manager/dotfiles/quickshell/services/"*.qml "$HOME/.config/home-manager/dotfiles/quickshell/widgets/"*.qml
+/usr/lib/qt6/bin/qmllint "$HOME/.config/home-manager/dotfiles/quickshell/shell.qml" "$HOME/.config/home-manager/dotfiles/quickshell/Theme.qml" "$HOME/.config/home-manager/dotfiles/quickshell/services/"*.qml "$HOME/.config/home-manager/dotfiles/quickshell/widgets/"*.qml "$HOME/.config/home-manager/dotfiles/quickshell/widgets/controlcenter/"*.qml "$HOME/.config/home-manager/dotfiles/quickshell/widgets/controlcenter/pages/"*.qml
 journalctl --user -u quickshell.service -n 50 --no-pager
 lsof /dev/nvidia* /dev/dri/renderD129 2>/dev/null | grep -i quickshell || true
 ```
