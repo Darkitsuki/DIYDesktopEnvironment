@@ -6,7 +6,10 @@ import QtQuick.Layouts
 import ".."
 import "../.."
 import "../../services"
+// Required so Quickshell's VFS indexes pages/ and ../components/ for dynamic Loader.setSource()
+// qmllint disable unused-imports
 import "pages"
+// qmllint enable unused-imports
 
 Scope {
     id: root
@@ -16,83 +19,90 @@ Scope {
     property bool searchVisible: false
     property string searchQuery: ""
 
-    readonly property var navSections: [
+    readonly property var tabs: [
         {
+            id: "network",
             category: "CONNECTIVITY",
-            items: [
-                {
-                    id: "network",
-                    icon: "󰤨",
-                    label: "Network & Bluetooth",
-                    keywords: "network wifi wi-fi bluetooth hotspot nmtui wireless internet devices"
-                }
-            ]
+            icon: "󰤨",
+            label: "Network & Bluetooth",
+            pageFile: "NetworkBluetoothPage.qml",
+            keywords: "network wifi wi-fi bluetooth hotspot nmtui wireless internet devices"
         },
         {
+            id: "sound",
             category: "HARDWARE",
-            items: [
-                {
-                    id: "sound",
-                    icon: "󰕾",
-                    label: "Sound",
-                    keywords: "sound audio volume speaker output input microphone mic mixer pavucontrol"
-                },
-                {
-                    id: "display",
-                    icon: "󰍹",
-                    label: "Display & Graphics",
-                    keywords: "display monitor screen brightness backlight ddc hdr gpu nvidia d3cold graphics"
-                },
-                {
-                    id: "power",
-                    icon: "󰁹",
-                    label: "Power & Thermal",
-                    keywords: "power battery thermal cpu temp profile performance balanced saver fan boost cooling lock suspend logout reboot shutdown"
-                }
-            ]
+            icon: "󰕾",
+            label: "Sound",
+            pageFile: "SoundPage.qml",
+            keywords: "sound audio volume speaker output input microphone mic mixer pavucontrol"
         },
         {
+            id: "display",
+            category: "HARDWARE",
+            icon: "󰍹",
+            label: "Display & Graphics",
+            pageFile: "DisplayGraphicsPage.qml",
+            keywords: "display monitor screen brightness backlight ddc hdr gpu nvidia d3cold graphics"
+        },
+        {
+            id: "power",
+            category: "HARDWARE",
+            icon: "󰁹",
+            label: "Power & Thermal",
+            pageFile: "PowerThermalPage.qml",
+            keywords: "power battery thermal cpu temp profile performance balanced saver fan boost cooling lock suspend logout reboot shutdown"
+        },
+        {
+            id: "appearance",
             category: "DESKTOP",
-            items: [
-                {
-                    id: "appearance",
-                    icon: "󰏘",
-                    label: "Appearance & Shell",
-                    keywords: "appearance theme matugen catppuccin wallpaper bar modules workspaces clock mpris tray opacity dark gtk"
-                }
-            ]
+            icon: "󰏘",
+            label: "Appearance & Shell",
+            pageFile: "AppearancePage.qml",
+            keywords: "appearance theme matugen catppuccin wallpaper bar modules workspaces clock mpris tray opacity dark gtk"
         },
         {
+            id: "hyprland",
             category: "SYSTEM",
-            items: [
-                {
-                    id: "hyprland",
-                    icon: "󰒓",
-                    label: "Hyprland & System",
-                    keywords: "hyprland compositor gaps rounding opacity blur hyprmod cloud sync rclone"
-                }
-            ]
+            icon: "󰒓",
+            label: "Hyprland & System",
+            pageFile: "HyprlandSystemPage.qml",
+            keywords: "hyprland compositor gaps rounding opacity blur hyprmod cloud sync rclone"
         }
     ]
 
-    readonly property var allTabIds: ["network", "sound", "display", "power", "appearance", "hyprland"]
+    readonly property var navSections: {
+        const sections = [];
+        const byCategory = {};
+        for (let i = 0; i < root.tabs.length; i++) {
+            const tab = root.tabs[i];
+            if (!byCategory[tab.category]) {
+                const section = {
+                    category: tab.category,
+                    items: []
+                };
+                byCategory[tab.category] = section;
+                sections.push(section);
+            }
+            byCategory[tab.category].items.push(tab);
+        }
+        return sections;
+    }
+
+    function findTab(tabId) {
+        const candidate = (tabId || "").trim().toLowerCase();
+        for (let i = 0; i < root.tabs.length; i++) {
+            if (root.tabs[i].id === candidate)
+                return root.tabs[i];
+        }
+        return root.tabs[0];
+    }
 
     function normalizeTab(tab) {
-        const candidate = (tab || "").trim().toLowerCase();
-        if (root.allTabIds.indexOf(candidate) !== -1)
-            return candidate;
-        return "appearance";
+        return root.findTab(tab).id;
     }
 
     function activeTabLabel() {
-        for (let i = 0; i < root.navSections.length; i++) {
-            const items = root.navSections[i].items;
-            for (let j = 0; j < items.length; j++) {
-                if (items[j].id === root.activeTab)
-                    return items[j].label;
-            }
-        }
-        return "Appearance & Shell";
+        return root.findTab(root.activeTab).label;
     }
 
     function itemMatchesSearch(item) {
@@ -157,8 +167,11 @@ Scope {
             visible: true
 
             onVisibleChanged: {
-                if (!win.visible && root.isOpen)
-                    root.close();
+                if (!win.visible) {
+                    pageLoader.source = "";
+                    if (root.isOpen)
+                        root.close();
+                }
             }
 
             Rectangle {
@@ -521,80 +534,56 @@ Scope {
                             color: Theme.glassBorder
                         }
 
-                        // Lazy-loaded active page stack
+                        // Registry-driven dynamic page loader
                         Item {
                             Layout.fillWidth: true
                             Layout.fillHeight: true
                             clip: true
 
-                            LazyTransitionLoader {
-                                id: networkPageLoader
+                            Loader {
+                                id: pageLoader
                                 anchors.fill: parent
-                                shouldBeActive: root.activeTab === "network"
+                                opacity: 0.0
 
-                                sourceComponent: Component {
-                                    NetworkBluetoothPage {
-                                        closeWindow: function() { root.close(); }
-                                    }
+                                Anim {
+                                    id: fadeInAnim
+                                    target: pageLoader
+                                    property: "opacity"
+                                    from: 0.0
+                                    to: 1.0
+                                    kind: "effectsFast"
                                 }
-                            }
 
-                            LazyTransitionLoader {
-                                id: soundPageLoader
-                                anchors.fill: parent
-                                shouldBeActive: root.activeTab === "sound"
-
-                                sourceComponent: Component {
-                                    SoundPage {
-                                        closeWindow: function() { root.close(); }
+                                function loadActivePage(): void {
+                                    if (!root.isOpen) {
+                                        fadeInAnim.stop();
+                                        pageLoader.source = "";
+                                        return;
                                     }
-                                }
-                            }
-
-                            LazyTransitionLoader {
-                                id: displayPageLoader
-                                anchors.fill: parent
-                                shouldBeActive: root.activeTab === "display"
-
-                                sourceComponent: Component {
-                                    DisplayGraphicsPage {
+                                    const tab = root.findTab(root.activeTab);
+                                    fadeInAnim.stop();
+                                    pageLoader.opacity = 0.0;
+                                    pageLoader.setSource(Qt.resolvedUrl("pages/" + tab.pageFile), {
                                         closeWindow: function() { root.close(); }
+                                    });
+                                }
+
+                                onLoaded: fadeInAnim.restart()
+                                Component.onCompleted: pageLoader.loadActivePage()
+                                Component.onDestruction: pageLoader.source = ""
+
+                                Connections {
+                                    target: root
+
+                                    function onActiveTabChanged() {
+                                        pageLoader.loadActivePage();
                                     }
-                                }
-                            }
 
-                            LazyTransitionLoader {
-                                id: powerPageLoader
-                                anchors.fill: parent
-                                shouldBeActive: root.activeTab === "power"
-
-                                sourceComponent: Component {
-                                    PowerThermalPage {
-                                        closeWindow: function() { root.close(); }
-                                    }
-                                }
-                            }
-
-                            LazyTransitionLoader {
-                                id: appearancePageLoader
-                                anchors.fill: parent
-                                shouldBeActive: root.activeTab === "appearance"
-
-                                sourceComponent: Component {
-                                    AppearancePage {
-                                        closeWindow: function() { root.close(); }
-                                    }
-                                }
-                            }
-
-                            LazyTransitionLoader {
-                                id: hyprlandPageLoader
-                                anchors.fill: parent
-                                shouldBeActive: root.activeTab === "hyprland"
-
-                                sourceComponent: Component {
-                                    HyprlandSystemPage {
-                                        closeWindow: function() { root.close(); }
+                                    function onIsOpenChanged() {
+                                        if (!root.isOpen) {
+                                            fadeInAnim.stop();
+                                            pageLoader.source = "";
+                                        }
                                     }
                                 }
                             }
