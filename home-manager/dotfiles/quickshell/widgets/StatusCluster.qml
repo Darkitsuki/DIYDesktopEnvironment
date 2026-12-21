@@ -414,7 +414,7 @@ RowLayout {
     // -------------------------------------------------------------------------
     Rectangle {
         id: quickSettingsCluster
-        visible: ShellConfig.showQuickSettings && (netSegment.visible || audioSegment.visible || batterySegment.visible)
+        visible: ShellConfig.showQuickSettings && (ShellConfig.showNetwork || ShellConfig.showAudio || (ShellConfig.showBattery && root.hasBattery))
 
         readonly property bool isLowBattery: root.hasBattery && !root.batteryCharging && root.batteryPct <= 15
         readonly property string netTooltipText: {
