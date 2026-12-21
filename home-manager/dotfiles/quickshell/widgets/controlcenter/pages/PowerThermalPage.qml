@@ -5,6 +5,7 @@ import QtQuick.Layouts
 import "../.."
 import "../../.."
 import "../../../services"
+import "../components"
 
 Flickable {
     id: pageRoot
@@ -14,7 +15,7 @@ Flickable {
     property string armedAction: ""
 
     contentWidth: width
-    contentHeight: contentCol.implicitHeight + Theme.spaceMd * 2
+    contentHeight: contentCol.implicitHeight + 48
     clip: true
     boundsBehavior: Flickable.StopAtBounds
 
@@ -53,139 +54,71 @@ Flickable {
 
     ColumnLayout {
         id: contentCol
-        anchors.left: parent.left
-        anchors.right: parent.right
+        width: Math.min(parent.width - 48, 680)
+        anchors.horizontalCenter: parent.horizontalCenter
         anchors.top: parent.top
-        anchors.margins: Theme.spaceMd
-        spacing: Theme.spaceMd
+        anchors.topMargin: 24
+        spacing: 24
 
         // ---------------------------------------------------------------------
-        // 1. Battery & Thermal Summary
+        // 1. Battery & Thermal Group
         // ---------------------------------------------------------------------
-        Rectangle {
-            Layout.fillWidth: true
-            implicitHeight: summaryCardCol.implicitHeight + Theme.spaceMd * 2
-            radius: Theme.radiusMd
-            color: Theme.surfaceTranslucent
-            border.width: Theme.borderWidth
-            border.color: Theme.glassBorder
+        PrefGroup {
+            title: "Battery & Thermal"
+            description: "Live power supply and CPU package temperature telemetry."
 
-            ColumnLayout {
-                id: summaryCardCol
-                anchors.fill: parent
-                anchors.margins: Theme.spaceMd
-                spacing: Theme.spaceSm
+            PrefRow {
+                visible: PowerThermalService.batteryPresent
+                icon: "󰁹"
+                iconColor: PowerThermalService.batteryPercent <= 15 ? Theme.red : Theme.accent
+                title: "Battery"
+                subtitle: PowerThermalService.batteryStatus +
+                    (PowerThermalService.batteryWatts >= 0 ? (" · " + PowerThermalService.batteryWatts.toFixed(1) + " W") : "")
 
                 Text {
-                    text: "Battery & Thermal Summary"
-                    font.family: Theme.fontFamilySans
-                    font.pixelSize: Theme.fontSizeLg
+                    text: PowerThermalService.batteryPercent + "%"
+                    font.family: Theme.fontFamily
+                    font.pixelSize: Theme.fontSizeMd
                     font.weight: Font.DemiBold
-                    color: Theme.text
+                    color: PowerThermalService.batteryPercent <= 15 ? Theme.red : Theme.text
                 }
+            }
 
-                RowLayout {
-                    Layout.fillWidth: true
-                    spacing: Theme.spaceSm
+            PrefRow {
+                showDivider: PowerThermalService.batteryPresent
+                icon: "󰔏"
+                iconColor: PowerThermalService.cpuTempC >= 85
+                    ? Theme.red
+                    : (PowerThermalService.cpuTempC >= 70 ? Theme.yellow : Theme.accent)
+                title: "CPU Package Temperature"
+                subtitle: "Dynamic hwmon / thermal_zone sensor"
 
-                    // Battery tile (hidden cleanly on desktops without a battery)
-                    Rectangle {
-                        visible: PowerThermalService.batteryPresent
-                        Layout.fillWidth: true
-                        implicitHeight: 62
-                        radius: Theme.radiusMd
-                        color: Theme.surfaceElevated
-                        border.width: Theme.borderWidth
-                        border.color: Theme.glassBorder
-
-                        ColumnLayout {
-                            anchors.fill: parent
-                            anchors.margins: Theme.spaceSm
-                            spacing: 2
-
-                            Text {
-                                text: "󰁹 Battery"
-                                font.family: Theme.fontFamilySans
-                                font.pixelSize: Theme.fontSizeXs
-                                color: Theme.subtext0
-                            }
-
-                            Text {
-                                text: PowerThermalService.batteryPercent + "% · " + PowerThermalService.batteryStatus +
-                                    (PowerThermalService.batteryWatts >= 0 ? (" · " + PowerThermalService.batteryWatts.toFixed(1) + " W") : "")
-                                font.family: Theme.fontFamily
-                                font.pixelSize: Theme.fontSizeMd
-                                font.weight: Font.DemiBold
-                                color: PowerThermalService.batteryPercent <= 15 ? Theme.red : Theme.text
-                            }
-                        }
-                    }
-
-                    // CPU Temp tile
-                    Rectangle {
-                        Layout.fillWidth: true
-                        implicitHeight: 62
-                        radius: Theme.radiusMd
-                        color: Theme.surfaceElevated
-                        border.width: Theme.borderWidth
-                        border.color: Theme.glassBorder
-
-                        ColumnLayout {
-                            anchors.fill: parent
-                            anchors.margins: Theme.spaceSm
-                            spacing: 2
-
-                            Text {
-                                text: "󰔏 CPU Package"
-                                font.family: Theme.fontFamilySans
-                                font.pixelSize: Theme.fontSizeXs
-                                color: Theme.subtext0
-                            }
-
-                            Text {
-                                text: PowerThermalService.cpuTempC >= 0 ? (PowerThermalService.cpuTempC + " °C") : "Unavailable"
-                                font.family: Theme.fontFamily
-                                font.pixelSize: Theme.fontSizeMd
-                                font.weight: Font.DemiBold
-                                color: PowerThermalService.cpuTempC >= 85
-                                    ? Theme.red
-                                    : (PowerThermalService.cpuTempC >= 70 ? Theme.yellow : Theme.accent)
-                            }
-                        }
-                    }
+                Text {
+                    text: PowerThermalService.cpuTempC >= 0 ? (PowerThermalService.cpuTempC + " °C") : "Unavailable"
+                    font.family: Theme.fontFamily
+                    font.pixelSize: Theme.fontSizeMd
+                    font.weight: Font.DemiBold
+                    color: PowerThermalService.cpuTempC >= 85
+                        ? Theme.red
+                        : (PowerThermalService.cpuTempC >= 70 ? Theme.yellow : Theme.accent)
                 }
             }
         }
 
         // ---------------------------------------------------------------------
-        // 2. Power Profile Selector (powerprofilesctl)
+        // 2. Power Profile Group
         // ---------------------------------------------------------------------
-        Rectangle {
+        PrefGroup {
             visible: PowerThermalService.powerProfilesAvailable && PowerThermalService.availableProfiles.length > 0
-            Layout.fillWidth: true
-            implicitHeight: visible ? (profCardCol.implicitHeight + Theme.spaceMd * 2) : 0
-            radius: Theme.radiusMd
-            color: Theme.surfaceTranslucent
-            border.width: Theme.borderWidth
-            border.color: Theme.glassBorder
+            title: "Power Profile"
+            description: "Platform performance and efficiency mode via powerprofilesctl."
 
-            ColumnLayout {
-                id: profCardCol
-                anchors.fill: parent
-                anchors.margins: Theme.spaceMd
-                spacing: Theme.spaceSm
-
-                Text {
-                    text: "Power Profile"
-                    font.family: Theme.fontFamilySans
-                    font.pixelSize: Theme.fontSizeLg
-                    font.weight: Font.DemiBold
-                    color: Theme.text
-                }
+            PrefRow {
+                title: "Active Profile"
+                subtitle: pageRoot.profileLabel(PowerThermalService.activeProfile)
 
                 RowLayout {
-                    Layout.fillWidth: true
-                    spacing: Theme.spaceSm
+                    spacing: 6
 
                     Repeater {
                         model: PowerThermalService.availableProfiles
@@ -195,9 +128,9 @@ Flickable {
                             required property var modelData
                             readonly property bool selected: PowerThermalService.activeProfile === profBtn.modelData
 
-                            Layout.fillWidth: true
-                            implicitHeight: 40
-                            radius: Theme.radiusMd
+                            implicitWidth: profRowInner.implicitWidth + 20
+                            implicitHeight: 32
+                            radius: 8
                             opacity: PowerThermalService.profileBusy ? 0.6 : 1.0
                             scale: profMouse.pressed ? Theme.pressScale : 1.0
                             color: profBtn.selected
@@ -210,20 +143,21 @@ Flickable {
                             Behavior on color { CAnim { kind: "effectsFast" } }
 
                             RowLayout {
+                                id: profRowInner
                                 anchors.centerIn: parent
-                                spacing: 6
+                                spacing: 5
 
                                 Text {
                                     text: pageRoot.profileIcon(profBtn.modelData)
                                     font.family: Theme.fontFamily
-                                    font.pixelSize: Theme.fontSizeMd
+                                    font.pixelSize: Theme.fontSizeSm
                                     color: profBtn.selected ? Theme.accent : Theme.subtext1
                                 }
 
                                 Text {
                                     text: pageRoot.profileLabel(profBtn.modelData)
                                     font.family: Theme.fontFamilySans
-                                    font.pixelSize: Theme.fontSizeSm
+                                    font.pixelSize: 12
                                     font.weight: profBtn.selected ? Font.DemiBold : Font.Normal
                                     color: profBtn.selected ? Theme.accent : Theme.text
                                 }
@@ -244,183 +178,102 @@ Flickable {
         }
 
         // ---------------------------------------------------------------------
-        // 3. Cooling & Fan Control (Optional diy-fan-boost)
+        // 3. Cooling & Fan Group (Optional diy-fan-boost)
         // ---------------------------------------------------------------------
-        Rectangle {
+        PrefGroup {
             visible: EnvConfig.hasFanBoost
-            Layout.fillWidth: true
-            implicitHeight: visible ? (fanRow.implicitHeight + Theme.spaceMd * 2) : 0
-            radius: Theme.radiusMd
-            color: Theme.surfaceTranslucent
-            border.width: Theme.borderWidth
-            border.color: Theme.glassBorder
+            title: "Cooling & Fan"
+            description: "Override BIOS fan curve for maximum cooling airflow."
 
-            RowLayout {
-                id: fanRow
-                anchors.fill: parent
-                anchors.margins: Theme.spaceMd
-                spacing: Theme.spaceMd
-
-                ColumnLayout {
-                    Layout.fillWidth: true
-                    spacing: 2
-
-                    Text {
-                        text: "Cooling & Max Fan Boost"
-                        font.family: Theme.fontFamilySans
-                        font.pixelSize: Theme.fontSizeLg
-                        font.weight: Font.DemiBold
-                        color: Theme.text
-                    }
-
-                    Text {
-                        text: {
-                            if (!PowerThermalService.fanBoostAvailable)
-                                return "Hardware fan control unavailable";
-                            const mode = PowerThermalService.fanBoostEnabled ? "Max Fan Boost active" : "BIOS Auto fan curve";
-                            return PowerThermalService.fanRpmText.length > 0
-                                ? (mode + " · " + PowerThermalService.fanRpmText)
-                                : mode;
-                        }
-                        font.family: Theme.fontFamilySans
-                        font.pixelSize: Theme.fontSizeSm
-                        color: PowerThermalService.fanBoostEnabled ? Theme.accent : Theme.subtext0
-                    }
+            PrefRow {
+                icon: "󰈐"
+                iconColor: PowerThermalService.fanBoostEnabled ? Theme.accent : Theme.subtext1
+                title: "Max Fan Boost"
+                subtitle: {
+                    if (!PowerThermalService.fanBoostAvailable)
+                        return "Hardware fan control unavailable";
+                    const mode = PowerThermalService.fanBoostEnabled ? "Full-speed boost active" : "BIOS Auto fan curve";
+                    return PowerThermalService.fanRpmText.length > 0
+                        ? (mode + " · " + PowerThermalService.fanRpmText)
+                        : mode;
                 }
 
-                Rectangle {
-                    implicitWidth: 38
-                    implicitHeight: 20
-                    radius: Theme.radiusPill
-                    opacity: (!PowerThermalService.fanBoostAvailable || PowerThermalService.fanBoostBusy) ? 0.5 : 1.0
-                    color: PowerThermalService.fanBoostEnabled ? Theme.accent : Theme.surface1
-
-                    Behavior on color { CAnim { kind: "effectsFast" } }
-
-                    Rectangle {
-                        width: 16
-                        height: 16
-                        radius: Theme.radiusPill
-                        y: 2
-                        x: PowerThermalService.fanBoostEnabled ? 20 : 2
-                        color: PowerThermalService.fanBoostEnabled ? Theme.accentForeground : Theme.subtext1
-
-                        Behavior on x { Anim { kind: "spatialFast" } }
-                    }
-
-                    MouseArea {
-                        anchors.fill: parent
-                        enabled: PowerThermalService.fanBoostAvailable && !PowerThermalService.fanBoostBusy
-                        cursorShape: Qt.PointingHandCursor
-                        onClicked: PowerThermalService.toggleFanBoost()
-                    }
+                PrefSwitch {
+                    checked: PowerThermalService.fanBoostEnabled
+                    enabled: PowerThermalService.fanBoostAvailable
+                    busy: PowerThermalService.fanBoostBusy
+                    onToggled: PowerThermalService.toggleFanBoost()
                 }
             }
         }
 
         // ---------------------------------------------------------------------
-        // 4. Session Actions (Two-Step Inline Confirmation for Destructive Ops)
+        // 4. Session Actions Group (Inline 2-Step Confirmation)
         // ---------------------------------------------------------------------
-        Rectangle {
-            Layout.fillWidth: true
-            implicitHeight: sessionCardCol.implicitHeight + Theme.spaceMd * 2
-            radius: Theme.radiusMd
-            color: Theme.surfaceTranslucent
-            border.width: Theme.borderWidth
-            border.color: Theme.glassBorder
+        PrefGroup {
+            title: "Session Actions"
+            description: "Logout, Reboot, and Shutdown require a second click within 4 seconds to confirm."
 
-            ColumnLayout {
-                id: sessionCardCol
-                anchors.fill: parent
-                anchors.margins: Theme.spaceMd
-                spacing: Theme.spaceSm
+            Repeater {
+                model: [
+                    { id: "lock", label: "Lock Screen", desc: "Lock the current Wayland session", icon: "󰌾", confirm: false, danger: false },
+                    { id: "suspend", label: "Suspend", desc: "Put the machine into low-power sleep", icon: "󰒲", confirm: false, danger: false },
+                    { id: "logout", label: "Logout", desc: "End the active Hyprland / UWSM session", icon: "󰍃", confirm: true, danger: false },
+                    { id: "reboot", label: "Reboot", desc: "Restart the computer", icon: "󰜉", confirm: true, danger: true },
+                    { id: "shutdown", label: "Shutdown", desc: "Power off the computer", icon: "󰐥", confirm: true, danger: true }
+                ]
 
-                Text {
-                    text: "Session Actions"
-                    font.family: Theme.fontFamilySans
-                    font.pixelSize: Theme.fontSizeLg
-                    font.weight: Font.DemiBold
-                    color: Theme.text
-                }
+                delegate: PrefRow {
+                    id: actRow
+                    required property var modelData
+                    required property int index
+                    readonly property bool isArmed: pageRoot.armedAction === actRow.modelData.id
 
-                Text {
-                    text: "Logout, Reboot, and Shutdown require a second click within 4 seconds to confirm."
-                    font.family: Theme.fontFamilySans
-                    font.pixelSize: Theme.fontSizeXs
-                    color: Theme.subtext0
-                }
+                    showDivider: actRow.index > 0
+                    icon: actRow.modelData.icon
+                    iconColor: actRow.isArmed ? Theme.red : (actRow.modelData.danger ? Theme.red : Theme.accent)
+                    title: actRow.modelData.label
+                    subtitle: actRow.isArmed ? "Click Confirm within 4 seconds to proceed" : actRow.modelData.desc
 
-                GridLayout {
-                    Layout.fillWidth: true
-                    columns: 3
-                    columnSpacing: Theme.spaceSm
-                    rowSpacing: Theme.spaceSm
+                    Rectangle {
+                        implicitWidth: actBtnText.implicitWidth + 24
+                        implicitHeight: 30
+                        radius: 8
+                        scale: actMouse.pressed ? Theme.pressScale : 1.0
+                        color: actRow.isArmed
+                            ? Theme.red
+                            : (actMouse.containsMouse ? Theme.surfaceHover : Theme.surfaceElevated)
+                        border.width: Theme.borderWidth
+                        border.color: actRow.isArmed
+                            ? Theme.red
+                            : (actRow.modelData.danger ? Qt.rgba(Theme.red.r, Theme.red.g, Theme.red.b, 0.4) : Theme.glassBorder)
 
-                    Repeater {
-                        model: [
-                            { id: "lock", label: "Lock", icon: "󰌾", confirm: false, danger: false },
-                            { id: "suspend", label: "Suspend", icon: "󰒲", confirm: false, danger: false },
-                            { id: "logout", label: "Logout", icon: "󰍃", confirm: true, danger: false },
-                            { id: "reboot", label: "Reboot", icon: "󰜉", confirm: true, danger: true },
-                            { id: "shutdown", label: "Shutdown", icon: "󰐥", confirm: true, danger: true }
-                        ]
+                        Behavior on scale { Anim { kind: "spatialFast" } }
+                        Behavior on color { CAnim { kind: "effectsFast" } }
 
-                        delegate: Rectangle {
-                            id: actBtn
-                            required property var modelData
-                            readonly property bool isArmed: pageRoot.armedAction === actBtn.modelData.id
+                        Text {
+                            id: actBtnText
+                            anchors.centerIn: parent
+                            text: actRow.isArmed ? "Confirm?" : actRow.modelData.label
+                            font.family: Theme.fontFamilySans
+                            font.pixelSize: 12
+                            font.weight: actRow.isArmed ? Font.DemiBold : Font.Medium
+                            color: actRow.isArmed
+                                ? Theme.accentForeground
+                                : (actRow.modelData.danger ? Theme.red : Theme.text)
+                        }
 
-                            Layout.fillWidth: true
-                            implicitHeight: 40
-                            radius: Theme.radiusMd
-                            scale: actMouse.pressed ? Theme.pressScale : 1.0
-                            color: actBtn.isArmed
-                                ? Theme.red
-                                : (actMouse.containsMouse ? Theme.surfaceHover : Theme.surfaceElevated)
-                            border.width: Theme.borderWidth
-                            border.color: actBtn.isArmed
-                                ? Theme.red
-                                : (actBtn.modelData.danger ? Qt.rgba(Theme.red.r, Theme.red.g, Theme.red.b, 0.35) : Theme.glassBorder)
-
-                            Behavior on scale { Anim { kind: "spatialFast" } }
-                            Behavior on color { CAnim { kind: "effectsFast" } }
-
-                            RowLayout {
-                                anchors.centerIn: parent
-                                spacing: 6
-
-                                Text {
-                                    text: actBtn.modelData.icon
-                                    font.family: Theme.fontFamily
-                                    font.pixelSize: Theme.fontSizeMd
-                                    color: actBtn.isArmed
-                                        ? Theme.accentForeground
-                                        : (actBtn.modelData.danger ? Theme.red : Theme.accent)
-                                }
-
-                                Text {
-                                    text: actBtn.isArmed ? "Confirm?" : actBtn.modelData.label
-                                    font.family: Theme.fontFamilySans
-                                    font.pixelSize: Theme.fontSizeSm
-                                    font.weight: actBtn.isArmed ? Font.DemiBold : Font.Medium
-                                    color: actBtn.isArmed ? Theme.accentForeground : Theme.text
-                                }
-                            }
-
-                            MouseArea {
-                                id: actMouse
-                                anchors.fill: parent
-                                hoverEnabled: true
-                                cursorShape: Qt.PointingHandCursor
-                                onClicked: {
-                                    if (!actBtn.modelData.confirm) {
-                                        pageRoot.executeSessionAction(actBtn.modelData.id);
-                                    } else if (actBtn.isArmed) {
-                                        pageRoot.executeSessionAction(actBtn.modelData.id);
-                                    } else {
-                                        pageRoot.armedAction = actBtn.modelData.id;
-                                        confirmResetTimer.restart();
-                                    }
+                        MouseArea {
+                            id: actMouse
+                            anchors.fill: parent
+                            hoverEnabled: true
+                            cursorShape: Qt.PointingHandCursor
+                            onClicked: {
+                                if (!actRow.modelData.confirm || actRow.isArmed) {
+                                    pageRoot.executeSessionAction(actRow.modelData.id);
+                                } else {
+                                    pageRoot.armedAction = actRow.modelData.id;
+                                    confirmResetTimer.restart();
                                 }
                             }
                         }
