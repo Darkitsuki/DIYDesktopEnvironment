@@ -1,4 +1,4 @@
-# DIYDesktopEnvironment (Outdated)
+# DIYDesktopEnvironment (This README is Outdated)
 
 A modular, Wayland-first Arch Linux desktop configuration built around **Hyprland** (Lua configuration API), **Waybar**, **AGS v3** (GTK4/TypeScript), **UWSM**, and **Home Manager** (`nix` flakes), styled consistently with a **Catppuccin Mocha + Electric Blue** frosted-glass aesthetic.
 
