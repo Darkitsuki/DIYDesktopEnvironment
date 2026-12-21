@@ -5,7 +5,7 @@ Applies when editing `shell.qml`, `Theme.qml`, `qmldir`, `services/*.qml`, or `w
 ## Qt6 / QtQuick Conventions
 
 - **Strict Component Scoping:** Begin widget files with `pragma ComponentBehavior: Bound` and declare `required property` on delegates (`BarWindow`, `BarPopoutHost`, `WorkspacePopout`, `WorkspacesWidget`, `LauncherPopup`, `SnippingOverlay`, `StatusCluster`, `TrayOverflowPopup`, `ControlCenterWindow`).
-- **Singleton Theme & Services:** Define all colors, fonts, spacing, radii, and bar heights (`barHeight: 30`, `pillHeight: 28`, `radiusLg: 16`) in `Theme.qml` (`pragma Singleton`, registered via `qmldir`: `singleton Theme 1.0 Theme.qml`). Shared runtime singletons (`EnvConfig`, `ShellConfig`, `NetworkService`, `ThemeHyprService`, `AudioService`) live under `services/` (registered via `services/qmldir`) and are imported via `import "../services"` in `widgets/`. Never duplicate palette hex values when a `Theme.*` token fits or duplicate per-monitor subprocess polling when a shared singleton exists.
+- **Singleton Theme & Services:** Define all colors, fonts, spacing, radii, and bar heights (`barHeight: 30`, `pillHeight: 28`, `radiusLg: 16`) in `Theme.qml` (`pragma Singleton`, registered via `qmldir`: `singleton Theme 1.0 Theme.qml`). Shared runtime singletons (`EnvConfig`, `ShellConfig`, `NetworkService`, `ThemeHyprService`, `AudioService`, `DisplayService`, `PowerThermalService`) live under `services/` (registered via `services/qmldir`) and are imported via `import "../services"` in `widgets/`. Never duplicate palette hex values when a `Theme.*` token fits or duplicate per-monitor subprocess polling when a shared singleton exists.
 - **No `eval`:** Keep arithmetic evaluation strictly parser-based (`evaluateExpression` in `LauncherPopup.qml`).
 
 ## Layer-Shell Namespaces & IPC Targets
@@ -26,7 +26,7 @@ Applies when editing `shell.qml`, `Theme.qml`, `qmldir`, `services/*.qml`, or `w
 - **`IpcHandler` Targets in `shell.qml`:**
   - `target: "launcher"` -> `openApps()`, `openClipboard()`, `toggle()`
   - `target: "wallpaper"` -> `open()`, `close()`, `toggle()`
-  - `target: "settings"` -> `open(tab)`, `close()`, `toggle()`
+  - `target: "settings"` -> `open(tab)` (`network`, `sound`, `display`, `power`, `appearance`, `hyprland`), `close()`, `toggle()`
   - `target: "snipping"` -> `open()`, `close()`, `toggle()`
   - `target: "edges"` -> `toggleRight()`, `toggleBottom()`, `closeAll()`
   - Preserve method signatures; `hyprland.lua` binds invoke `quickshell ipc call <target> <method>`.

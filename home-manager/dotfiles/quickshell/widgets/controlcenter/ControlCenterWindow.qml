@@ -30,6 +30,18 @@ PanelWindow {
             subtitle: "Output, input & app mixer"
         },
         {
+            id: "display",
+            icon: "󰍹",
+            label: "Display & Graphics",
+            subtitle: "Monitors, brightness & GPU"
+        },
+        {
+            id: "power",
+            icon: "󰁹",
+            label: "Power & Thermal",
+            subtitle: "Profiles, fan & session"
+        },
+        {
             id: "appearance",
             icon: "󰏘",
             label: "Appearance & Shell",
@@ -418,6 +430,30 @@ PanelWindow {
 
                                     sourceComponent: Component {
                                         SoundPage {
+                                            closeWindow: function() { root.close(); }
+                                        }
+                                    }
+                                }
+
+                                LazyTransitionLoader {
+                                    id: displayPageLoader
+                                    anchors.fill: parent
+                                    shouldBeActive: root.activeTab === "display"
+
+                                    sourceComponent: Component {
+                                        DisplayGraphicsPage {
+                                            closeWindow: function() { root.close(); }
+                                        }
+                                    }
+                                }
+
+                                LazyTransitionLoader {
+                                    id: powerPageLoader
+                                    anchors.fill: parent
+                                    shouldBeActive: root.activeTab === "power"
+
+                                    sourceComponent: Component {
+                                        PowerThermalPage {
                                             closeWindow: function() { root.close(); }
                                         }
                                     }

@@ -12,6 +12,14 @@ Flickable {
     required property var closeWindow
 
     property string pendingPasswordSsid: ""
+    property bool showAllWifi: false
+    readonly property int collapsedWifiLimit: 5
+    readonly property var visibleWifiNetworks: {
+        const list = NetworkService.wifiNetworks || [];
+        if (pageRoot.showAllWifi || list.length <= pageRoot.collapsedWifiLimit)
+            return list;
+        return list.slice(0, pageRoot.collapsedWifiLimit);
+    }
 
     contentWidth: width
     contentHeight: contentCol.implicitHeight + Theme.spaceMd * 2
@@ -210,7 +218,7 @@ Flickable {
                     }
 
                     Repeater {
-                        model: NetworkService.wifiNetworks
+                        model: pageRoot.visibleWifiNetworks
 
                         delegate: Rectangle {
                             id: wifiRow
@@ -408,6 +416,40 @@ Flickable {
                                     }
                                 }
                             }
+                        }
+                    }
+
+                    // Show all / Show less toggle so Hotspot & Bluetooth remain accessible
+                    Rectangle {
+                        visible: NetworkService.wifiNetworks.length > pageRoot.collapsedWifiLimit
+                        Layout.fillWidth: true
+                        implicitHeight: 30
+                        radius: Theme.radiusMd
+                        scale: expandWifiMouse.pressed ? Theme.pressScale : 1.0
+                        color: expandWifiMouse.containsMouse ? Theme.surfaceHover : Theme.surfaceElevated
+                        border.width: Theme.borderWidth
+                        border.color: expandWifiMouse.containsMouse ? Theme.accent : Theme.glassBorder
+
+                        Behavior on scale { Anim { kind: "spatialFast" } }
+                        Behavior on color { CAnim { kind: "effectsFast" } }
+
+                        Text {
+                            anchors.centerIn: parent
+                            text: pageRoot.showAllWifi
+                                ? "Show less"
+                                : ("Show all (" + NetworkService.wifiNetworks.length + ")")
+                            font.family: Theme.fontFamilySans
+                            font.pixelSize: Theme.fontSizeSm
+                            font.weight: Font.Medium
+                            color: Theme.accent
+                        }
+
+                        MouseArea {
+                            id: expandWifiMouse
+                            anchors.fill: parent
+                            hoverEnabled: true
+                            cursorShape: Qt.PointingHandCursor
+                            onClicked: pageRoot.showAllWifi = !pageRoot.showAllWifi
                         }
                     }
                 }
