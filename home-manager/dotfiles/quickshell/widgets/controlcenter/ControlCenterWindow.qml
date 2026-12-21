@@ -61,6 +61,14 @@ Scope {
             keywords: "appearance theme matugen catppuccin wallpaper bar modules workspaces clock mpris tray opacity dark gtk"
         },
         {
+            id: "keybinds",
+            category: "DESKTOP",
+            icon: "󰌌",
+            label: "Keybinds",
+            pageFile: "KeybindsPage.qml",
+            keywords: "keybinds shortcuts hotkeys keyboard bindings super alt hyprland"
+        },
+        {
             id: "hyprland",
             category: "SYSTEM",
             icon: "󰒓",

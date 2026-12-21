@@ -32,7 +32,7 @@ Applies when editing `shell.qml`, `Theme.qml`, `qmldir`, `services/*.qml`, or `w
 - **`IpcHandler` Targets in `shell.qml`:**
   - `target: "launcher"` -> `openApps()`, `openClipboard()`, `toggle()`
   - `target: "wallpaper"` -> `open()`, `close()`, `toggle()`
-  - `target: "settings"` -> `open(tab)` (`network`, `sound`, `display`, `power`, `appearance`, `hyprland`), `close()`, `toggle()`
+  - `target: "settings"` -> `open(tab)` (`network`, `sound`, `display`, `power`, `appearance`, `keybinds`, `hyprland`), `close()`, `toggle()`
   - `target: "popups"` -> `toggleQuickSettings()`, `toggleAudioMenu()`, `togglePowerMenu()`, `togglePerfOverlay()`, `closeAll()`, `showOsd(kind, value, muted)`, `showVolume()`, `showMic()`, `showBrightness()`
   - `target: "snipping"` -> `open()`, `close()`, `toggle()`
   - `target: "edges"` -> `toggleRight()`, `toggleBottom()`, `closeAll()`
