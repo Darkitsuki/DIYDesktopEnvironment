@@ -10,6 +10,7 @@ import Quickshell.Io
 import QtQuick
 import "widgets"
 import "widgets/controlcenter"
+import "widgets/popups"
 
 ShellRoot {
     id: root
@@ -38,12 +39,61 @@ ShellRoot {
         id: launcherPopup
     }
 
+    function closeAllOverlays(exceptName): void {
+        if (exceptName !== "settings" && controlCenter.isOpen)
+            controlCenter.close();
+        if (exceptName !== "quickSettings" && quickSettingsPopup.isOpen)
+            quickSettingsPopup.close();
+        if (exceptName !== "audioMenu" && audioMenuPopup.isOpen)
+            audioMenuPopup.close();
+        if (exceptName !== "powerMenu" && powerMenuPopup.isOpen)
+            powerMenuPopup.close();
+    }
+
     WallpaperPicker {
         id: wallpaperPicker
     }
 
     ControlCenterWindow {
         id: controlCenter
+        onIsOpenChanged: {
+            if (isOpen)
+                root.closeAllOverlays("settings");
+        }
+    }
+
+    QuickSettingsPopup {
+        id: quickSettingsPopup
+        onIsOpenChanged: {
+            if (isOpen)
+                root.closeAllOverlays("quickSettings");
+        }
+        onOpenControlCenterRequested: function(tab) {
+            controlCenter.open(tab);
+        }
+    }
+
+    AudioMenuPopup {
+        id: audioMenuPopup
+        onIsOpenChanged: {
+            if (isOpen)
+                root.closeAllOverlays("audioMenu");
+        }
+        onOpenControlCenterRequested: function(tab) {
+            controlCenter.open(tab);
+        }
+    }
+
+    PowerMenuPopup {
+        id: powerMenuPopup
+        onIsOpenChanged: {
+            if (isOpen)
+                root.closeAllOverlays("powerMenu");
+        }
+    }
+
+    OsdOverlay {
+        id: osdOverlay
     }
 
     Item {
@@ -492,6 +542,42 @@ ShellRoot {
 
         function toggle(): void {
             controlCenter.toggle();
+        }
+    }
+
+    IpcHandler {
+        target: "popups"
+
+        function toggleQuickSettings(): void {
+            quickSettingsPopup.toggle();
+        }
+
+        function toggleAudioMenu(): void {
+            audioMenuPopup.toggle();
+        }
+
+        function togglePowerMenu(): void {
+            powerMenuPopup.toggle();
+        }
+
+        function closeAll(): void {
+            root.closeAllOverlays("");
+        }
+
+        function showOsd(kind: string, value: int, muted: bool): void {
+            osdOverlay.show(kind, value, muted);
+        }
+
+        function showVolume(): void {
+            osdOverlay.showVolume();
+        }
+
+        function showMic(): void {
+            osdOverlay.showMic();
+        }
+
+        function showBrightness(): void {
+            osdOverlay.showBrightness();
         }
     }
 

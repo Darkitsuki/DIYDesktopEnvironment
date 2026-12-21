@@ -19,6 +19,10 @@ Applies when editing `shell.qml`, `Theme.qml`, `qmldir`, `services/*.qml`, or `w
 | `LauncherPopup.qml` | `quickshell-launcher` | `WlrLayer.Overlay`, `ExclusionMode.Ignore` |
 | `WallpaperPicker.qml` | `quickshell-wallpaper` | `WlrLayer.Overlay`, `ExclusionMode.Ignore` |
 | `ControlCenterWindow.qml` | `quickshell-control-center` | `WlrLayer.Overlay`, `ExclusionMode.Ignore` |
+| `QuickSettingsPopup.qml` | `quickshell-quick-settings` | `WlrLayer.Overlay`, `ExclusionMode.Ignore` |
+| `AudioMenuPopup.qml` | `quickshell-audio-menu` | `WlrLayer.Overlay`, `ExclusionMode.Ignore` |
+| `PowerMenuPopup.qml` | `quickshell-power-menu` | `WlrLayer.Overlay`, `ExclusionMode.Ignore` |
+| `OsdOverlay.qml` | `quickshell-osd` | `WlrLayer.Overlay`, `ExclusionMode.Ignore`, click-through |
 | `SnippingOverlay.qml` | `quickshell-snipping` | `WlrLayer.Overlay`, `ExclusionMode.Ignore` |
 | `RightEdgeRail.qml` | `quickshell-edge-right` | `WlrLayer.Top`, `ExclusionMode.Ignore` |
 | `BottomEdgeDock.qml` | `quickshell-edge-bottom` | `WlrLayer.Top`, `ExclusionMode.Ignore` |
@@ -27,6 +31,7 @@ Applies when editing `shell.qml`, `Theme.qml`, `qmldir`, `services/*.qml`, or `w
   - `target: "launcher"` -> `openApps()`, `openClipboard()`, `toggle()`
   - `target: "wallpaper"` -> `open()`, `close()`, `toggle()`
   - `target: "settings"` -> `open(tab)` (`network`, `sound`, `display`, `power`, `appearance`, `hyprland`), `close()`, `toggle()`
+  - `target: "popups"` -> `toggleQuickSettings()`, `toggleAudioMenu()`, `togglePowerMenu()`, `closeAll()`, `showOsd(kind, value, muted)`, `showVolume()`, `showMic()`, `showBrightness()`
   - `target: "snipping"` -> `open()`, `close()`, `toggle()`
   - `target: "edges"` -> `toggleRight()`, `toggleBottom()`, `closeAll()`
   - Preserve method signatures; `hyprland.lua` binds invoke `quickshell ipc call <target> <method>`.
@@ -46,7 +51,7 @@ Applies when editing `shell.qml`, `Theme.qml`, `qmldir`, `services/*.qml`, or `w
 ## Validation
 
 ```bash
-/usr/lib/qt6/bin/qmllint "$HOME/.config/home-manager/dotfiles/quickshell/shell.qml" "$HOME/.config/home-manager/dotfiles/quickshell/Theme.qml" "$HOME/.config/home-manager/dotfiles/quickshell/services/"*.qml "$HOME/.config/home-manager/dotfiles/quickshell/widgets/"*.qml "$HOME/.config/home-manager/dotfiles/quickshell/widgets/controlcenter/"*.qml "$HOME/.config/home-manager/dotfiles/quickshell/widgets/controlcenter/pages/"*.qml
+/usr/lib/qt6/bin/qmllint "$HOME/.config/home-manager/dotfiles/quickshell/shell.qml" "$HOME/.config/home-manager/dotfiles/quickshell/Theme.qml" "$HOME/.config/home-manager/dotfiles/quickshell/services/"*.qml "$HOME/.config/home-manager/dotfiles/quickshell/widgets/"*.qml "$HOME/.config/home-manager/dotfiles/quickshell/widgets/controlcenter/"*.qml "$HOME/.config/home-manager/dotfiles/quickshell/widgets/controlcenter/pages/"*.qml "$HOME/.config/home-manager/dotfiles/quickshell/widgets/popups/"*.qml
 journalctl --user -u quickshell.service -n 50 --no-pager
 lsof /dev/nvidia* /dev/dri/renderD129 2>/dev/null | grep -i quickshell || true
 ```

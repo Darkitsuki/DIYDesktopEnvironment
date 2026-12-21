@@ -551,6 +551,42 @@ local quickshellControlCenterBlur = hl.layer_rule({
 })
 quickshellControlCenterBlur:set_enabled(true)
 
+local quickshellQuickSettingsBlur = hl.layer_rule({
+    name = "quickshell-quick-settings-blur",
+    match = { namespace = "^quickshell-quick-settings$" },
+    blur = true,
+    ignore_alpha = 0.2,
+    animation = "slide top",
+})
+quickshellQuickSettingsBlur:set_enabled(true)
+
+local quickshellAudioMenuBlur = hl.layer_rule({
+    name = "quickshell-audio-menu-blur",
+    match = { namespace = "^quickshell-audio-menu$" },
+    blur = true,
+    ignore_alpha = 0.2,
+    animation = "slide top",
+})
+quickshellAudioMenuBlur:set_enabled(true)
+
+local quickshellPowerMenuBlur = hl.layer_rule({
+    name = "quickshell-power-menu-blur",
+    match = { namespace = "^quickshell-power-menu$" },
+    blur = true,
+    ignore_alpha = 0.2,
+    animation = "slide top",
+})
+quickshellPowerMenuBlur:set_enabled(true)
+
+local quickshellOsdBlur = hl.layer_rule({
+    name = "quickshell-osd-blur",
+    match = { namespace = "^quickshell-osd$" },
+    blur = true,
+    ignore_alpha = 0.2,
+    animation = "slide bottom",
+})
+quickshellOsdBlur:set_enabled(true)
+
 local wofiNoAnim = hl.layer_rule({
     name = "wofi-no-anim",
     match = { namespace = "^wofi$" },

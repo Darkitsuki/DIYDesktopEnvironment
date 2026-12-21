@@ -20,7 +20,7 @@ Applies when editing `hyprland.lua`, `hyprland-gui.lua`, `hyprlock.conf`, `hyprl
 
 - `quickshellBarBlur` (`match = { namespace = "^quickshell-bar$" }`): Keep `quickshellBarBlur:set_enabled(false)`; use `quickshellBarAnim` (`animation = "fade"`) only.
 - `quickshellLauncherBlur` (`^quickshell-launcher$`), `quickshellWallpaperBlur` (`^quickshell-wallpaper$`), `quickshellControlCenterBlur` (`^quickshell-control-center$`), `quickshellSnippingBlur` (`^quickshell-snipping$`), `hyprlauncherBlur` (`^hyprlauncher$`): Preserve `blur = true`, `ignore_alpha = 0.25`, `animation = "popin 86%"`.
-- `quickSettingsBlur`, `audioMenuBlur`, `powerMenuBlur`: `blur = true`, `ignore_alpha = 0.2`, `animation = "slide top"`; `osdBlur` uses `animation = "slide bottom"`.
+- `quickSettingsBlur`, `audioMenuBlur`, `powerMenuBlur` (AGS) and `quickshellQuickSettingsBlur`, `quickshellAudioMenuBlur`, `quickshellPowerMenuBlur`: `blur = true`, `ignore_alpha = 0.2`, `animation = "slide top"`; `osdBlur` and `quickshellOsdBlur` use `animation = "slide bottom"`.
 - `perfOverlayRule` (`^perf-overlay$`) and `screenshotFreezeNoAnim` (`^(hyprpicker|selection)$`): Keep `blur = false, no_anim = true`.
 
 ## Mandatory Keybinding Invariants

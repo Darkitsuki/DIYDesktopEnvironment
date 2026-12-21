@@ -8,8 +8,10 @@ import QtQuick
 QtObject {
     id: root
 
-    // Driven by PowerThermalPage visibility; zero polling when false
+    // Driven by PowerThermalPage visibility or QuickSettingsPopup retain/release; zero polling when false
     property bool active: false
+    property int _popupRefCount: 0
+    readonly property bool effectiveActive: root.active || root._popupRefCount > 0
 
     // Battery (dynamic sysfs discovery)
     property bool batteryPresent: false
@@ -32,8 +34,16 @@ QtObject {
     property string fanRpmText: ""
     property bool fanBoostBusy: false
 
-    onActiveChanged: {
-        if (root.active)
+    function retain() {
+        root._popupRefCount = root._popupRefCount + 1;
+    }
+
+    function release() {
+        root._popupRefCount = Math.max(0, root._popupRefCount - 1);
+    }
+
+    onEffectiveActiveChanged: {
+        if (root.effectiveActive)
             root.refresh();
     }
 
@@ -121,7 +131,7 @@ QtObject {
 
     readonly property Timer pollTimer: Timer {
         interval: 4000
-        running: root.active
+        running: root.effectiveActive
         repeat: true
         onTriggered: root.refresh()
     }

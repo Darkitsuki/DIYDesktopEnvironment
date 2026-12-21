@@ -1,0 +1,766 @@
+pragma ComponentBehavior: Bound
+
+import Quickshell
+import Quickshell.Hyprland
+import Quickshell.Wayland
+import QtQuick
+import QtQuick.Layouts
+import ".."
+import "../.."
+import "../../services"
+
+PanelWindow {
+    id: root
+
+    property bool isOpen: false
+    signal openControlCenterRequested(string tab)
+
+    readonly property var focusedScreen: {
+        const screens = Quickshell.screens;
+        if (!screens || screens.length === 0)
+            return null;
+        const mon = Hyprland.focusedMonitor;
+        if (mon) {
+            for (let i = 0; i < screens.length; i++) {
+                if (screens[i] && screens[i].name === mon.name)
+                    return screens[i];
+            }
+        }
+        return screens[0];
+    }
+
+    function open(): void {
+        root.isOpen = true;
+    }
+
+    function close(): void {
+        root.isOpen = false;
+    }
+
+    function toggle(): void {
+        if (root.isOpen)
+            root.close();
+        else
+            root.open();
+    }
+
+    function cyclePowerProfile(): void {
+        const profs = PowerThermalService.availableProfiles || [];
+        if (profs.length === 0)
+            return;
+        const idx = profs.indexOf(PowerThermalService.activeProfile);
+        const next = profs[(idx + 1) % profs.length];
+        PowerThermalService.setPowerProfile(next);
+    }
+
+    function profileLabel(prof) {
+        if (prof === "power-saver") return "Power Saver";
+        if (prof === "performance") return "Performance";
+        return "Balanced";
+    }
+
+    function profileIcon(prof) {
+        if (prof === "power-saver") return "󰌪";
+        if (prof === "performance") return "󰓅";
+        return "󰗑";
+    }
+
+    screen: focusedScreen
+    visible: root.isOpen || popupLoader.active
+    color: "transparent"
+
+    anchors {
+        top: true
+        bottom: true
+        left: true
+        right: true
+    }
+
+    WlrLayershell.namespace: "quickshell-quick-settings"
+    WlrLayershell.layer: WlrLayer.Overlay
+    WlrLayershell.exclusionMode: ExclusionMode.Ignore
+    WlrLayershell.keyboardFocus: root.isOpen ? WlrKeyboardFocus.OnDemand : WlrKeyboardFocus.None
+
+    LazyTransitionLoader {
+        id: popupLoader
+        anchors.fill: parent
+        shouldBeActive: root.isOpen
+
+        sourceComponent: Component {
+            Item {
+                id: overlayRoot
+                anchors.fill: parent
+                focus: true
+
+                Component.onCompleted: {
+                    forceActiveFocus();
+                    DisplayService.retain();
+                    PowerThermalService.retain();
+                    NetworkService.refreshWifi(false);
+                    NetworkService.refreshBluetooth();
+                    if (EnvConfig.hasHotspot)
+                        NetworkService.refreshHotspotDetails();
+                    AudioService.refreshAll();
+                }
+
+                Component.onDestruction: {
+                    DisplayService.release();
+                    PowerThermalService.release();
+                }
+
+                Keys.onEscapePressed: root.close()
+
+                // Click-outside dismissal
+                MouseArea {
+                    anchors.fill: parent
+                    onClicked: root.close()
+                }
+
+                // Compact top-right frosted-glass panel
+                Rectangle {
+                    id: panelCard
+                    anchors.top: parent.top
+                    anchors.right: parent.right
+                    anchors.topMargin: Theme.barMargin + Theme.barHeight + 8
+                    anchors.rightMargin: 12
+                    width: 356
+                    implicitHeight: panelCol.implicitHeight + Theme.spaceMd * 2
+                    radius: Theme.radiusLg
+                    color: Qt.rgba(Theme.base.r, Theme.base.g, Theme.base.b, Math.max(0.75, Math.min(1.0, ShellConfig.surfaceOpacity)))
+                    border.width: Theme.borderWidth
+                    border.color: Theme.borderColor
+                    scale: root.isOpen ? 1.0 : 0.97
+                    transformOrigin: Item.TopRight
+
+                    Behavior on scale { Anim { kind: "spatialFast" } }
+
+                    // Absorb clicks inside panel
+                    MouseArea {
+                        anchors.fill: parent
+                        acceptedButtons: Qt.AllButtons
+                    }
+
+                    ColumnLayout {
+                        id: panelCol
+                        anchors.fill: parent
+                        anchors.margins: Theme.spaceMd
+                        spacing: Theme.spaceSm
+
+                        // Header
+                        RowLayout {
+                            Layout.fillWidth: true
+
+                            Text {
+                                Layout.fillWidth: true
+                                text: "Quick Settings"
+                                font.family: Theme.fontFamilySans
+                                font.pixelSize: Theme.fontSizeLg
+                                font.weight: Font.DemiBold
+                                color: Theme.text
+                            }
+
+                            Text {
+                                visible: PowerThermalService.batteryPresent
+                                text: "󰁹 " + PowerThermalService.batteryPercent + "%"
+                                font.family: Theme.fontFamily
+                                font.pixelSize: Theme.fontSizeSm
+                                color: PowerThermalService.batteryPercent <= 15 ? Theme.red : Theme.subtext1
+                            }
+                        }
+
+                        // 2-Column Quick Toggle Grid
+                        GridLayout {
+                            Layout.fillWidth: true
+                            columns: 2
+                            columnSpacing: Theme.spaceSm
+                            rowSpacing: Theme.spaceSm
+
+                            // 1. Wi-Fi Tile
+                            Rectangle {
+                                Layout.fillWidth: true
+                                implicitHeight: 52
+                                radius: Theme.radiusMd
+                                scale: wifiTileMouse.pressed ? Theme.pressScale : 1.0
+                                color: NetworkService.wifiEnabled
+                                    ? Qt.rgba(Theme.accent.r, Theme.accent.g, Theme.accent.b, 0.20)
+                                    : (wifiTileMouse.containsMouse ? Theme.surfaceHover : Theme.surfaceElevated)
+                                border.width: Theme.borderWidth
+                                border.color: NetworkService.wifiEnabled ? Theme.accent : Theme.glassBorder
+
+                                Behavior on scale { Anim { kind: "spatialFast" } }
+                                Behavior on color { CAnim { kind: "effectsFast" } }
+
+                                RowLayout {
+                                    anchors.fill: parent
+                                    anchors.margins: Theme.spaceSm
+                                    spacing: Theme.spaceSm
+
+                                    Text {
+                                        text: NetworkService.wifiEnabled ? "󰤨" : "󰤭"
+                                        font.family: Theme.fontFamily
+                                        font.pixelSize: Theme.fontSizeLg
+                                        color: NetworkService.wifiEnabled ? Theme.accent : Theme.subtext0
+                                    }
+
+                                    ColumnLayout {
+                                        Layout.fillWidth: true
+                                        spacing: 1
+                                        Text {
+                                            text: "Wi-Fi"
+                                            font.family: Theme.fontFamilySans
+                                            font.pixelSize: Theme.fontSizeSm
+                                            font.weight: Font.DemiBold
+                                            color: Theme.text
+                                        }
+                                        Text {
+                                            Layout.fillWidth: true
+                                            elide: Text.ElideRight
+                                            text: !NetworkService.wifiEnabled
+                                                ? "Off"
+                                                : (NetworkService.netType === "wifi" && NetworkService.netConnection.length > 0
+                                                    ? NetworkService.netConnection : "On")
+                                            font.family: Theme.fontFamilySans
+                                            font.pixelSize: Theme.fontSizeXs
+                                            color: Theme.subtext0
+                                        }
+                                    }
+                                }
+
+                                MouseArea {
+                                    id: wifiTileMouse
+                                    anchors.fill: parent
+                                    hoverEnabled: true
+                                    cursorShape: Qt.PointingHandCursor
+                                    onClicked: NetworkService.toggleWifi()
+                                }
+                            }
+
+                            // 2. Bluetooth Tile
+                            Rectangle {
+                                visible: NetworkService.btAvailable
+                                Layout.fillWidth: true
+                                implicitHeight: 52
+                                radius: Theme.radiusMd
+                                scale: btTileMouse.pressed ? Theme.pressScale : 1.0
+                                color: NetworkService.btPowered
+                                    ? Qt.rgba(Theme.accent.r, Theme.accent.g, Theme.accent.b, 0.20)
+                                    : (btTileMouse.containsMouse ? Theme.surfaceHover : Theme.surfaceElevated)
+                                border.width: Theme.borderWidth
+                                border.color: NetworkService.btPowered ? Theme.accent : Theme.glassBorder
+
+                                Behavior on scale { Anim { kind: "spatialFast" } }
+                                Behavior on color { CAnim { kind: "effectsFast" } }
+
+                                RowLayout {
+                                    anchors.fill: parent
+                                    anchors.margins: Theme.spaceSm
+                                    spacing: Theme.spaceSm
+
+                                    Text {
+                                        text: NetworkService.btPowered ? "󰂯" : "󰂲"
+                                        font.family: Theme.fontFamily
+                                        font.pixelSize: Theme.fontSizeLg
+                                        color: NetworkService.btPowered ? Theme.accent : Theme.subtext0
+                                    }
+
+                                    ColumnLayout {
+                                        Layout.fillWidth: true
+                                        spacing: 1
+                                        Text {
+                                            text: "Bluetooth"
+                                            font.family: Theme.fontFamilySans
+                                            font.pixelSize: Theme.fontSizeSm
+                                            font.weight: Font.DemiBold
+                                            color: Theme.text
+                                        }
+                                        Text {
+                                            text: NetworkService.btPowered ? "On" : "Off"
+                                            font.family: Theme.fontFamilySans
+                                            font.pixelSize: Theme.fontSizeXs
+                                            color: Theme.subtext0
+                                        }
+                                    }
+                                }
+
+                                MouseArea {
+                                    id: btTileMouse
+                                    anchors.fill: parent
+                                    hoverEnabled: true
+                                    cursorShape: Qt.PointingHandCursor
+                                    onClicked: NetworkService.toggleBluetooth()
+                                }
+                            }
+
+                            // 3. Hotspot Tile (Optional)
+                            Rectangle {
+                                visible: EnvConfig.hasHotspot
+                                Layout.fillWidth: true
+                                implicitHeight: 52
+                                radius: Theme.radiusMd
+                                opacity: NetworkService.hotspotBusy ? 0.6 : 1.0
+                                scale: hsTileMouse.pressed ? Theme.pressScale : 1.0
+                                color: NetworkService.hotspotActive
+                                    ? Qt.rgba(Theme.accent.r, Theme.accent.g, Theme.accent.b, 0.20)
+                                    : (hsTileMouse.containsMouse ? Theme.surfaceHover : Theme.surfaceElevated)
+                                border.width: Theme.borderWidth
+                                border.color: NetworkService.hotspotActive ? Theme.accent : Theme.glassBorder
+
+                                Behavior on scale { Anim { kind: "spatialFast" } }
+                                Behavior on color { CAnim { kind: "effectsFast" } }
+
+                                RowLayout {
+                                    anchors.fill: parent
+                                    anchors.margins: Theme.spaceSm
+                                    spacing: Theme.spaceSm
+
+                                    Text {
+                                        text: "󰀃"
+                                        font.family: Theme.fontFamily
+                                        font.pixelSize: Theme.fontSizeLg
+                                        color: NetworkService.hotspotActive ? Theme.accent : Theme.subtext0
+                                    }
+
+                                    ColumnLayout {
+                                        Layout.fillWidth: true
+                                        spacing: 1
+                                        Text {
+                                            text: "Hotspot"
+                                            font.family: Theme.fontFamilySans
+                                            font.pixelSize: Theme.fontSizeSm
+                                            font.weight: Font.DemiBold
+                                            color: Theme.text
+                                        }
+                                        Text {
+                                            Layout.fillWidth: true
+                                            elide: Text.ElideRight
+                                            text: NetworkService.hotspotActive
+                                                ? (NetworkService.hotspotSsid.length > 0 ? NetworkService.hotspotSsid : "Active")
+                                                : "Off"
+                                            font.family: Theme.fontFamilySans
+                                            font.pixelSize: Theme.fontSizeXs
+                                            color: Theme.subtext0
+                                        }
+                                    }
+                                }
+
+                                MouseArea {
+                                    id: hsTileMouse
+                                    anchors.fill: parent
+                                    enabled: !NetworkService.hotspotBusy
+                                    hoverEnabled: true
+                                    cursorShape: Qt.PointingHandCursor
+                                    onClicked: NetworkService.toggleHotspot()
+                                }
+                            }
+
+                            // 4. Max Fan Boost Tile (Optional)
+                            Rectangle {
+                                visible: EnvConfig.hasFanBoost && PowerThermalService.fanBoostAvailable
+                                Layout.fillWidth: true
+                                implicitHeight: 52
+                                radius: Theme.radiusMd
+                                opacity: PowerThermalService.fanBoostBusy ? 0.6 : 1.0
+                                scale: fanTileMouse.pressed ? Theme.pressScale : 1.0
+                                color: PowerThermalService.fanBoostEnabled
+                                    ? Qt.rgba(Theme.accent.r, Theme.accent.g, Theme.accent.b, 0.20)
+                                    : (fanTileMouse.containsMouse ? Theme.surfaceHover : Theme.surfaceElevated)
+                                border.width: Theme.borderWidth
+                                border.color: PowerThermalService.fanBoostEnabled ? Theme.accent : Theme.glassBorder
+
+                                Behavior on scale { Anim { kind: "spatialFast" } }
+                                Behavior on color { CAnim { kind: "effectsFast" } }
+
+                                RowLayout {
+                                    anchors.fill: parent
+                                    anchors.margins: Theme.spaceSm
+                                    spacing: Theme.spaceSm
+
+                                    Text {
+                                        text: "󰈐"
+                                        font.family: Theme.fontFamily
+                                        font.pixelSize: Theme.fontSizeLg
+                                        color: PowerThermalService.fanBoostEnabled ? Theme.accent : Theme.subtext0
+                                    }
+
+                                    ColumnLayout {
+                                        Layout.fillWidth: true
+                                        spacing: 1
+                                        Text {
+                                            text: "Max Fan"
+                                            font.family: Theme.fontFamilySans
+                                            font.pixelSize: Theme.fontSizeSm
+                                            font.weight: Font.DemiBold
+                                            color: Theme.text
+                                        }
+                                        Text {
+                                            Layout.fillWidth: true
+                                            elide: Text.ElideRight
+                                            text: PowerThermalService.fanRpmText.length > 0
+                                                ? PowerThermalService.fanRpmText
+                                                : (PowerThermalService.fanBoostEnabled ? "Boost" : "Auto")
+                                            font.family: Theme.fontFamilySans
+                                            font.pixelSize: Theme.fontSizeXs
+                                            color: Theme.subtext0
+                                        }
+                                    }
+                                }
+
+                                MouseArea {
+                                    id: fanTileMouse
+                                    anchors.fill: parent
+                                    enabled: !PowerThermalService.fanBoostBusy
+                                    hoverEnabled: true
+                                    cursorShape: Qt.PointingHandCursor
+                                    onClicked: PowerThermalService.toggleFanBoost()
+                                }
+                            }
+
+                            // 5. Theme Mode Tile
+                            Rectangle {
+                                Layout.fillWidth: true
+                                implicitHeight: 52
+                                radius: Theme.radiusMd
+                                scale: themeTileMouse.pressed ? Theme.pressScale : 1.0
+                                color: ThemeHyprService.themeMode === "dynamic"
+                                    ? Qt.rgba(Theme.accent.r, Theme.accent.g, Theme.accent.b, 0.20)
+                                    : (themeTileMouse.containsMouse ? Theme.surfaceHover : Theme.surfaceElevated)
+                                border.width: Theme.borderWidth
+                                border.color: ThemeHyprService.themeMode === "dynamic" ? Theme.accent : Theme.glassBorder
+
+                                Behavior on scale { Anim { kind: "spatialFast" } }
+                                Behavior on color { CAnim { kind: "effectsFast" } }
+
+                                RowLayout {
+                                    anchors.fill: parent
+                                    anchors.margins: Theme.spaceSm
+                                    spacing: Theme.spaceSm
+
+                                    Text {
+                                        text: "󰏘"
+                                        font.family: Theme.fontFamily
+                                        font.pixelSize: Theme.fontSizeLg
+                                        color: ThemeHyprService.themeMode === "dynamic" ? Theme.accent : Theme.subtext1
+                                    }
+
+                                    ColumnLayout {
+                                        Layout.fillWidth: true
+                                        spacing: 1
+                                        Text {
+                                            text: "Theme"
+                                            font.family: Theme.fontFamilySans
+                                            font.pixelSize: Theme.fontSizeSm
+                                            font.weight: Font.DemiBold
+                                            color: Theme.text
+                                        }
+                                        Text {
+                                            text: ThemeHyprService.themeMode === "dynamic" ? "Dynamic" : "Static"
+                                            font.family: Theme.fontFamilySans
+                                            font.pixelSize: Theme.fontSizeXs
+                                            color: Theme.subtext0
+                                        }
+                                    }
+                                }
+
+                                MouseArea {
+                                    id: themeTileMouse
+                                    anchors.fill: parent
+                                    hoverEnabled: true
+                                    cursorShape: Qt.PointingHandCursor
+                                    onClicked: ThemeHyprService.setThemeMode(
+                                        ThemeHyprService.themeMode === "dynamic" ? "static" : "dynamic"
+                                    )
+                                }
+                            }
+
+                            // 6. Power Profile Cycle Tile
+                            Rectangle {
+                                visible: PowerThermalService.powerProfilesAvailable && PowerThermalService.availableProfiles.length > 0
+                                Layout.fillWidth: true
+                                implicitHeight: 52
+                                radius: Theme.radiusMd
+                                opacity: PowerThermalService.profileBusy ? 0.6 : 1.0
+                                scale: profTileMouse.pressed ? Theme.pressScale : 1.0
+                                color: PowerThermalService.activeProfile === "performance"
+                                    ? Qt.rgba(Theme.accent.r, Theme.accent.g, Theme.accent.b, 0.20)
+                                    : (profTileMouse.containsMouse ? Theme.surfaceHover : Theme.surfaceElevated)
+                                border.width: Theme.borderWidth
+                                border.color: PowerThermalService.activeProfile === "performance" ? Theme.accent : Theme.glassBorder
+
+                                Behavior on scale { Anim { kind: "spatialFast" } }
+                                Behavior on color { CAnim { kind: "effectsFast" } }
+
+                                RowLayout {
+                                    anchors.fill: parent
+                                    anchors.margins: Theme.spaceSm
+                                    spacing: Theme.spaceSm
+
+                                    Text {
+                                        text: root.profileIcon(PowerThermalService.activeProfile)
+                                        font.family: Theme.fontFamily
+                                        font.pixelSize: Theme.fontSizeLg
+                                        color: Theme.accent
+                                    }
+
+                                    ColumnLayout {
+                                        Layout.fillWidth: true
+                                        spacing: 1
+                                        Text {
+                                            text: "Profile"
+                                            font.family: Theme.fontFamilySans
+                                            font.pixelSize: Theme.fontSizeSm
+                                            font.weight: Font.DemiBold
+                                            color: Theme.text
+                                        }
+                                        Text {
+                                            Layout.fillWidth: true
+                                            elide: Text.ElideRight
+                                            text: root.profileLabel(PowerThermalService.activeProfile)
+                                            font.family: Theme.fontFamilySans
+                                            font.pixelSize: Theme.fontSizeXs
+                                            color: Theme.subtext0
+                                        }
+                                    }
+                                }
+
+                                MouseArea {
+                                    id: profTileMouse
+                                    anchors.fill: parent
+                                    enabled: !PowerThermalService.profileBusy
+                                    hoverEnabled: true
+                                    cursorShape: Qt.PointingHandCursor
+                                    onClicked: root.cyclePowerProfile()
+                                }
+                            }
+                        }
+
+                        // Compact Sliders Card
+                        Rectangle {
+                            Layout.fillWidth: true
+                            implicitHeight: slidersCol.implicitHeight + Theme.spaceSm * 2
+                            radius: Theme.radiusMd
+                            color: Theme.surfaceTranslucent
+                            border.width: Theme.borderWidth
+                            border.color: Theme.glassBorder
+
+                            ColumnLayout {
+                                id: slidersCol
+                                anchors.fill: parent
+                                anchors.margins: Theme.spaceSm
+                                spacing: Theme.spaceSm
+
+                                // Volume Slider Row
+                                RowLayout {
+                                    Layout.fillWidth: true
+                                    spacing: Theme.spaceSm
+
+                                    Rectangle {
+                                        implicitWidth: 28
+                                        implicitHeight: 28
+                                        radius: Theme.radiusSm
+                                        color: AudioService.sinkMuted
+                                            ? Qt.rgba(Theme.red.r, Theme.red.g, Theme.red.b, 0.18)
+                                            : Theme.surfaceElevated
+                                        border.width: Theme.borderWidth
+                                        border.color: AudioService.sinkMuted ? Theme.red : Theme.glassBorder
+
+                                        Text {
+                                            anchors.centerIn: parent
+                                            text: AudioService.sinkMuted ? "" : (AudioService.sinkVolumePct >= 66 ? "" : (AudioService.sinkVolumePct >= 33 ? "" : ""))
+                                            font.family: Theme.fontFamily
+                                            font.pixelSize: Theme.fontSizeSm
+                                            color: AudioService.sinkMuted ? Theme.red : Theme.accent
+                                        }
+
+                                        MouseArea {
+                                            anchors.fill: parent
+                                            cursorShape: Qt.PointingHandCursor
+                                            onClicked: AudioService.toggleSinkMute()
+                                        }
+                                    }
+
+                                    Item {
+                                        id: qsVolSlider
+                                        Layout.fillWidth: true
+                                        implicitHeight: 22
+                                        readonly property real norm: Math.max(0, Math.min(1, AudioService.sinkVolumePct / 100.0))
+
+                                        function applyX(px) {
+                                            const ratio = Math.max(0, Math.min(1, px / Math.max(1, width)));
+                                            AudioService.setSinkVolume(Math.round(ratio * 100));
+                                        }
+
+                                        Rectangle {
+                                            anchors.verticalCenter: parent.verticalCenter
+                                            anchors.left: parent.left
+                                            anchors.right: parent.right
+                                            height: 6
+                                            radius: Theme.radiusPill
+                                            color: Theme.surface1
+
+                                            Rectangle {
+                                                anchors.left: parent.left
+                                                anchors.top: parent.top
+                                                anchors.bottom: parent.bottom
+                                                width: Math.max(6, parent.width * qsVolSlider.norm)
+                                                radius: Theme.radiusPill
+                                                color: AudioService.sinkMuted ? Theme.overlay1 : Theme.accent
+                                            }
+                                        }
+
+                                        Rectangle {
+                                            width: 14
+                                            height: 14
+                                            radius: Theme.radiusPill
+                                            anchors.verticalCenter: parent.verticalCenter
+                                            x: Math.max(0, Math.min(parent.width - width, qsVolSlider.norm * (parent.width - width)))
+                                            color: Theme.text
+                                            border.width: 2
+                                            border.color: AudioService.sinkMuted ? Theme.overlay1 : Theme.accent
+                                        }
+
+                                        MouseArea {
+                                            anchors.fill: parent
+                                            cursorShape: Qt.PointingHandCursor
+                                            onPressed: function(mouse) { qsVolSlider.applyX(mouse.x); }
+                                            onPositionChanged: function(mouse) {
+                                                if (pressed)
+                                                    qsVolSlider.applyX(mouse.x);
+                                            }
+                                        }
+                                    }
+
+                                    Text {
+                                        Layout.preferredWidth: 36
+                                        horizontalAlignment: Text.AlignRight
+                                        text: AudioService.sinkVolumePct + "%"
+                                        font.family: Theme.fontFamily
+                                        font.pixelSize: Theme.fontSizeXs
+                                        color: Theme.subtext1
+                                    }
+                                }
+
+                                // Brightness Slider Row
+                                RowLayout {
+                                    visible: DisplayService.backlightAvailable
+                                    Layout.fillWidth: true
+                                    spacing: Theme.spaceSm
+
+                                    Rectangle {
+                                        implicitWidth: 28
+                                        implicitHeight: 28
+                                        radius: Theme.radiusSm
+                                        color: Theme.surfaceElevated
+                                        border.width: Theme.borderWidth
+                                        border.color: Theme.glassBorder
+
+                                        Text {
+                                            anchors.centerIn: parent
+                                            text: "󰃠"
+                                            font.family: Theme.fontFamily
+                                            font.pixelSize: Theme.fontSizeSm
+                                            color: Theme.accent
+                                        }
+                                    }
+
+                                    Item {
+                                        id: qsBrightSlider
+                                        Layout.fillWidth: true
+                                        implicitHeight: 22
+                                        readonly property real norm: Math.max(0, Math.min(1, DisplayService.brightnessPercent / 100.0))
+
+                                        function applyX(px) {
+                                            const ratio = Math.max(0, Math.min(1, px / Math.max(1, width)));
+                                            DisplayService.setBacklight(Math.max(1, Math.round(ratio * 100)));
+                                        }
+
+                                        Rectangle {
+                                            anchors.verticalCenter: parent.verticalCenter
+                                            anchors.left: parent.left
+                                            anchors.right: parent.right
+                                            height: 6
+                                            radius: Theme.radiusPill
+                                            color: Theme.surface1
+
+                                            Rectangle {
+                                                anchors.left: parent.left
+                                                anchors.top: parent.top
+                                                anchors.bottom: parent.bottom
+                                                width: Math.max(6, parent.width * qsBrightSlider.norm)
+                                                radius: Theme.radiusPill
+                                                color: Theme.accent
+                                            }
+                                        }
+
+                                        Rectangle {
+                                            width: 14
+                                            height: 14
+                                            radius: Theme.radiusPill
+                                            anchors.verticalCenter: parent.verticalCenter
+                                            x: Math.max(0, Math.min(parent.width - width, qsBrightSlider.norm * (parent.width - width)))
+                                            color: Theme.text
+                                            border.width: 2
+                                            border.color: Theme.accent
+                                        }
+
+                                        MouseArea {
+                                            anchors.fill: parent
+                                            cursorShape: Qt.PointingHandCursor
+                                            onPressed: function(mouse) { qsBrightSlider.applyX(mouse.x); }
+                                            onPositionChanged: function(mouse) {
+                                                if (pressed)
+                                                    qsBrightSlider.applyX(mouse.x);
+                                            }
+                                        }
+                                    }
+
+                                    Text {
+                                        Layout.preferredWidth: 36
+                                        horizontalAlignment: Text.AlignRight
+                                        text: DisplayService.brightnessPercent + "%"
+                                        font.family: Theme.fontFamily
+                                        font.pixelSize: Theme.fontSizeXs
+                                        color: Theme.subtext1
+                                    }
+                                }
+                            }
+                        }
+
+                        // Footer Action: Open Control Center
+                        Rectangle {
+                            Layout.fillWidth: true
+                            implicitHeight: 34
+                            radius: Theme.radiusMd
+                            scale: ccBtnMouse.pressed ? Theme.pressScale : 1.0
+                            color: ccBtnMouse.containsMouse ? Theme.surfaceHover : Theme.surfaceElevated
+                            border.width: Theme.borderWidth
+                            border.color: ccBtnMouse.containsMouse ? Theme.accent : Theme.glassBorder
+
+                            Behavior on scale { Anim { kind: "spatialFast" } }
+                            Behavior on color { CAnim { kind: "effectsFast" } }
+
+                            Text {
+                                anchors.centerIn: parent
+                                text: "󰒓 Open Control Center"
+                                font.family: Theme.fontFamilySans
+                                font.pixelSize: Theme.fontSizeSm
+                                font.weight: Font.Medium
+                                color: Theme.text
+                            }
+
+                            MouseArea {
+                                id: ccBtnMouse
+                                anchors.fill: parent
+                                hoverEnabled: true
+                                cursorShape: Qt.PointingHandCursor
+                                onClicked: {
+                                    root.close();
+                                    root.openControlCenterRequested("network");
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
