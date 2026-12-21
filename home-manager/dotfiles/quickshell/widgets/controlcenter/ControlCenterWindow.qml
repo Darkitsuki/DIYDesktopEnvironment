@@ -18,6 +18,18 @@ PanelWindow {
 
     readonly property var tabs: [
         {
+            id: "network",
+            icon: "󰤨",
+            label: "Network & Bluetooth",
+            subtitle: "Wi-Fi, hotspot & devices"
+        },
+        {
+            id: "sound",
+            icon: "󰕾",
+            label: "Sound",
+            subtitle: "Output, input & app mixer"
+        },
+        {
             id: "appearance",
             icon: "󰏘",
             label: "Appearance & Shell",
@@ -386,6 +398,30 @@ PanelWindow {
                                 Layout.fillWidth: true
                                 Layout.fillHeight: true
                                 clip: true
+
+                                LazyTransitionLoader {
+                                    id: networkPageLoader
+                                    anchors.fill: parent
+                                    shouldBeActive: root.activeTab === "network"
+
+                                    sourceComponent: Component {
+                                        NetworkBluetoothPage {
+                                            closeWindow: function() { root.close(); }
+                                        }
+                                    }
+                                }
+
+                                LazyTransitionLoader {
+                                    id: soundPageLoader
+                                    anchors.fill: parent
+                                    shouldBeActive: root.activeTab === "sound"
+
+                                    sourceComponent: Component {
+                                        SoundPage {
+                                            closeWindow: function() { root.close(); }
+                                        }
+                                    }
+                                }
 
                                 LazyTransitionLoader {
                                     id: appearancePageLoader

@@ -2,3 +2,4 @@ singleton EnvConfig 1.0 EnvConfig.qml
 singleton ShellConfig 1.0 ShellConfig.qml
 singleton NetworkService 1.0 NetworkService.qml
 singleton ThemeHyprService 1.0 ThemeHyprService.qml
+singleton AudioService 1.0 AudioService.qml
