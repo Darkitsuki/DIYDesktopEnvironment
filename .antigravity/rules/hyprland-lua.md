@@ -19,7 +19,7 @@ Applies when editing `hyprland.lua`, `hyprland-gui.lua`, `hyprlock.conf`, `hyprl
 ## Layer Rule Invariants
 
 - `quickshellBarBlur` (`match = { namespace = "^quickshell-bar$" }`): Keep `quickshellBarBlur:set_enabled(false)`; use `quickshellBarAnim` (`animation = "fade"`) only.
-- `quickshellLauncherBlur` (`^quickshell-launcher$`), `quickshellWallpaperBlur` (`^quickshell-wallpaper$`), `quickshellControlCenterBlur` (`^quickshell-control-center$`), `quickshellSnippingBlur` (`^quickshell-snipping$`), `hyprlauncherBlur` (`^hyprlauncher$`): Preserve `blur = true`, `ignore_alpha = 0.25`, `animation = "popin 86%"`.
+- `quickshellLauncherBlur` (`^quickshell-launcher$`), `quickshellWallpaperBlur` (`^quickshell-wallpaper$`), `quickshellSnippingBlur` (`^quickshell-snipping$`), `hyprlauncherBlur` (`^hyprlauncher$`): Preserve `blur = true`, `ignore_alpha = 0.25`, `animation = "popin 86%"`. (`ControlCenterWindow` is a native tiled `xdg_toplevel` `FloatingWindow` titled `"Control Center"` with no layer rule or forced `float` rule.)
 - `quickSettingsBlur`, `audioMenuBlur`, `powerMenuBlur` (AGS) and `quickshellQuickSettingsBlur`, `quickshellAudioMenuBlur`, `quickshellPowerMenuBlur`: `blur = true`, `ignore_alpha = 0.2`, `animation = "slide top"`; `osdBlur` and `quickshellOsdBlur` use `animation = "slide bottom"`.
 - `perfOverlayRule` (`^perf-overlay$`), `quickshellPerfOverlayRule` (`^quickshell-perf-overlay$`), and `screenshotFreezeNoAnim` (`^(hyprpicker|selection)$`): Keep `blur = false, no_anim = true`.
 

@@ -18,7 +18,7 @@ Applies when editing `shell.qml`, `Theme.qml`, `qmldir`, `services/*.qml`, or `w
 | `MprisWidget.qml` | `quickshell-media-island` | `WlrLayer.Top`, `ExclusionMode.Ignore` |
 | `LauncherPopup.qml` | `quickshell-launcher` | `WlrLayer.Overlay`, `ExclusionMode.Ignore` |
 | `WallpaperPicker.qml` | `quickshell-wallpaper` | `WlrLayer.Overlay`, `ExclusionMode.Ignore` |
-| `ControlCenterWindow.qml` | `quickshell-control-center` | `WlrLayer.Overlay`, `ExclusionMode.Ignore` |
+| `ControlCenterWindow.qml` | `xdg_toplevel` (`FloatingWindow`, title `"Control Center"`) | Native tiled desktop window (default tiled on Hyprland) |
 | `QuickSettingsPopup.qml` | `quickshell-quick-settings` | `WlrLayer.Overlay`, `ExclusionMode.Ignore` |
 | `AudioMenuPopup.qml` | `quickshell-audio-menu` | `WlrLayer.Overlay`, `ExclusionMode.Ignore` |
 | `PowerMenuPopup.qml` | `quickshell-power-menu` | `WlrLayer.Overlay`, `ExclusionMode.Ignore` |

@@ -40,8 +40,6 @@ ShellRoot {
     }
 
     function closeAllOverlays(exceptName): void {
-        if (exceptName !== "settings" && controlCenter.isOpen)
-            controlCenter.close();
         if (exceptName !== "quickSettings" && quickSettingsPopup.isOpen)
             quickSettingsPopup.close();
         if (exceptName !== "audioMenu" && audioMenuPopup.isOpen)
@@ -56,10 +54,6 @@ ShellRoot {
 
     ControlCenterWindow {
         id: controlCenter
-        onIsOpenChanged: {
-            if (isOpen)
-                root.closeAllOverlays("settings");
-        }
     }
 
     QuickSettingsPopup {

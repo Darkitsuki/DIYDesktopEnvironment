@@ -542,15 +542,6 @@ local quickshellWallpaperBlur = hl.layer_rule({
 })
 quickshellWallpaperBlur:set_enabled(true)
 
-local quickshellControlCenterBlur = hl.layer_rule({
-    name = "quickshell-control-center-blur",
-    match = { namespace = "^quickshell-control-center$" },
-    blur = true,
-    ignore_alpha = 0.25,
-    animation = "popin 86%",
-})
-quickshellControlCenterBlur:set_enabled(true)
-
 local quickshellQuickSettingsBlur = hl.layer_rule({
     name = "quickshell-quick-settings-blur",
     match = { namespace = "^quickshell-quick-settings$" },
