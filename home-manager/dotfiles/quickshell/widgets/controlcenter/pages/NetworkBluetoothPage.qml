@@ -39,8 +39,11 @@ Flickable {
         return list.slice(0, pageRoot.collapsedWifiLimit);
     }
 
+    readonly property bool isTwoCol: pageRoot.width >= 940
+    readonly property int sidePad: pageRoot.width < 680 ? 16 : (pageRoot.width >= 1060 ? 32 : 24)
+
     contentWidth: width
-    contentHeight: contentCol.implicitHeight + 48
+    contentHeight: contentCol.implicitHeight + pageRoot.sidePad * 2
     clip: true
     boundsBehavior: Flickable.StopAtBounds
 
@@ -214,11 +217,24 @@ Flickable {
 
     ColumnLayout {
         id: contentCol
-        width: Math.min(parent.width - 48, 680)
+        width: Math.min(pageRoot.width - pageRoot.sidePad * 2, pageRoot.isTwoCol ? 1160 : 720)
         anchors.horizontalCenter: parent.horizontalCenter
         anchors.top: parent.top
-        anchors.topMargin: 24
-        spacing: 24
+        anchors.topMargin: pageRoot.sidePad
+        spacing: 20
+
+        GridLayout {
+            Layout.fillWidth: true
+            columns: pageRoot.isTwoCol ? 2 : 1
+            columnSpacing: 24
+            rowSpacing: 20
+
+            // Left Column: Wi-Fi
+            ColumnLayout {
+                Layout.fillWidth: true
+                Layout.preferredWidth: 1
+                Layout.alignment: Qt.AlignTop
+                spacing: 20
 
         // ---------------------------------------------------------------------
         // 1. Wi-Fi Group
@@ -338,6 +354,7 @@ Flickable {
                     PrefRow {
                         showDivider: true
                         highlighted: wifiItem.modelData.inUse
+                        stackOnCompact: wifiItem.modelData.inUse
                         title: wifiItem.modelData.ssid
                         subtitle: (wifiItem.modelData.inUse ? "Connected · " : "") +
                             wifiItem.modelData.signal + "%" +
@@ -895,6 +912,14 @@ Flickable {
                 }
             }
         }
+            } // end Left Column
+
+            // Right Column: Wi-Fi Hotspot + Bluetooth
+            ColumnLayout {
+                Layout.fillWidth: true
+                Layout.preferredWidth: 1
+                Layout.alignment: Qt.AlignTop
+                spacing: 20
 
         // ---------------------------------------------------------------------
         // 2. Wi-Fi Hotspot Group (Optional)
@@ -1168,6 +1193,7 @@ Flickable {
 
                     showDivider: true
                     highlighted: btRow.modelData.connected
+                    stackOnCompact: true
                     icon: btRow.modelData.connected ? "󰂱" : "󰂯"
                     title: btRow.modelData.name
                     subtitle: btRow.isRemoveArmed
@@ -1264,5 +1290,7 @@ Flickable {
                 }
             }
         }
+            } // end Right Column
+        } // end Adaptive GridLayout
     }
 }

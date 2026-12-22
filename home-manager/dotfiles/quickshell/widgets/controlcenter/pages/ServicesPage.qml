@@ -72,8 +72,10 @@ Flickable {
         ? pageRoot.inactiveServices.slice(0, pageRoot.collapsedInactiveLimit)
         : pageRoot.inactiveServices
 
+    readonly property int sidePad: pageRoot.width < 680 ? 16 : (pageRoot.width >= 1060 ? 32 : 24)
+
     contentWidth: width
-    contentHeight: contentCol.implicitHeight + 48
+    contentHeight: contentCol.implicitHeight + pageRoot.sidePad * 2
     clip: true
     boundsBehavior: Flickable.StopAtBounds
 
@@ -349,6 +351,7 @@ Flickable {
 
         PrefRow {
             showDivider: entryRoot.showDivider
+            stackOnCompact: true
             title: entryRoot.svc.shortName
             subtitle: entryRoot.svc.subtitle
 
@@ -602,10 +605,10 @@ Flickable {
 
     ColumnLayout {
         id: contentCol
-        width: Math.min(parent.width - 48, 680)
+        width: Math.min(pageRoot.width - pageRoot.sidePad * 2, pageRoot.width >= 940 ? 860 : 720)
         anchors.horizontalCenter: parent.horizontalCenter
         anchors.top: parent.top
-        anchors.topMargin: 24
+        anchors.topMargin: pageRoot.sidePad
         spacing: 20
 
         // ---------------------------------------------------------------------

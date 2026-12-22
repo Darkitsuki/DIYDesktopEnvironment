@@ -26,8 +26,11 @@ Flickable {
     property var externalDrives: []
     property var physicalDisks: []
 
+    readonly property bool isTwoCol: pageRoot.width >= 940
+    readonly property int sidePad: pageRoot.width < 680 ? 16 : (pageRoot.width >= 1060 ? 32 : 24)
+
     contentWidth: width
-    contentHeight: contentCol.implicitHeight + 48
+    contentHeight: contentCol.implicitHeight + pageRoot.sidePad * 2
     clip: true
     boundsBehavior: Flickable.StopAtBounds
 
@@ -542,11 +545,11 @@ Flickable {
 
     ColumnLayout {
         id: contentCol
-        width: Math.min(parent.width - 48, 680)
+        width: Math.min(pageRoot.width - pageRoot.sidePad * 2, pageRoot.isTwoCol ? 1160 : 720)
         anchors.horizontalCenter: parent.horizontalCenter
         anchors.top: parent.top
-        anchors.topMargin: 24
-        spacing: 24
+        anchors.topMargin: pageRoot.sidePad
+        spacing: 20
 
         // ---------------------------------------------------------------------
         // Compact Summary Header + Refresh
@@ -657,6 +660,19 @@ Flickable {
             }
         }
 
+        GridLayout {
+            Layout.fillWidth: true
+            columns: pageRoot.isTwoCol ? 2 : 1
+            columnSpacing: 24
+            rowSpacing: 20
+
+            // Left Column: Mounted Volumes, Removable & External Drives
+            ColumnLayout {
+                Layout.fillWidth: true
+                Layout.preferredWidth: 1
+                Layout.alignment: Qt.AlignTop
+                spacing: 20
+
         // ---------------------------------------------------------------------
         // 1. Mounted Volumes
         // ---------------------------------------------------------------------
@@ -673,6 +689,7 @@ Flickable {
                     required property int index
 
                     showDivider: volRow.index > 0
+                    stackOnCompact: true
                     icon: "󰋊"
                     iconColor: Theme.accent
                     title: volRow.modelData.title
@@ -719,6 +736,7 @@ Flickable {
                     readonly property bool isBusy: pageRoot.busyDevice === extRow.modelData.kname
 
                     showDivider: extRow.index > 0
+                    stackOnCompact: true
                     icon: extRow.modelData.isMounted ? "󱊟" : "󱊞"
                     iconColor: extRow.modelData.isMounted ? Theme.accent : Theme.subtext1
                     title: extRow.modelData.title
@@ -769,6 +787,14 @@ Flickable {
                 subtitle: "Connect a USB drive or SD card and click Refresh."
             }
         }
+            } // end Left Column
+
+            // Right Column: Physical Disks
+            ColumnLayout {
+                Layout.fillWidth: true
+                Layout.preferredWidth: 1
+                Layout.alignment: Qt.AlignTop
+                spacing: 20
 
         // ---------------------------------------------------------------------
         // 3. Physical Disks
@@ -821,5 +847,7 @@ Flickable {
                 }
             }
         }
+            } // end Right Column
+        } // end Adaptive GridLayout
     }
 }

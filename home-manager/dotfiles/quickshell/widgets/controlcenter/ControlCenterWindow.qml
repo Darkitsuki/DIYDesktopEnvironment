@@ -168,10 +168,11 @@ Scope {
             for (let j = 0; j < items.length; j++) {
                 if (root.itemMatchesSearch(items[j])) {
                     root.activeTab = items[j].id;
-                    return;
+                    return true;
                 }
             }
         }
+        return false;
     }
 
     function open(tab): void {
@@ -199,15 +200,25 @@ Scope {
         FloatingWindow {
             id: win
 
+            readonly property bool isCompact: win.width < 780
+            readonly property int sidebarWidth: win.width >= 1180 ? 248 : 220
+            property bool drawerOpen: false
+
             title: "Control Center"
             implicitWidth: 940
             implicitHeight: 640
-            minimumSize: Qt.size(680, 480)
+            minimumSize: Qt.size(540, 480)
             color: "transparent"
             visible: true
 
+            onIsCompactChanged: {
+                if (!win.isCompact)
+                    win.drawerOpen = false;
+            }
+
             onVisibleChanged: {
                 if (!win.visible) {
+                    win.drawerOpen = false;
                     pageLoader.source = "";
                     if (root.isOpen)
                         root.close();
@@ -219,6 +230,7 @@ Scope {
                 anchors.fill: parent
                 color: Qt.rgba(Theme.base.r, Theme.base.g, Theme.base.b, Math.max(0.70, Math.min(1.0, ShellConfig.surfaceOpacity)))
                 focus: true
+                clip: true
 
                 Component.onCompleted: forceActiveFocus()
 
@@ -227,291 +239,237 @@ Scope {
                         if (root.searchVisible) {
                             root.searchVisible = false;
                             root.searchQuery = "";
+                        } else if (win.isCompact && win.drawerOpen) {
+                            win.drawerOpen = false;
                         } else {
                             root.close();
                         }
                         event.accepted = true;
                     } else if ((event.modifiers & Qt.ControlModifier) && event.key === Qt.Key_F) {
                         root.searchVisible = true;
+                        if (win.isCompact)
+                            win.drawerOpen = true;
+                        searchInput.forceActiveFocus();
                         event.accepted = true;
                     }
                 }
 
                 Behavior on color { CAnim { kind: "effects" } }
 
-                RowLayout {
-                    anchors.fill: parent
+                // =============================================================
+                // Main Content Pane (Full width on compact; offset when docked)
+                // =============================================================
+                ColumnLayout {
+                    id: contentPane
+                    anchors.top: parent.top
+                    anchors.bottom: parent.bottom
+                    anchors.right: parent.right
+                    anchors.left: parent.left
+                    anchors.leftMargin: win.isCompact ? 0 : win.sidebarWidth
                     spacing: 0
 
-                    // =========================================================
-                    // Left Categorized Sidebar (HyprMod / libadwaita SplitView)
-                    // =========================================================
-                    Rectangle {
-                        id: navRail
-                        Layout.fillHeight: true
-                        Layout.preferredWidth: win.width < 760 ? 204 : 248
-                        color: Qt.rgba(Theme.mantle.r, Theme.mantle.g, Theme.mantle.b, 0.88)
+                    // Top Content Header (48px, optional drawer toggle + centered title + circular close)
+                    Item {
+                        Layout.fillWidth: true
+                        implicitHeight: 48
 
-                        ColumnLayout {
+                        MouseArea {
                             anchors.fill: parent
-                            spacing: 0
+                            z: 0
+                            onPressed: win.startSystemMove()
+                        }
 
-                            // Top Sidebar Header (48px)
-                            Item {
-                                Layout.fillWidth: true
-                                implicitHeight: 48
+                        // Compact-mode sidebar drawer toggle (☰)
+                        Rectangle {
+                            id: drawerToggleBtn
+                            visible: win.isCompact
+                            z: 1
+                            anchors.left: parent.left
+                            anchors.leftMargin: 12
+                            anchors.verticalCenter: parent.verticalCenter
+                            implicitWidth: 30
+                            implicitHeight: 30
+                            radius: 8
+                            scale: drawerToggleMouse.pressed ? Theme.pressScale : 1.0
+                            color: win.drawerOpen
+                                ? Qt.rgba(Theme.accent.r, Theme.accent.g, Theme.accent.b, 0.20)
+                                : (drawerToggleMouse.containsMouse ? Theme.surfaceHover : Theme.surfaceTranslucent)
+                            border.width: Theme.borderWidth
+                            border.color: (win.drawerOpen || drawerToggleMouse.containsMouse) ? Theme.accent : Theme.glassBorder
 
-                                MouseArea {
-                                    anchors.fill: parent
-                                    z: 0
-                                    onPressed: win.startSystemMove()
-                                }
+                            Behavior on scale { Anim { kind: "spatialFast" } }
+                            Behavior on color { CAnim { kind: "effectsFast" } }
+                            Behavior on border.color { CAnim { kind: "effectsFast" } }
 
-                                Text {
-                                    anchors.centerIn: parent
-                                    text: "Control Center"
-                                    font.family: Theme.fontFamilySans
-                                    font.pixelSize: 14
-                                    font.weight: Font.DemiBold
-                                    color: Theme.text
-                                }
-
-                                Rectangle {
-                                    id: searchToggleBtn
-                                    z: 1
-                                    anchors.right: parent.right
-                                    anchors.rightMargin: 10
-                                    anchors.verticalCenter: parent.verticalCenter
-                                    implicitWidth: 28
-                                    implicitHeight: 28
-                                    radius: Theme.radiusPill
-                                    color: root.searchVisible
-                                        ? Qt.rgba(Theme.accent.r, Theme.accent.g, Theme.accent.b, 0.20)
-                                        : (searchToggleMouse.containsMouse ? Theme.surfaceHover : "transparent")
-
-                                    Behavior on color { CAnim { kind: "effectsFast" } }
-
-                                    Text {
-                                        anchors.centerIn: parent
-                                        text: "󰍉"
-                                        font.family: Theme.fontFamily
-                                        font.pixelSize: Theme.fontSizeMd
-                                        color: root.searchVisible ? Theme.accent : Theme.subtext1
-                                    }
-
-                                    MouseArea {
-                                        id: searchToggleMouse
-                                        anchors.fill: parent
-                                        hoverEnabled: true
-                                        cursorShape: Qt.PointingHandCursor
-                                        onClicked: {
-                                            root.searchVisible = !root.searchVisible;
-                                            if (!root.searchVisible)
-                                                root.searchQuery = "";
-                                        }
-                                    }
-                                }
+                            Text {
+                                anchors.centerIn: parent
+                                text: "☰"
+                                font.family: Theme.fontFamilySans
+                                font.pixelSize: 13
+                                color: win.drawerOpen ? Theme.accent : Theme.subtext1
                             }
 
-                            // Collapsible Quick Search Box
-                            Item {
-                                visible: root.searchVisible
-                                Layout.fillWidth: true
-                                implicitHeight: visible ? 42 : 0
+                            MouseArea {
+                                id: drawerToggleMouse
+                                anchors.fill: parent
+                                hoverEnabled: true
+                                cursorShape: Qt.PointingHandCursor
+                                onClicked: win.drawerOpen = !win.drawerOpen
+                            }
+                        }
 
-                                Rectangle {
-                                    anchors.fill: parent
-                                    anchors.leftMargin: 12
-                                    anchors.rightMargin: 12
-                                    anchors.bottomMargin: 8
-                                    radius: 8
-                                    color: Theme.surfaceElevated
-                                    border.width: Theme.borderWidth
-                                    border.color: searchInput.activeFocus ? Theme.accent : Theme.glassBorder
+                        Text {
+                            anchors.centerIn: parent
+                            text: root.activeTabLabel()
+                            font.family: Theme.fontFamilySans
+                            font.pixelSize: 15
+                            font.weight: Font.DemiBold
+                            color: Theme.text
+                        }
 
-                                    RowLayout {
-                                        anchors.fill: parent
-                                        anchors.leftMargin: 10
-                                        anchors.rightMargin: 8
-                                        spacing: 6
+                        Rectangle {
+                            id: closeBtn
+                            z: 1
+                            anchors.right: parent.right
+                            anchors.rightMargin: 12
+                            anchors.verticalCenter: parent.verticalCenter
+                            implicitWidth: 28
+                            implicitHeight: 28
+                            radius: 14
+                            scale: closeMouse.pressed ? Theme.pressScale : 1.0
+                            color: closeMouse.containsMouse ? Theme.surfaceHover : Theme.surfaceTranslucent
+                            border.width: Theme.borderWidth
+                            border.color: closeMouse.containsMouse ? Theme.accent : Theme.glassBorder
 
-                                        Text {
-                                            text: "󰍉"
-                                            font.family: Theme.fontFamily
-                                            font.pixelSize: Theme.fontSizeSm
-                                            color: Theme.subtext0
-                                        }
+                            Behavior on scale { Anim { kind: "spatialFast" } }
+                            Behavior on color { CAnim { kind: "effectsFast" } }
+                            Behavior on border.color { CAnim { kind: "effectsFast" } }
 
-                                        TextInput {
-                                            id: searchInput
-                                            Layout.fillWidth: true
-                                            color: Theme.text
-                                            selectionColor: Theme.accent
-                                            font.family: Theme.fontFamilySans
-                                            font.pixelSize: 12
-                                            clip: true
-                                            text: root.searchQuery
-
-                                            onTextEdited: root.searchQuery = searchInput.text
-                                            onVisibleChanged: {
-                                                if (visible)
-                                                    forceActiveFocus();
-                                            }
-                                            Keys.onReturnPressed: root.jumpToFirstMatch()
-                                            Keys.onEscapePressed: {
-                                                root.searchVisible = false;
-                                                root.searchQuery = "";
-                                                windowRoot.forceActiveFocus();
-                                            }
-
-                                            Text {
-                                                anchors.verticalCenter: parent.verticalCenter
-                                                visible: searchInput.text.length === 0
-                                                text: "Filter settings..."
-                                                font.family: Theme.fontFamilySans
-                                                font.pixelSize: 12
-                                                color: Theme.overlay1
-                                            }
-                                        }
-
-                                        Text {
-                                            visible: root.searchQuery.length > 0
-                                            text: "✕"
-                                            font.family: Theme.fontFamilySans
-                                            font.pixelSize: 11
-                                            color: Theme.subtext0
-
-                                            MouseArea {
-                                                anchors.fill: parent
-                                                cursorShape: Qt.PointingHandCursor
-                                                onClicked: root.searchQuery = ""
-                                            }
-                                        }
-                                    }
-                                }
+                            Text {
+                                anchors.centerIn: parent
+                                text: "✕"
+                                font.family: Theme.fontFamilySans
+                                font.pixelSize: 12
+                                color: Theme.subtext1
                             }
 
-                            // Categorized Single-Line Navigation List
-                            Flickable {
-                                Layout.fillWidth: true
-                                Layout.fillHeight: true
-                                contentWidth: width
-                                contentHeight: navCol.implicitHeight + 16
-                                clip: true
-                                boundsBehavior: Flickable.StopAtBounds
+                            MouseArea {
+                                id: closeMouse
+                                anchors.fill: parent
+                                hoverEnabled: true
+                                cursorShape: Qt.PointingHandCursor
+                                onClicked: root.close()
+                            }
+                        }
+                    }
 
-                                ColumnLayout {
-                                    id: navCol
-                                    anchors.left: parent.left
-                                    anchors.right: parent.right
-                                    anchors.top: parent.top
-                                    anchors.leftMargin: 10
-                                    anchors.rightMargin: 10
-                                    anchors.topMargin: 4
-                                    spacing: 12
+                    // 1px header divider
+                    Rectangle {
+                        Layout.fillWidth: true
+                        implicitHeight: 1
+                        color: Theme.glassBorder
+                    }
 
-                                    Repeater {
-                                        model: root.navSections
+                    // Registry-driven dynamic page loader
+                    Item {
+                        Layout.fillWidth: true
+                        Layout.fillHeight: true
+                        clip: true
 
-                                        delegate: ColumnLayout {
-                                            id: sectionCol
-                                            required property var modelData
-                                            visible: root.sectionHasMatch(sectionCol.modelData)
-                                            Layout.fillWidth: true
-                                            spacing: 4
+                        Loader {
+                            id: pageLoader
+                            anchors.fill: parent
+                            opacity: 0.0
 
-                                            Text {
-                                                Layout.leftMargin: 10
-                                                Layout.bottomMargin: 2
-                                                text: sectionCol.modelData.category
-                                                font.family: Theme.fontFamilySans
-                                                font.pixelSize: 10
-                                                font.weight: Font.Bold
-                                                font.letterSpacing: 0.8
-                                                color: Theme.overlay1
-                                            }
+                            Anim {
+                                id: fadeInAnim
+                                target: pageLoader
+                                property: "opacity"
+                                from: 0.0
+                                to: 1.0
+                                kind: "effectsFast"
+                            }
 
-                                            Repeater {
-                                                model: sectionCol.modelData.items
+                            function loadActivePage(): void {
+                                if (!root.isOpen) {
+                                    fadeInAnim.stop();
+                                    pageLoader.source = "";
+                                    return;
+                                }
+                                const tab = root.findTab(root.activeTab);
+                                fadeInAnim.stop();
+                                pageLoader.opacity = 0.0;
+                                pageLoader.setSource(Qt.resolvedUrl("pages/" + tab.pageFile), {
+                                    closeWindow: function() { root.close(); }
+                                });
+                            }
 
-                                                delegate: Rectangle {
-                                                    id: navItem
-                                                    required property var modelData
-                                                    readonly property bool selected: root.activeTab === navItem.modelData.id
+                            onLoaded: fadeInAnim.restart()
+                            Component.onCompleted: pageLoader.loadActivePage()
+                            Component.onDestruction: pageLoader.source = ""
 
-                                                    visible: root.itemMatchesSearch(navItem.modelData)
-                                                    Layout.fillWidth: true
-                                                    implicitHeight: visible ? 40 : 0
-                                                    radius: 10
-                                                    scale: navMouse.pressed ? Theme.pressScale : 1.0
-                                                    color: navItem.selected
-                                                        ? Qt.rgba(Theme.accent.r, Theme.accent.g, Theme.accent.b, 0.16)
-                                                        : (navMouse.containsMouse ? Theme.surfaceHover : "transparent")
-                                                    border.width: Theme.borderWidth
-                                                    border.color: navItem.selected
-                                                        ? Qt.rgba(Theme.accent.r, Theme.accent.g, Theme.accent.b, 0.45)
-                                                        : "transparent"
+                            Connections {
+                                target: root
 
-                                                    Behavior on scale { Anim { kind: "spatialFast" } }
-                                                    Behavior on color { CAnim { kind: "effectsFast" } }
-                                                    Behavior on border.color { CAnim { kind: "effectsFast" } }
+                                function onActiveTabChanged() {
+                                    pageLoader.loadActivePage();
+                                }
 
-                                                    RowLayout {
-                                                        anchors.fill: parent
-                                                        anchors.leftMargin: 12
-                                                        anchors.rightMargin: 10
-                                                        spacing: 10
-
-                                                        Text {
-                                                            text: navItem.modelData.icon
-                                                            font.family: Theme.fontFamily
-                                                            font.pixelSize: Theme.fontSizeMd
-                                                            color: navItem.selected ? Theme.accent : Theme.subtext1
-                                                        }
-
-                                                        Text {
-                                                            Layout.fillWidth: true
-                                                            elide: Text.ElideRight
-                                                            text: navItem.modelData.label
-                                                            font.family: Theme.fontFamilySans
-                                                            font.pixelSize: 13
-                                                            font.weight: navItem.selected ? Font.DemiBold : Font.Normal
-                                                            color: navItem.selected ? Theme.text : Theme.subtext1
-                                                        }
-                                                    }
-
-                                                    MouseArea {
-                                                        id: navMouse
-                                                        anchors.fill: parent
-                                                        hoverEnabled: true
-                                                        cursorShape: Qt.PointingHandCursor
-                                                        onClicked: root.activeTab = navItem.modelData.id
-                                                    }
-                                                }
-                                            }
-                                        }
+                                function onIsOpenChanged() {
+                                    if (!root.isOpen) {
+                                        fadeInAnim.stop();
+                                        pageLoader.source = "";
                                     }
                                 }
                             }
                         }
                     }
+                }
 
-                    // Full-height 1px vertical hairline divider
-                    Rectangle {
-                        Layout.fillHeight: true
-                        implicitWidth: 1
-                        color: Theme.glassBorder
+                // =============================================================
+                // Compact-Mode Translucent Scrim (Click-to-Dismiss)
+                // =============================================================
+                Rectangle {
+                    id: drawerScrim
+                    z: 19
+                    anchors.fill: parent
+                    visible: win.isCompact && drawerScrim.opacity > 0.001
+                    opacity: (win.isCompact && win.drawerOpen) ? 1.0 : 0.0
+                    color: Qt.rgba(Theme.crust.r, Theme.crust.g, Theme.crust.b, 0.52)
+
+                    Behavior on opacity { Anim { kind: "effectsFast" } }
+
+                    MouseArea {
+                        anchors.fill: parent
+                        enabled: win.isCompact && win.drawerOpen
+                        onClicked: win.drawerOpen = false
                     }
+                }
 
-                    // =========================================================
-                    // Right Content Pane (Centered Titlebar + 680px Clamped Pages)
-                    // =========================================================
+                // =============================================================
+                // Responsive Categorized Sidebar (Docked or Slide-Over Drawer)
+                // =============================================================
+                Rectangle {
+                    id: navRail
+                    z: 20
+                    anchors.top: parent.top
+                    anchors.bottom: parent.bottom
+                    width: win.isCompact
+                        ? Math.min(264, Math.max(220, Math.round(windowRoot.width * 0.68)))
+                        : win.sidebarWidth
+                    x: (!win.isCompact || win.drawerOpen) ? 0 : (-navRail.width - 2)
+                    visible: !win.isCompact || navRail.x > -navRail.width
+                    color: Qt.rgba(Theme.mantle.r, Theme.mantle.g, Theme.mantle.b, win.isCompact ? 0.96 : 0.88)
+
+                    Behavior on x { Anim { kind: "spatialFast" } }
+                    Behavior on width { Anim { kind: "spatialFast" } }
+
                     ColumnLayout {
-                        Layout.fillWidth: true
-                        Layout.fillHeight: true
+                        anchors.fill: parent
+                        anchors.rightMargin: 1
                         spacing: 0
 
-                        // Top Content Header (48px, centered title + circular close)
+                        // Top Sidebar Header (48px)
                         Item {
                             Layout.fillWidth: true
                             implicitHeight: 48
@@ -524,110 +482,246 @@ Scope {
 
                             Text {
                                 anchors.centerIn: parent
-                                text: root.activeTabLabel()
+                                text: "Control Center"
                                 font.family: Theme.fontFamilySans
-                                font.pixelSize: 15
+                                font.pixelSize: 14
                                 font.weight: Font.DemiBold
                                 color: Theme.text
                             }
 
                             Rectangle {
-                                id: closeBtn
+                                id: searchToggleBtn
                                 z: 1
                                 anchors.right: parent.right
-                                anchors.rightMargin: 12
+                                anchors.rightMargin: 10
                                 anchors.verticalCenter: parent.verticalCenter
                                 implicitWidth: 28
                                 implicitHeight: 28
-                                radius: 14
-                                scale: closeMouse.pressed ? Theme.pressScale : 1.0
-                                color: closeMouse.containsMouse ? Theme.surfaceHover : Theme.surfaceTranslucent
-                                border.width: Theme.borderWidth
-                                border.color: closeMouse.containsMouse ? Theme.accent : Theme.glassBorder
+                                radius: Theme.radiusPill
+                                color: root.searchVisible
+                                    ? Qt.rgba(Theme.accent.r, Theme.accent.g, Theme.accent.b, 0.20)
+                                    : (searchToggleMouse.containsMouse ? Theme.surfaceHover : "transparent")
 
-                                Behavior on scale { Anim { kind: "spatialFast" } }
                                 Behavior on color { CAnim { kind: "effectsFast" } }
-                                Behavior on border.color { CAnim { kind: "effectsFast" } }
 
                                 Text {
                                     anchors.centerIn: parent
-                                    text: "✕"
-                                    font.family: Theme.fontFamilySans
-                                    font.pixelSize: 12
-                                    color: Theme.subtext1
+                                    text: "󰍉"
+                                    font.family: Theme.fontFamily
+                                    font.pixelSize: Theme.fontSizeMd
+                                    color: root.searchVisible ? Theme.accent : Theme.subtext1
                                 }
 
                                 MouseArea {
-                                    id: closeMouse
+                                    id: searchToggleMouse
                                     anchors.fill: parent
                                     hoverEnabled: true
                                     cursorShape: Qt.PointingHandCursor
-                                    onClicked: root.close()
+                                    onClicked: {
+                                        root.searchVisible = !root.searchVisible;
+                                        if (!root.searchVisible)
+                                            root.searchQuery = "";
+                                    }
                                 }
                             }
                         }
 
-                        // 1px header divider
-                        Rectangle {
-                            Layout.fillWidth: true
-                            implicitHeight: 1
-                            color: Theme.glassBorder
-                        }
-
-                        // Registry-driven dynamic page loader
+                        // Collapsible Quick Search Box
                         Item {
+                            visible: root.searchVisible
                             Layout.fillWidth: true
-                            Layout.fillHeight: true
-                            clip: true
+                            implicitHeight: visible ? 42 : 0
 
-                            Loader {
-                                id: pageLoader
+                            Rectangle {
                                 anchors.fill: parent
-                                opacity: 0.0
+                                anchors.leftMargin: 12
+                                anchors.rightMargin: 12
+                                anchors.bottomMargin: 8
+                                radius: 8
+                                color: Theme.surfaceElevated
+                                border.width: Theme.borderWidth
+                                border.color: searchInput.activeFocus ? Theme.accent : Theme.glassBorder
 
-                                Anim {
-                                    id: fadeInAnim
-                                    target: pageLoader
-                                    property: "opacity"
-                                    from: 0.0
-                                    to: 1.0
-                                    kind: "effectsFast"
-                                }
+                                RowLayout {
+                                    anchors.fill: parent
+                                    anchors.leftMargin: 10
+                                    anchors.rightMargin: 8
+                                    spacing: 6
 
-                                function loadActivePage(): void {
-                                    if (!root.isOpen) {
-                                        fadeInAnim.stop();
-                                        pageLoader.source = "";
-                                        return;
-                                    }
-                                    const tab = root.findTab(root.activeTab);
-                                    fadeInAnim.stop();
-                                    pageLoader.opacity = 0.0;
-                                    pageLoader.setSource(Qt.resolvedUrl("pages/" + tab.pageFile), {
-                                        closeWindow: function() { root.close(); }
-                                    });
-                                }
-
-                                onLoaded: fadeInAnim.restart()
-                                Component.onCompleted: pageLoader.loadActivePage()
-                                Component.onDestruction: pageLoader.source = ""
-
-                                Connections {
-                                    target: root
-
-                                    function onActiveTabChanged() {
-                                        pageLoader.loadActivePage();
+                                    Text {
+                                        text: "󰍉"
+                                        font.family: Theme.fontFamily
+                                        font.pixelSize: Theme.fontSizeSm
+                                        color: Theme.subtext0
                                     }
 
-                                    function onIsOpenChanged() {
-                                        if (!root.isOpen) {
-                                            fadeInAnim.stop();
-                                            pageLoader.source = "";
+                                    TextInput {
+                                        id: searchInput
+                                        Layout.fillWidth: true
+                                        color: Theme.text
+                                        selectionColor: Theme.accent
+                                        font.family: Theme.fontFamilySans
+                                        font.pixelSize: 12
+                                        clip: true
+                                        text: root.searchQuery
+
+                                        onTextEdited: root.searchQuery = searchInput.text
+                                        onVisibleChanged: {
+                                            if (visible)
+                                                forceActiveFocus();
+                                        }
+                                        Keys.onReturnPressed: {
+                                            if (root.jumpToFirstMatch() && win.isCompact)
+                                                win.drawerOpen = false;
+                                        }
+                                        Keys.onEscapePressed: {
+                                            root.searchVisible = false;
+                                            root.searchQuery = "";
+                                            windowRoot.forceActiveFocus();
+                                        }
+
+                                        Text {
+                                            anchors.verticalCenter: parent.verticalCenter
+                                            visible: searchInput.text.length === 0
+                                            text: "Filter settings..."
+                                            font.family: Theme.fontFamilySans
+                                            font.pixelSize: 12
+                                            color: Theme.overlay1
+                                        }
+                                    }
+
+                                    Text {
+                                        visible: root.searchQuery.length > 0
+                                        text: "✕"
+                                        font.family: Theme.fontFamilySans
+                                        font.pixelSize: 11
+                                        color: Theme.subtext0
+
+                                        MouseArea {
+                                            anchors.fill: parent
+                                            cursorShape: Qt.PointingHandCursor
+                                            onClicked: root.searchQuery = ""
                                         }
                                     }
                                 }
                             }
                         }
+
+                        // Categorized Single-Line Navigation List
+                        Flickable {
+                            Layout.fillWidth: true
+                            Layout.fillHeight: true
+                            contentWidth: width
+                            contentHeight: navCol.implicitHeight + 16
+                            clip: true
+                            boundsBehavior: Flickable.StopAtBounds
+
+                            ColumnLayout {
+                                id: navCol
+                                anchors.left: parent.left
+                                anchors.right: parent.right
+                                anchors.top: parent.top
+                                anchors.leftMargin: 10
+                                anchors.rightMargin: 10
+                                anchors.topMargin: 4
+                                spacing: 12
+
+                                Repeater {
+                                    model: root.navSections
+
+                                    delegate: ColumnLayout {
+                                        id: sectionCol
+                                        required property var modelData
+                                        visible: root.sectionHasMatch(sectionCol.modelData)
+                                        Layout.fillWidth: true
+                                        spacing: 4
+
+                                        Text {
+                                            Layout.leftMargin: 10
+                                            Layout.bottomMargin: 2
+                                            text: sectionCol.modelData.category
+                                            font.family: Theme.fontFamilySans
+                                            font.pixelSize: 10
+                                            font.weight: Font.Bold
+                                            font.letterSpacing: 0.8
+                                            color: Theme.overlay1
+                                        }
+
+                                        Repeater {
+                                            model: sectionCol.modelData.items
+
+                                            delegate: Rectangle {
+                                                id: navItem
+                                                required property var modelData
+                                                readonly property bool selected: root.activeTab === navItem.modelData.id
+
+                                                visible: root.itemMatchesSearch(navItem.modelData)
+                                                Layout.fillWidth: true
+                                                implicitHeight: visible ? 40 : 0
+                                                radius: 10
+                                                scale: navMouse.pressed ? Theme.pressScale : 1.0
+                                                color: navItem.selected
+                                                    ? Qt.rgba(Theme.accent.r, Theme.accent.g, Theme.accent.b, 0.16)
+                                                    : (navMouse.containsMouse ? Theme.surfaceHover : "transparent")
+                                                border.width: Theme.borderWidth
+                                                border.color: navItem.selected
+                                                    ? Qt.rgba(Theme.accent.r, Theme.accent.g, Theme.accent.b, 0.45)
+                                                    : "transparent"
+
+                                                Behavior on scale { Anim { kind: "spatialFast" } }
+                                                Behavior on color { CAnim { kind: "effectsFast" } }
+                                                Behavior on border.color { CAnim { kind: "effectsFast" } }
+
+                                                RowLayout {
+                                                    anchors.fill: parent
+                                                    anchors.leftMargin: 12
+                                                    anchors.rightMargin: 10
+                                                    spacing: 10
+
+                                                    Text {
+                                                        text: navItem.modelData.icon
+                                                        font.family: Theme.fontFamily
+                                                        font.pixelSize: Theme.fontSizeMd
+                                                        color: navItem.selected ? Theme.accent : Theme.subtext1
+                                                    }
+
+                                                    Text {
+                                                        Layout.fillWidth: true
+                                                        elide: Text.ElideRight
+                                                        text: navItem.modelData.label
+                                                        font.family: Theme.fontFamilySans
+                                                        font.pixelSize: 13
+                                                        font.weight: navItem.selected ? Font.DemiBold : Font.Normal
+                                                        color: navItem.selected ? Theme.text : Theme.subtext1
+                                                    }
+                                                }
+
+                                                MouseArea {
+                                                    id: navMouse
+                                                    anchors.fill: parent
+                                                    hoverEnabled: true
+                                                    cursorShape: Qt.PointingHandCursor
+                                                    onClicked: {
+                                                        root.activeTab = navItem.modelData.id;
+                                                        if (win.isCompact)
+                                                            win.drawerOpen = false;
+                                                    }
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+
+                    // Right-edge 1px hairline divider
+                    Rectangle {
+                        anchors.top: parent.top
+                        anchors.bottom: parent.bottom
+                        anchors.right: parent.right
+                        width: 1
+                        color: Theme.glassBorder
                     }
                 }
             }

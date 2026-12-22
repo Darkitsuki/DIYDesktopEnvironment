@@ -91,8 +91,11 @@ Flickable {
         return parts.length > 0 ? parts.join(" · ") : pageRoot.sessionText;
     }
 
+    readonly property bool isTwoCol: pageRoot.width >= 940
+    readonly property int sidePad: pageRoot.width < 680 ? 16 : (pageRoot.width >= 1060 ? 32 : 24)
+
     contentWidth: width
-    contentHeight: contentCol.implicitHeight + 48
+    contentHeight: contentCol.implicitHeight + pageRoot.sidePad * 2
     clip: true
     boundsBehavior: Flickable.StopAtBounds
 
@@ -485,11 +488,11 @@ Flickable {
 
     ColumnLayout {
         id: contentCol
-        width: Math.min(parent.width - 48, 680)
+        width: Math.min(pageRoot.width - pageRoot.sidePad * 2, pageRoot.isTwoCol ? 1160 : 720)
         anchors.horizontalCenter: parent.horizontalCenter
         anchors.top: parent.top
-        anchors.topMargin: 24
-        spacing: 24
+        anchors.topMargin: pageRoot.sidePad
+        spacing: 20
 
         // ---------------------------------------------------------------------
         // Top Hero / Identity Card
@@ -626,6 +629,19 @@ Flickable {
             }
         }
 
+        GridLayout {
+            Layout.fillWidth: true
+            columns: pageRoot.isTwoCol ? 2 : 1
+            columnSpacing: 24
+            rowSpacing: 20
+
+            // Left Column: System, Desktop & Shell
+            ColumnLayout {
+                Layout.fillWidth: true
+                Layout.preferredWidth: 1
+                Layout.alignment: Qt.AlignTop
+                spacing: 20
+
         // ---------------------------------------------------------------------
         // 1. System
         // ---------------------------------------------------------------------
@@ -696,6 +712,14 @@ Flickable {
                 subtitle: pageRoot.sessionText
             }
         }
+            } // end Left Column
+
+            // Right Column: Hardware
+            ColumnLayout {
+                Layout.fillWidth: true
+                Layout.preferredWidth: 1
+                Layout.alignment: Qt.AlignTop
+                spacing: 20
 
         // ---------------------------------------------------------------------
         // 3. Hardware (D3cold-Safe PCI / Procfs Read)
@@ -740,5 +764,7 @@ Flickable {
                 subtitle: "No PCI display controllers detected"
             }
         }
+            } // end Right Column
+        } // end Adaptive GridLayout
     }
 }

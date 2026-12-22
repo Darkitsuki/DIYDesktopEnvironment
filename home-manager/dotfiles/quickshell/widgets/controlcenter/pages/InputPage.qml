@@ -63,8 +63,11 @@ Flickable {
         return list.slice(0, pageRoot.collapsedDevicesLimit);
     }
 
+    readonly property bool isTwoCol: pageRoot.width >= 940
+    readonly property int sidePad: pageRoot.width < 680 ? 16 : (pageRoot.width >= 1060 ? 32 : 24)
+
     contentWidth: width
-    contentHeight: contentCol.implicitHeight + 48
+    contentHeight: contentCol.implicitHeight + pageRoot.sidePad * 2
     clip: true
     boundsBehavior: Flickable.StopAtBounds
 
@@ -442,11 +445,11 @@ Flickable {
 
     ColumnLayout {
         id: contentCol
-        width: Math.min(parent.width - 48, 680)
+        width: Math.min(pageRoot.width - pageRoot.sidePad * 2, pageRoot.isTwoCol ? 1160 : 720)
         anchors.horizontalCenter: parent.horizontalCenter
         anchors.top: parent.top
-        anchors.topMargin: 24
-        spacing: 24
+        anchors.topMargin: pageRoot.sidePad
+        spacing: 20
 
         // ---------------------------------------------------------------------
         // Inline Error Banner (when a live hyprctl write fails)
@@ -499,6 +502,19 @@ Flickable {
                 }
             }
         }
+
+        GridLayout {
+            Layout.fillWidth: true
+            columns: pageRoot.isTwoCol ? 2 : 1
+            columnSpacing: 24
+            rowSpacing: 20
+
+            // Left Column: Keyboard, Mouse & Pointer
+            ColumnLayout {
+                Layout.fillWidth: true
+                Layout.preferredWidth: 1
+                Layout.alignment: Qt.AlignTop
+                spacing: 20
 
         // ---------------------------------------------------------------------
         // 1. Keyboard
@@ -657,6 +673,7 @@ Flickable {
 
             PrefRow {
                 showDivider: true
+                stackOnCompact: true
                 title: "Acceleration Profile"
                 subtitle: "libinput pointer acceleration curve (input:accel_profile)"
 
@@ -725,6 +742,14 @@ Flickable {
                 }
             }
         }
+            } // end Left Column
+
+            // Right Column: Touchpad, Connected Devices, Persistent Configuration
+            ColumnLayout {
+                Layout.fillWidth: true
+                Layout.preferredWidth: 1
+                Layout.alignment: Qt.AlignTop
+                spacing: 20
 
         // ---------------------------------------------------------------------
         // 3. Touchpad
@@ -866,5 +891,7 @@ Flickable {
                 }
             }
         }
+            } // end Right Column
+        } // end Adaptive GridLayout
     }
 }

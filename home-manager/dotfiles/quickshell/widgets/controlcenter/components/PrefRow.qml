@@ -17,7 +17,10 @@ Rectangle {
     property bool clickable: false
     property bool showChevron: true
     property bool highlighted: false
+    property bool stackOnCompact: false
     default property alias control: controlSlot.data
+
+    readonly property bool isStacked: root.stackOnCompact && root.width > 0 && root.width < 460
 
     signal clicked()
 
@@ -59,45 +62,60 @@ Rectangle {
 
         Text {
             visible: root.icon.length > 0
+            Layout.alignment: Qt.AlignVCenter
             text: root.icon
             font.family: Theme.fontFamily
             font.pixelSize: Theme.fontSizeLg
             color: root.highlighted ? Theme.accent : root.iconColor
         }
 
-        ColumnLayout {
+        GridLayout {
             Layout.fillWidth: true
-            spacing: 2
+            Layout.minimumWidth: 0
+            columns: root.isStacked ? 1 : 2
+            columnSpacing: Theme.spaceMd
+            rowSpacing: 8
 
-            Text {
+            ColumnLayout {
                 Layout.fillWidth: true
-                visible: root.title.length > 0
-                elide: Text.ElideRight
-                text: root.title
-                font.family: Theme.fontFamilySans
-                font.pixelSize: 13
-                font.weight: root.highlighted ? Font.DemiBold : Font.Medium
-                color: root.highlighted ? Theme.accent : root.titleColor
+                Layout.minimumWidth: 0
+                Layout.alignment: Qt.AlignVCenter
+                spacing: 2
+
+                Text {
+                    Layout.fillWidth: true
+                    Layout.minimumWidth: 0
+                    visible: root.title.length > 0
+                    elide: Text.ElideRight
+                    text: root.title
+                    font.family: Theme.fontFamilySans
+                    font.pixelSize: 13
+                    font.weight: root.highlighted ? Font.DemiBold : Font.Medium
+                    color: root.highlighted ? Theme.accent : root.titleColor
+                }
+
+                Text {
+                    Layout.fillWidth: true
+                    Layout.minimumWidth: 0
+                    visible: root.subtitle.length > 0
+                    wrapMode: Text.WordWrap
+                    text: root.subtitle
+                    font.family: Theme.fontFamilySans
+                    font.pixelSize: 12
+                    color: Theme.subtext0
+                }
             }
 
-            Text {
-                Layout.fillWidth: true
-                visible: root.subtitle.length > 0
-                wrapMode: Text.WordWrap
-                text: root.subtitle
-                font.family: Theme.fontFamilySans
-                font.pixelSize: 12
-                color: Theme.subtext0
+            RowLayout {
+                id: controlSlot
+                Layout.alignment: root.isStacked ? Qt.AlignLeft : (Qt.AlignRight | Qt.AlignVCenter)
+                spacing: Theme.spaceSm
             }
-        }
-
-        RowLayout {
-            id: controlSlot
-            spacing: Theme.spaceSm
         }
 
         Text {
             visible: root.clickable && root.showChevron
+            Layout.alignment: Qt.AlignVCenter
             text: "›"
             font.family: Theme.fontFamilySans
             font.pixelSize: 18
