@@ -75,6 +75,14 @@ Scope {
             label: "Hyprland & System",
             pageFile: "HyprlandSystemPage.qml",
             keywords: "hyprland compositor gaps rounding opacity blur hyprmod cloud sync rclone"
+        },
+        {
+            id: "services",
+            category: "SYSTEM",
+            icon: "󰒋",
+            label: "Services",
+            pageFile: "ServicesPage.qml",
+            keywords: "services systemd daemon units user logs journalctl restart start stop failed"
         }
     ]
 
