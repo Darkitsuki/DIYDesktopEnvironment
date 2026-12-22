@@ -1,4 +1,5 @@
 pragma Singleton
+pragma ComponentBehavior: Bound
 
 import Quickshell
 import Quickshell.Io
@@ -24,30 +25,69 @@ QtObject {
     property string _prevNetDevice: ""
     property double _prevSampleMs: 0
 
-    // Phase 3A on-demand Wi-Fi state
+    // On-demand Wi-Fi state
     property bool wifiEnabled: true
     property bool wifiBusy: false
     property bool wifiScanning: false
     property var wifiNetworks: []
     property string wifiError: ""
 
-    // Phase 3A on-demand Hotspot details state
+    // On-demand Wi-Fi active details & saved connections
+    property bool wifiDetailsLoading: false
+    property var wifiActiveDetails: ({
+        device: "",
+        connection: "",
+        ip4: "",
+        ip4Clean: "",
+        gateway: "",
+        dns: "",
+        mac: "",
+        freq: "",
+        rate: "",
+        autoconnect: true,
+        metered: false
+    })
+    property bool savedWifiLoading: false
+    property var savedWifiConnections: []
+
+    // On-demand Hotspot details state
     property bool hotspotBusy: false
     property var hotspotDetails: ({
         active: false,
         ssid: "",
         band: "5",
         channel: 0,
-        iface: "ap0",
+        iface: "",
+        ip: "",
         clients: []
     })
 
-    // Phase 3A on-demand Bluetooth state
+    // On-demand Bluetooth state
     property bool btAvailable: false
     property bool btPowered: false
+    property bool btDiscoverable: false
+    property bool btPairable: false
     property bool btScanning: false
     property bool btBusy: false
+    property string btError: ""
     property var btDevices: []
+
+    // Hoisted helper state for Process callbacks (Qt6 qmllint safe)
+    property string _wifiActionLabel: ""
+    property string _wifiDetailDevice: ""
+    property string _wifiDetailConn: ""
+    property bool _wifiDetailDevDone: false
+    property bool _wifiDetailLinkDone: false
+    property bool _wifiDetailConDone: false
+    property string _tmpDetailIp4: ""
+    property string _tmpDetailGateway: ""
+    property string _tmpDetailDns: ""
+    property string _tmpDetailMac: ""
+    property string _tmpDetailFreq: ""
+    property string _tmpDetailRate: ""
+    property bool _tmpDetailAutoconnect: true
+    property bool _tmpDetailMetered: false
+    property string _btActionLabel: ""
 
     function formatNetSpeed(bps) {
         if (bps < 1024)
@@ -64,6 +104,24 @@ QtObject {
         return gbps.toFixed(1) + "G";
     }
 
+    function _splitNmcliEscaped(rawLine) {
+        const fields = [];
+        let cur = "";
+        for (let j = 0; j < rawLine.length; j++) {
+            if (rawLine[j] === "\\" && j + 1 < rawLine.length && rawLine[j + 1] === ":") {
+                cur += ":";
+                j++;
+            } else if (rawLine[j] === ":") {
+                fields.push(cur);
+                cur = "";
+            } else {
+                cur += rawLine[j];
+            }
+        }
+        fields.push(cur);
+        return fields;
+    }
+
     function refresh() {
         if (!root.pollingEnabled)
             return;
@@ -72,7 +130,7 @@ QtObject {
     }
 
     // -------------------------------------------------------------------------
-    // On-Demand Wi-Fi Actions
+    // On-Demand Wi-Fi Actions (direct argv Process; never log passwords)
     // -------------------------------------------------------------------------
     function refreshWifi(rescan) {
         if (root.wifiListProc.running)
@@ -93,11 +151,96 @@ QtObject {
         root.wifiListProc.running = true;
     }
 
+    function refreshActiveWifiDetails() {
+        if (root.netType !== "wifi" || root.netDevice.length === 0 || root.netConnection.length === 0) {
+            root.wifiActiveDetails = {
+                device: "",
+                connection: "",
+                ip4: "",
+                ip4Clean: "",
+                gateway: "",
+                dns: "",
+                mac: "",
+                freq: "",
+                rate: "",
+                autoconnect: true,
+                metered: false
+            };
+            root.wifiDetailsLoading = false;
+            return;
+        }
+        if (root.wifiDetailDevProc.running || root.wifiDetailLinkProc.running || root.wifiDetailConProc.running)
+            return;
+
+        root.wifiDetailsLoading = true;
+        root._wifiDetailDevice = root.netDevice;
+        root._wifiDetailConn = root.netConnection;
+        root._wifiDetailDevDone = false;
+        root._wifiDetailLinkDone = false;
+        root._wifiDetailConDone = false;
+        root._tmpDetailIp4 = "";
+        root._tmpDetailGateway = "";
+        root._tmpDetailDns = "";
+        root._tmpDetailMac = "";
+        root._tmpDetailFreq = "";
+        root._tmpDetailRate = "";
+        root._tmpDetailAutoconnect = true;
+        root._tmpDetailMetered = false;
+
+        root.wifiDetailDevProc.command = [
+            "nmcli", "-t", "-f",
+            "GENERAL.DEVICE,GENERAL.HWADDR,IP4.ADDRESS,IP4.GATEWAY,IP4.DNS",
+            "device", "show", root._wifiDetailDevice
+        ];
+        root.wifiDetailLinkProc.command = [
+            "nmcli", "-t", "-f", "ACTIVE,FREQ,RATE",
+            "device", "wifi", "list", "--rescan", "no"
+        ];
+        root.wifiDetailConProc.command = [
+            "nmcli", "-g", "connection.autoconnect,connection.metered",
+            "connection", "show", root._wifiDetailConn
+        ];
+
+        root.wifiDetailDevProc.running = true;
+        root.wifiDetailLinkProc.running = true;
+        root.wifiDetailConProc.running = true;
+    }
+
+    function _commitWifiDetailsIfReady() {
+        if (!root._wifiDetailDevDone || !root._wifiDetailLinkDone || !root._wifiDetailConDone)
+            return;
+        const rawIp = root._tmpDetailIp4;
+        const slashIdx = rawIp.indexOf("/");
+        const cleanIp = slashIdx > 0 ? rawIp.slice(0, slashIdx) : rawIp;
+        root.wifiActiveDetails = {
+            device: root._wifiDetailDevice,
+            connection: root._wifiDetailConn,
+            ip4: rawIp,
+            ip4Clean: cleanIp,
+            gateway: root._tmpDetailGateway,
+            dns: root._tmpDetailDns,
+            mac: root._tmpDetailMac,
+            freq: root._tmpDetailFreq,
+            rate: root._tmpDetailRate,
+            autoconnect: root._tmpDetailAutoconnect,
+            metered: root._tmpDetailMetered
+        };
+        root.wifiDetailsLoading = false;
+    }
+
+    function refreshSavedWifi() {
+        if (root.savedWifiProc.running)
+            return;
+        root.savedWifiLoading = true;
+        root.savedWifiProc.running = true;
+    }
+
     function toggleWifi() {
         if (root.wifiBusy || root.wifiActionProc.running)
             return;
         root.wifiBusy = true;
         root.wifiError = "";
+        root._wifiActionLabel = "Wi-Fi radio toggle";
         const nextState = root.wifiEnabled ? "off" : "on";
         root.wifiActionProc.command = ["nmcli", "radio", "wifi", nextState];
         root.wifiActionProc.running = true;
@@ -108,11 +251,25 @@ QtObject {
             return;
         root.wifiBusy = true;
         root.wifiError = "";
-        if (password && password.length > 0) {
-            root.wifiActionProc.command = ["nmcli", "dev", "wifi", "connect", ssid, "password", password];
-        } else {
-            root.wifiActionProc.command = ["nmcli", "dev", "wifi", "connect", ssid];
-        }
+        root._wifiActionLabel = "Wi-Fi connection";
+        if (password && password.length > 0)
+            root.wifiActionProc.command = ["nmcli", "device", "wifi", "connect", ssid, "password", password];
+        else
+            root.wifiActionProc.command = ["nmcli", "device", "wifi", "connect", ssid];
+        root.wifiActionProc.running = true;
+    }
+
+    function connectHiddenWifi(ssid, password) {
+        const cleanSsid = (ssid || "").trim();
+        if (cleanSsid.length === 0 || root.wifiBusy || root.wifiActionProc.running)
+            return;
+        root.wifiBusy = true;
+        root.wifiError = "";
+        root._wifiActionLabel = "hidden Wi-Fi connection";
+        if (password && password.length > 0)
+            root.wifiActionProc.command = ["nmcli", "device", "wifi", "connect", cleanSsid, "password", password, "hidden", "yes"];
+        else
+            root.wifiActionProc.command = ["nmcli", "device", "wifi", "connect", cleanSsid, "hidden", "yes"];
         root.wifiActionProc.running = true;
     }
 
@@ -123,7 +280,44 @@ QtObject {
             return;
         root.wifiBusy = true;
         root.wifiError = "";
-        root.wifiActionProc.command = ["nmcli", "dev", "disconnect", root.netDevice];
+        root._wifiActionLabel = "Wi-Fi disconnect";
+        root.wifiActionProc.command = ["nmcli", "device", "disconnect", root.netDevice];
+        root.wifiActionProc.running = true;
+    }
+
+    function setWifiAutoconnect(conName, enabled) {
+        if (!conName || conName.length === 0 || root.wifiBusy || root.wifiActionProc.running)
+            return;
+        root.wifiBusy = true;
+        root.wifiError = "";
+        root._wifiActionLabel = "Auto-connect update";
+        root.wifiActionProc.command = [
+            "nmcli", "connection", "modify", conName,
+            "connection.autoconnect", enabled ? "yes" : "no"
+        ];
+        root.wifiActionProc.running = true;
+    }
+
+    function setWifiMetered(conName, enabled) {
+        if (!conName || conName.length === 0 || root.wifiBusy || root.wifiActionProc.running)
+            return;
+        root.wifiBusy = true;
+        root.wifiError = "";
+        root._wifiActionLabel = "Metered mode update";
+        root.wifiActionProc.command = [
+            "nmcli", "connection", "modify", conName,
+            "connection.metered", enabled ? "yes" : "no"
+        ];
+        root.wifiActionProc.running = true;
+    }
+
+    function forgetWifiConnection(conName) {
+        if (!conName || conName.length === 0 || root.wifiBusy || root.wifiActionProc.running)
+            return;
+        root.wifiBusy = true;
+        root.wifiError = "";
+        root._wifiActionLabel = "Forget network";
+        root.wifiActionProc.command = ["nmcli", "connection", "delete", conName];
         root.wifiActionProc.running = true;
     }
 
@@ -162,7 +356,29 @@ QtObject {
         if (!root.btAvailable || root.btBusy || root.btActionProc.running)
             return;
         root.btBusy = true;
+        root.btError = "";
+        root._btActionLabel = "Bluetooth power";
         root.btActionProc.command = ["bluetoothctl", "power", root.btPowered ? "off" : "on"];
+        root.btActionProc.running = true;
+    }
+
+    function toggleBtDiscoverable() {
+        if (!root.btAvailable || !root.btPowered || root.btBusy || root.btActionProc.running)
+            return;
+        root.btBusy = true;
+        root.btError = "";
+        root._btActionLabel = "Discoverable mode";
+        root.btActionProc.command = ["bluetoothctl", "discoverable", root.btDiscoverable ? "off" : "on"];
+        root.btActionProc.running = true;
+    }
+
+    function toggleBtPairable() {
+        if (!root.btAvailable || !root.btPowered || root.btBusy || root.btActionProc.running)
+            return;
+        root.btBusy = true;
+        root.btError = "";
+        root._btActionLabel = "Pairable mode";
+        root.btActionProc.command = ["bluetoothctl", "pairable", root.btPairable ? "off" : "on"];
         root.btActionProc.running = true;
     }
 
@@ -170,6 +386,7 @@ QtObject {
         if (!root.btAvailable || !root.btPowered || root.btScanning || root.btScanProc.running)
             return;
         root.btScanning = true;
+        root.btError = "";
         root.btScanProc.running = true;
     }
 
@@ -177,6 +394,8 @@ QtObject {
         if (!root.btAvailable || !mac || root.btBusy || root.btActionProc.running)
             return;
         root.btBusy = true;
+        root.btError = "";
+        root._btActionLabel = "Connect device";
         root.btActionProc.command = ["bluetoothctl", "connect", mac];
         root.btActionProc.running = true;
     }
@@ -185,6 +404,8 @@ QtObject {
         if (!root.btAvailable || !mac || root.btBusy || root.btActionProc.running)
             return;
         root.btBusy = true;
+        root.btError = "";
+        root._btActionLabel = "Disconnect device";
         root.btActionProc.command = ["bluetoothctl", "disconnect", mac];
         root.btActionProc.running = true;
     }
@@ -193,11 +414,29 @@ QtObject {
         if (!root.btAvailable || !mac || root.btBusy || root.btActionProc.running)
             return;
         root.btBusy = true;
-        root.btActionProc.command = [
-            "sh", "-c",
-            "bluetoothctl pair \"$1\" && bluetoothctl trust \"$1\" && bluetoothctl connect \"$1\"",
-            "--", mac
-        ];
+        root.btError = "";
+        root._btActionLabel = "Pair device";
+        root.btActionProc.command = ["bluetoothctl", "pair", mac];
+        root.btActionProc.running = true;
+    }
+
+    function toggleBtTrust(mac, currentlyTrusted) {
+        if (!root.btAvailable || !mac || root.btBusy || root.btActionProc.running)
+            return;
+        root.btBusy = true;
+        root.btError = "";
+        root._btActionLabel = currentlyTrusted ? "Untrust device" : "Trust device";
+        root.btActionProc.command = ["bluetoothctl", currentlyTrusted ? "untrust" : "trust", mac];
+        root.btActionProc.running = true;
+    }
+
+    function removeBtDevice(mac) {
+        if (!root.btAvailable || !mac || root.btBusy || root.btActionProc.running)
+            return;
+        root.btBusy = true;
+        root.btError = "";
+        root._btActionLabel = "Remove device";
+        root.btActionProc.command = ["bluetoothctl", "remove", mac];
         root.btActionProc.running = true;
     }
 
@@ -236,15 +475,16 @@ QtObject {
             EnvConfig.hasHotspot ? EnvConfig.hotspotPath : ""
         ]
         stdout: StdioCollector {
+            id: nmcliOut
             onStreamFinished: {
-                const diySplit = text.split("---DIY-HOTSPOT---");
+                const diySplit = nmcliOut.text.split("---DIY-HOTSPOT---");
                 const modeSplit = (diySplit[1] || "").split("---MODE---");
                 const sigSplit = (modeSplit[1] || "").split("---SIG---");
                 const lines = (diySplit[0] || "").trim().split("\n");
 
                 let hsActive = false;
                 let hsSsid = "";
-                let hsIface = "ap0";
+                let hsIface = "";
                 const diyRaw = (modeSplit[0] || "").trim();
                 if (diyRaw.indexOf("{") === 0) {
                     try {
@@ -266,7 +506,7 @@ QtObject {
                 let detectedConn = "";
                 let detectedDev = "";
                 for (let i = 0; i < lines.length; i++) {
-                    const parts = lines[i].split(":");
+                    const parts = root._splitNmcliEscaped(lines[i]);
                     if (parts.length < 4)
                         continue;
                     const devName = parts[0];
@@ -274,7 +514,7 @@ QtObject {
                     const devState = parts[2];
                     const connName = parts.slice(3).join(":");
                     if (devState === "connected") {
-                        if (devType === "wifi" && devName !== "ap0" && devName !== hsIface) {
+                        if (devType === "wifi" && devName !== "ap0" && (hsIface.length === 0 || devName !== hsIface)) {
                             detectedType = "wifi";
                             detectedConn = connName;
                             detectedDev = devName;
@@ -339,8 +579,9 @@ QtObject {
             root.netDevice
         ]
         stdout: StdioCollector {
+            id: netSpeedOut
             onStreamFinished: {
-                const lines = text.trim().split("\n");
+                const lines = netSpeedOut.text.trim().split("\n");
                 if (lines.length < 2) {
                     root.netRxBps = 0;
                     root.netTxBps = 0;
@@ -385,12 +626,13 @@ QtObject {
     }
 
     // -------------------------------------------------------------------------
-    // Phase 3A On-Demand Processes
+    // On-Demand Wi-Fi Processes
     // -------------------------------------------------------------------------
     readonly property Process wifiListProc: Process {
         stdout: StdioCollector {
+            id: wifiListOut
             onStreamFinished: {
-                const lines = text.split("\n");
+                const lines = wifiListOut.text.split("\n");
                 const bySsid = {};
                 let enabled = root.wifiEnabled;
 
@@ -403,21 +645,7 @@ QtObject {
                     if (!raw || raw.trim().length === 0)
                         continue;
 
-                    // Split unescaped colons (nmcli -t escapes literal ':' as '\:')
-                    const fields = [];
-                    let cur = "";
-                    for (let j = 0; j < raw.length; j++) {
-                        if (raw[j] === "\\" && j + 1 < raw.length && raw[j + 1] === ":") {
-                            cur += ":";
-                            j++;
-                        } else if (raw[j] === ":") {
-                            fields.push(cur);
-                            cur = "";
-                        } else {
-                            cur += raw[j];
-                        }
-                    }
-                    fields.push(cur);
+                    const fields = root._splitNmcliEscaped(raw);
                     if (fields.length < 4)
                         continue;
 
@@ -462,20 +690,143 @@ QtObject {
         }
     }
 
+    readonly property Process wifiDetailDevProc: Process {
+        stdout: StdioCollector {
+            id: wifiDetailDevOut
+            onStreamFinished: {
+                const lines = wifiDetailDevOut.text.split("\n");
+                const dnsList = [];
+                for (let i = 0; i < lines.length; i++) {
+                    const line = lines[i].trim();
+                    const colon = line.indexOf(":");
+                    if (colon <= 0)
+                        continue;
+                    const key = line.slice(0, colon).trim();
+                    const val = line.slice(colon + 1).trim();
+                    if (val.length === 0)
+                        continue;
+                    if (key === "GENERAL.HWADDR")
+                        root._tmpDetailMac = val;
+                    else if (key.indexOf("IP4.ADDRESS") === 0 && root._tmpDetailIp4.length === 0)
+                        root._tmpDetailIp4 = val;
+                    else if (key === "IP4.GATEWAY" && root._tmpDetailGateway.length === 0)
+                        root._tmpDetailGateway = val;
+                    else if (key.indexOf("IP4.DNS") === 0 && dnsList.indexOf(val) === -1)
+                        dnsList.push(val);
+                }
+                root._tmpDetailDns = dnsList.join(", ");
+            }
+        }
+        onExited: {
+            root._wifiDetailDevDone = true;
+            root._commitWifiDetailsIfReady();
+        }
+    }
+
+    readonly property Process wifiDetailLinkProc: Process {
+        stdout: StdioCollector {
+            id: wifiDetailLinkOut
+            onStreamFinished: {
+                const lines = wifiDetailLinkOut.text.split("\n");
+                for (let i = 0; i < lines.length; i++) {
+                    const line = lines[i].trim();
+                    if (line.indexOf("yes:") !== 0)
+                        continue;
+                    const parts = root._splitNmcliEscaped(line);
+                    if (parts.length >= 2)
+                        root._tmpDetailFreq = parts[1].trim();
+                    if (parts.length >= 3)
+                        root._tmpDetailRate = parts[2].trim();
+                    break;
+                }
+            }
+        }
+        onExited: {
+            root._wifiDetailLinkDone = true;
+            root._commitWifiDetailsIfReady();
+        }
+    }
+
+    readonly property Process wifiDetailConProc: Process {
+        stdout: StdioCollector {
+            id: wifiDetailConOut
+            onStreamFinished: {
+                const lines = wifiDetailConOut.text.trim().split("\n");
+                if (lines.length >= 1)
+                    root._tmpDetailAutoconnect = lines[0].trim().toLowerCase() === "yes";
+                if (lines.length >= 2) {
+                    const m = lines[1].trim().toLowerCase();
+                    root._tmpDetailMetered = (m === "yes" || m === "guess-yes");
+                }
+            }
+        }
+        onExited: {
+            root._wifiDetailConDone = true;
+            root._commitWifiDetailsIfReady();
+        }
+    }
+
+    readonly property Process savedWifiProc: Process {
+        command: ["nmcli", "-t", "-f", "NAME,TYPE,AUTOCONNECT,AUTOCONNECT-PRIORITY", "connection", "show"]
+        stdout: StdioCollector {
+            id: savedWifiOut
+            onStreamFinished: {
+                const lines = savedWifiOut.text.split("\n");
+                const list = [];
+                for (let i = 0; i < lines.length; i++) {
+                    const raw = lines[i];
+                    if (!raw || raw.trim().length === 0)
+                        continue;
+                    const fields = root._splitNmcliEscaped(raw);
+                    if (fields.length < 3)
+                        continue;
+                    const name = fields[0].trim();
+                    const type = fields[1].trim();
+                    if (type !== "802-11-wireless" || name.length === 0)
+                        continue;
+                    const autoconnect = fields[2].trim().toLowerCase() === "yes";
+                    const prio = fields.length >= 4 ? (parseInt(fields[3].trim(), 10) || 0) : 0;
+                    list.push({
+                        name: name,
+                        autoconnect: autoconnect,
+                        priority: prio,
+                        isActive: root.netType === "wifi" && root.netConnection === name
+                    });
+                }
+                list.sort(function(a, b) {
+                    if (a.isActive !== b.isActive)
+                        return a.isActive ? -1 : 1;
+                    return a.name.toLowerCase().localeCompare(b.name.toLowerCase());
+                });
+                root.savedWifiConnections = list;
+            }
+        }
+        onExited: root.savedWifiLoading = false
+    }
+
     readonly property Process wifiActionProc: Process {
         onExited: function(exitCode, exitStatus) {
             root.wifiBusy = false;
             if (exitCode !== 0)
-                root.wifiError = "Wi-Fi operation failed (check password or signal).";
+                root.wifiError = (root._wifiActionLabel.length > 0 ? root._wifiActionLabel : "Wi-Fi operation") + " failed.";
+            else
+                root.wifiError = "";
             root.refresh();
             root.refreshWifi(false);
+            root.refreshSavedWifi();
+            if (root.netType === "wifi" && root.netDevice.length > 0)
+                root.refreshActiveWifiDetails();
         }
     }
 
+    // -------------------------------------------------------------------------
+    // On-Demand Hotspot Processes
+    // -------------------------------------------------------------------------
     readonly property Process hotspotDetailsProc: Process {
         stdout: StdioCollector {
+            id: hotspotDetailsOut
             onStreamFinished: {
-                const raw = text.trim();
+                const raw = hotspotDetailsOut.text.trim();
                 if (raw.indexOf("{") !== 0)
                     return;
                 try {
@@ -495,7 +846,8 @@ QtObject {
                         ssid: String(parsed.ssid || ""),
                         band: parsed.band === "2.4" ? "2.4" : "5",
                         channel: Number(parsed.channel || 0),
-                        iface: String(parsed.iface || "ap0"),
+                        iface: String(parsed.iface || ""),
+                        ip: String(parsed.ip || ""),
                         clients: cleanClients
                     };
                     root.hotspotDetails = details;
@@ -514,6 +866,9 @@ QtObject {
         }
     }
 
+    // -------------------------------------------------------------------------
+    // On-Demand Bluetooth Processes (adapter flags + per-device trust & battery)
+    // -------------------------------------------------------------------------
     readonly property Process btRefreshProc: Process {
         command: [
             "sh",
@@ -521,17 +876,33 @@ QtObject {
             "if ! command -v bluetoothctl >/dev/null 2>&1; then echo 'BT_MISSING'; exit 0; fi; " +
             "show_out=$(bluetoothctl show 2>/dev/null || true); " +
             "if ! printf '%s\\n' \"$show_out\" | grep -q '^Controller '; then echo 'BT_NO_CTRL'; exit 0; fi; " +
-            "if printf '%s\\n' \"$show_out\" | grep -q 'Powered: yes'; then echo 'POWERED:1'; else echo 'POWERED:0'; fi; " +
+            "if printf '%s\\n' \"$show_out\" | grep -q 'Powered: yes'; then powered=1; else powered=0; fi; " +
+            "if printf '%s\\n' \"$show_out\" | grep -q 'Discoverable: yes'; then disc=1; else disc=0; fi; " +
+            "if printf '%s\\n' \"$show_out\" | grep -q 'Pairable: yes'; then pair=1; else pair=0; fi; " +
+            "printf 'POWERED:%s\\nDISCOVERABLE:%s\\nPAIRABLE:%s\\n' \"$powered\" \"$disc\" \"$pair\"; " +
             "echo '---PAIRED---'; bluetoothctl devices Paired 2>/dev/null || true; " +
             "echo '---CONNECTED---'; bluetoothctl devices Connected 2>/dev/null || true; " +
-            "echo '---ALL---'; bluetoothctl devices 2>/dev/null || true"
+            "echo '---ALL---'; all_out=$(bluetoothctl devices 2>/dev/null || true); printf '%s\\n' \"$all_out\"; " +
+            "echo '---INFO---'; " +
+            "if [ \"$powered\" = \"1\" ]; then " +
+            "  printf '%s\\n' \"$all_out\" | awk '/^Device / {print $2}' | head -n 16 | while read -r mac; do " +
+            "    [ -n \"$mac\" ] || continue; " +
+            "    info=$(bluetoothctl info \"$mac\" 2>/dev/null || true); " +
+            "    trusted=$(printf '%s\\n' \"$info\" | awk '/Trusted:/ {print $2; exit}'); " +
+            "    bat=$(printf '%s\\n' \"$info\" | sed -n 's/.*Battery Percentage:.*(\\([0-9][0-9]*\\)).*/\\1/p' | head -n 1); " +
+            "    printf '%s|%s|%s\\n' \"$mac\" \"${trusted:-no}\" \"${bat:--1}\"; " +
+            "  done; " +
+            "fi"
         ]
         stdout: StdioCollector {
+            id: btRefreshOut
             onStreamFinished: {
-                const raw = text.trim();
+                const raw = btRefreshOut.text.trim();
                 if (raw.indexOf("BT_MISSING") === 0 || raw.indexOf("BT_NO_CTRL") === 0 || raw.length === 0) {
                     root.btAvailable = false;
                     root.btPowered = false;
+                    root.btDiscoverable = false;
+                    root.btPairable = false;
                     root.btDevices = [];
                     return;
                 }
@@ -540,12 +911,18 @@ QtObject {
                 const pairedSplit = raw.split("---PAIRED---");
                 const connSplit = (pairedSplit[1] || "").split("---CONNECTED---");
                 const allSplit = (connSplit[1] || "").split("---ALL---");
+                const infoSplit = (allSplit[1] || "").split("---INFO---");
 
-                root.btPowered = (pairedSplit[0] || "").indexOf("POWERED:1") !== -1;
+                const header = pairedSplit[0] || "";
+                root.btPowered = header.indexOf("POWERED:1") !== -1;
+                root.btDiscoverable = header.indexOf("DISCOVERABLE:1") !== -1;
+                root.btPairable = header.indexOf("PAIRABLE:1") !== -1;
 
                 const pairedSet = {};
                 const connSet = {};
                 const deviceMap = {};
+                const trustedMap = {};
+                const batteryMap = {};
 
                 function parseDeviceLines(section, targetSet) {
                     const lines = (section || "").trim().split("\n");
@@ -570,7 +947,18 @@ QtObject {
 
                 parseDeviceLines(connSplit[0], pairedSet);
                 parseDeviceLines(allSplit[0], connSet);
-                parseDeviceLines(allSplit[1], null);
+                parseDeviceLines(infoSplit[0], null);
+
+                const infoLines = (infoSplit[1] || "").trim().split("\n");
+                for (let k = 0; k < infoLines.length; k++) {
+                    const parts = infoLines[k].trim().split("|");
+                    if (parts.length < 3)
+                        continue;
+                    const mac = parts[0].trim();
+                    trustedMap[mac] = parts[1].trim().toLowerCase() === "yes";
+                    const pct = parseInt(parts[2].trim(), 10);
+                    batteryMap[mac] = (!isNaN(pct) && pct >= 0 && pct <= 100) ? pct : -1;
+                }
 
                 const list = [];
                 const macs = Object.keys(deviceMap);
@@ -580,7 +968,9 @@ QtObject {
                         mac: mac,
                         name: deviceMap[mac],
                         paired: Boolean(pairedSet[mac]),
-                        connected: Boolean(connSet[mac])
+                        connected: Boolean(connSet[mac]),
+                        trusted: Boolean(trustedMap[mac]),
+                        battery: batteryMap[mac] !== undefined ? batteryMap[mac] : -1
                     });
                 }
 
@@ -600,12 +990,16 @@ QtObject {
     readonly property Process btActionProc: Process {
         onExited: function(exitCode, exitStatus) {
             root.btBusy = false;
+            if (exitCode !== 0)
+                root.btError = (root._btActionLabel.length > 0 ? root._btActionLabel : "Bluetooth action") + " failed.";
+            else
+                root.btError = "";
             root.refreshBluetooth();
         }
     }
 
     readonly property Process btScanProc: Process {
-        command: ["bluetoothctl", "--timeout", "6", "scan", "on"]
+        command: ["bluetoothctl", "--timeout", "10", "scan", "on"]
         onExited: function(exitCode, exitStatus) {
             root.btScanning = false;
             root.refreshBluetooth();
