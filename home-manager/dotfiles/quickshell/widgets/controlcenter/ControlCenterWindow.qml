@@ -53,6 +53,14 @@ Scope {
             keywords: "power battery thermal cpu temp profile performance balanced saver fan boost cooling lock suspend logout reboot shutdown"
         },
         {
+            id: "input",
+            category: "HARDWARE",
+            icon: "󰍽",
+            label: "Input",
+            pageFile: "InputPage.qml",
+            keywords: "input keyboard mouse touchpad pointer sensitivity accel acceleration natural scroll tap click repeat rate delay layout devices"
+        },
+        {
             id: "appearance",
             category: "DESKTOP",
             icon: "󰏘",
