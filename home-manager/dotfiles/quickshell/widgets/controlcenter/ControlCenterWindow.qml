@@ -15,18 +15,68 @@ Scope {
     id: root
 
     property bool isOpen: false
-    property string activeTab: "appearance"
+    property string activeTab: "home"
     property bool searchVisible: false
     property string searchQuery: ""
+    property string pendingGroupTitle: ""
+
+    signal focusGroupRequested()
 
     readonly property var tabs: [
+        {
+            id: "home",
+            category: "OVERVIEW",
+            icon: "󰋜",
+            label: "Home",
+            pageFile: "HomePage.qml",
+            keywords: "home overview dashboard status quick actions summary",
+            sections: [
+                {
+                    label: "System Overview",
+                    groupTitle: "System Overview",
+                    keywords: "os distro hostname kernel uptime overrides summary"
+                },
+                {
+                    label: "Connectivity",
+                    groupTitle: "Connectivity",
+                    keywords: "wifi wi-fi hotspot bluetooth toggle quick"
+                },
+                {
+                    label: "Power & Performance",
+                    groupTitle: "Power & Performance",
+                    keywords: "battery health wattage profile performance balanced power-saver fan boost"
+                },
+                {
+                    label: "Display & Quick Actions",
+                    groupTitle: "Display & Quick Actions",
+                    keywords: "brightness backlight night light lock screen reload hyprland"
+                }
+            ]
+        },
         {
             id: "network",
             category: "CONNECTIVITY",
             icon: "󰤨",
             label: "Network & Bluetooth",
             pageFile: "NetworkBluetoothPage.qml",
-            keywords: "network wifi wi-fi bluetooth hotspot nmtui wireless internet devices"
+            keywords: "network wifi wi-fi bluetooth hotspot nmtui wireless internet devices",
+            sections: [
+                {
+                    label: "Wi-Fi",
+                    groupTitle: "Wi-Fi",
+                    keywords: "wifi wi-fi wireless ssid connect disconnect dns ip gateway mac frequency rate autoconnect metered hidden saved forget nmtui"
+                },
+                {
+                    label: "Wi-Fi Hotspot",
+                    groupTitle: "Wi-Fi Hotspot",
+                    keywords: "hotspot ap tether share band channel clients"
+                },
+                {
+                    label: "Bluetooth",
+                    groupTitle: "Bluetooth",
+                    keywords: "bluetooth bt pair trust scan discoverable pairable headphones audio devices"
+                }
+            ]
         },
         {
             id: "sound",
@@ -34,7 +84,29 @@ Scope {
             icon: "󰕾",
             label: "Sound",
             pageFile: "SoundPage.qml",
-            keywords: "sound audio volume speaker output input microphone mic mixer pavucontrol"
+            keywords: "sound audio volume speaker output input microphone mic mixer pavucontrol",
+            sections: [
+                {
+                    label: "Output",
+                    groupTitle: "Output",
+                    keywords: "output speaker headphones hdmi master volume mute sink"
+                },
+                {
+                    label: "Input",
+                    groupTitle: "Input",
+                    keywords: "input microphone mic capture gain mute source"
+                },
+                {
+                    label: "Volume Mixer",
+                    groupTitle: "Volume Mixer",
+                    keywords: "mixer volume per-app application stream playback mute"
+                },
+                {
+                    label: "Open Pavucontrol",
+                    groupTitle: "Open Pavucontrol",
+                    keywords: "pavucontrol pulseaudio pipewire port routing"
+                }
+            ]
         },
         {
             id: "display",
@@ -42,7 +114,29 @@ Scope {
             icon: "󰍹",
             label: "Display & Graphics",
             pageFile: "DisplayGraphicsPage.qml",
-            keywords: "display monitor screen brightness backlight ddc hdr gpu nvidia d3cold graphics"
+            keywords: "display monitor screen brightness backlight ddc hdr gpu nvidia d3cold graphics scale refresh night light",
+            sections: [
+                {
+                    label: "Connected Displays",
+                    groupTitle: "Connected Displays",
+                    keywords: "monitor display screen resolution scale refresh rate hz hdr sdr mode revert"
+                },
+                {
+                    label: "Night Light",
+                    groupTitle: "Night Light",
+                    keywords: "night light color temperature kelvin warm blue light hyprsunset wlsunset"
+                },
+                {
+                    label: "Brightness",
+                    groupTitle: "Brightness",
+                    keywords: "brightness backlight dim external ddc ddcutil"
+                },
+                {
+                    label: "Hybrid Graphics",
+                    groupTitle: "Hybrid Graphics",
+                    keywords: "gpu graphics nvidia igpu dgpu d3cold suspended power state"
+                }
+            ]
         },
         {
             id: "power",
@@ -50,7 +144,39 @@ Scope {
             icon: "󰁹",
             label: "Power & Thermal",
             pageFile: "PowerThermalPage.qml",
-            keywords: "power battery thermal cpu temp profile performance balanced saver fan boost cooling lock suspend logout reboot shutdown idle screen dim timeout hypridle"
+            keywords: "power battery thermal cpu temp profile performance balanced saver fan boost cooling lock suspend logout reboot shutdown idle screen dim timeout hypridle",
+            sections: [
+                {
+                    label: "Battery Health & Power",
+                    groupTitle: "Battery Health & Power",
+                    keywords: "battery health capacity wh design cycles cycle count charge limit threshold watt power draw time remaining"
+                },
+                {
+                    label: "Thermal Telemetry",
+                    groupTitle: "Thermal Telemetry",
+                    keywords: "cpu temperature temp thermal sensor hwmon"
+                },
+                {
+                    label: "Power Profile",
+                    groupTitle: "Power Profile",
+                    keywords: "power profile performance balanced power-saver efficiency"
+                },
+                {
+                    label: "Cooling & Fan",
+                    groupTitle: "Cooling & Fan",
+                    keywords: "fan boost cooling rpm max airflow"
+                },
+                {
+                    label: "Screen Lock & Idle",
+                    groupTitle: "Screen Lock & Idle",
+                    keywords: "hypridle idle lock dim timeout screen sleep daemon"
+                },
+                {
+                    label: "Session Actions",
+                    groupTitle: "Session Actions",
+                    keywords: "lock suspend logout reboot shutdown poweroff session"
+                }
+            ]
         },
         {
             id: "input",
@@ -58,7 +184,34 @@ Scope {
             icon: "󰍽",
             label: "Input",
             pageFile: "InputPage.qml",
-            keywords: "input keyboard mouse touchpad pointer sensitivity accel acceleration natural scroll tap click repeat rate delay layout devices"
+            keywords: "input keyboard mouse touchpad pointer sensitivity accel acceleration natural scroll tap click repeat rate delay layout devices",
+            sections: [
+                {
+                    label: "Keyboard",
+                    groupTitle: "Keyboard",
+                    keywords: "keyboard layout variant repeat rate delay caps numlock"
+                },
+                {
+                    label: "Mouse & Pointer",
+                    groupTitle: "Mouse & Pointer",
+                    keywords: "mouse pointer sensitivity accel acceleration flat adaptive natural scroll"
+                },
+                {
+                    label: "Touchpad",
+                    groupTitle: "Touchpad",
+                    keywords: "touchpad tap click natural scroll disable while typing scroll factor"
+                },
+                {
+                    label: "Connected Devices",
+                    groupTitle: "Connected Devices",
+                    keywords: "devices hid keyboard mouse touchpad list"
+                },
+                {
+                    label: "Persistent Configuration",
+                    groupTitle: "Persistent Configuration",
+                    keywords: "input overrides save persist config"
+                }
+            ]
         },
         {
             id: "storage",
@@ -66,7 +219,29 @@ Scope {
             icon: "󰋊",
             label: "Storage",
             pageFile: "StoragePage.qml",
-            keywords: "storage disk drive mount unmount eject usb sd card nvme partition space usage lsblk"
+            keywords: "storage disk drive mount unmount eject usb sd card nvme partition space usage lsblk cleanup cache",
+            sections: [
+                {
+                    label: "Mounted Volumes",
+                    groupTitle: "Mounted Volumes",
+                    keywords: "mounted volume partition filesystem disk space usage root home"
+                },
+                {
+                    label: "Removable & External Drives",
+                    groupTitle: "Removable & External Drives",
+                    keywords: "usb sd card removable external drive mount unmount eject udisks"
+                },
+                {
+                    label: "Quick Cleanup",
+                    groupTitle: "Quick Cleanup",
+                    keywords: "cleanup storage sense cache thumbnails trash aur yay paru pacman paccache journal vacuum logs"
+                },
+                {
+                    label: "Physical Disks",
+                    groupTitle: "Physical Disks",
+                    keywords: "disk nvme sata ssd hdd block device lsblk"
+                }
+            ]
         },
         {
             id: "appearance",
@@ -74,7 +249,29 @@ Scope {
             icon: "󰏘",
             label: "Appearance & Shell",
             pageFile: "AppearancePage.qml",
-            keywords: "appearance theme matugen catppuccin wallpaper bar modules workspaces clock mpris tray opacity dark gtk"
+            keywords: "appearance theme matugen catppuccin wallpaper bar modules workspaces clock mpris tray opacity dark gtk",
+            sections: [
+                {
+                    label: "Theme",
+                    groupTitle: "Theme",
+                    keywords: "theme catppuccin mocha matugen dynamic static wallpaper picker colors"
+                },
+                {
+                    label: "Bar Modules",
+                    groupTitle: "Bar Modules",
+                    keywords: "bar modules workspaces clock mpris tray network status"
+                },
+                {
+                    label: "Window Surface",
+                    groupTitle: "Window Surface",
+                    keywords: "opacity surface transparency glass"
+                },
+                {
+                    label: "Dark Theme Sync",
+                    groupTitle: "Dark Theme Sync",
+                    keywords: "dark gtk qt icon colloid theme sync"
+                }
+            ]
         },
         {
             id: "keybinds",
@@ -82,7 +279,14 @@ Scope {
             icon: "󰌌",
             label: "Keybinds",
             pageFile: "KeybindsPage.qml",
-            keywords: "keybinds shortcuts hotkeys keyboard bindings super alt hyprland"
+            keywords: "keybinds shortcuts hotkeys keyboard bindings super alt hyprland",
+            sections: [
+                {
+                    label: "Keybind Editor",
+                    groupTitle: "Keybind Editor",
+                    keywords: "keybind shortcut hotkey binding super alt edit hyprland"
+                }
+            ]
         },
         {
             id: "hyprland",
@@ -90,7 +294,29 @@ Scope {
             icon: "󰒓",
             label: "Hyprland & System",
             pageFile: "HyprlandSystemPage.qml",
-            keywords: "hyprland compositor gaps rounding opacity blur hyprmod cloud sync rclone"
+            keywords: "hyprland compositor gaps rounding opacity blur hyprmod cloud sync rclone overrides reset",
+            sections: [
+                {
+                    label: "Gaps & Borders",
+                    groupTitle: "Gaps & Borders",
+                    keywords: "gaps border rounding corners layout"
+                },
+                {
+                    label: "Window Effects",
+                    groupTitle: "Window Effects",
+                    keywords: "blur inactive opacity shadow effects"
+                },
+                {
+                    label: "Control Center Overrides",
+                    groupTitle: "Control Center Overrides",
+                    keywords: "overrides saved reset defaults clear state"
+                },
+                {
+                    label: "HyprMod & Cloud Sync",
+                    groupTitle: "HyprMod & Cloud Sync",
+                    keywords: "hyprmod rclone cloud backup gdrive sync reload"
+                }
+            ]
         },
         {
             id: "services",
@@ -98,7 +324,24 @@ Scope {
             icon: "󰒋",
             label: "Services",
             pageFile: "ServicesPage.qml",
-            keywords: "services systemd daemon units user logs journalctl restart start stop failed"
+            keywords: "services systemd daemon units user logs journalctl restart start stop failed",
+            sections: [
+                {
+                    label: "Failed",
+                    groupTitle: "Failed",
+                    keywords: "failed unit error systemd service crash"
+                },
+                {
+                    label: "Active",
+                    groupTitle: "Active",
+                    keywords: "active running systemd daemon service restart stop logs journalctl"
+                },
+                {
+                    label: "Inactive",
+                    groupTitle: "Inactive",
+                    keywords: "inactive stopped systemd unit start enable"
+                }
+            ]
         },
         {
             id: "about",
@@ -106,7 +349,24 @@ Scope {
             icon: "󰋼",
             label: "About",
             pageFile: "AboutPage.qml",
-            keywords: "about system info os kernel hardware cpu memory gpu hyprland quickshell qt version uptime copy"
+            keywords: "about system info os kernel hardware cpu memory gpu hyprland quickshell qt version uptime copy",
+            sections: [
+                {
+                    label: "System",
+                    groupTitle: "System",
+                    keywords: "os distro hostname kernel uptime arch linux"
+                },
+                {
+                    label: "Desktop & Shell",
+                    groupTitle: "Desktop & Shell",
+                    keywords: "hyprland quickshell qt wayland version session"
+                },
+                {
+                    label: "Hardware",
+                    groupTitle: "Hardware",
+                    keywords: "cpu memory ram gpu hardware copy specs"
+                }
+            ]
         }
     ]
 
@@ -145,15 +405,67 @@ Scope {
         return root.findTab(root.activeTab).label;
     }
 
-    function itemMatchesSearch(item) {
-        const q = root.searchQuery.trim().toLowerCase();
+    function _queryTokens(rawQuery): var {
+        const q = (rawQuery || "").trim().toLowerCase();
         if (q.length === 0)
-            return true;
-        return item.label.toLowerCase().indexOf(q) !== -1
-            || item.keywords.toLowerCase().indexOf(q) !== -1;
+            return [];
+        return q.split(/\s+/).filter(function(t) { return t.length > 0; });
     }
 
-    function sectionHasMatch(section) {
+    function _matchesAllTokens(haystack, tokens): bool {
+        if (tokens.length === 0)
+            return true;
+        const text = (haystack || "").toLowerCase();
+        for (let i = 0; i < tokens.length; i++) {
+            if (text.indexOf(tokens[i]) === -1)
+                return false;
+        }
+        return true;
+    }
+
+    function matchedSectionsForTab(item, queryStr): var {
+        const tokens = root._queryTokens(queryStr !== undefined ? queryStr : root.searchQuery);
+        if (tokens.length === 0 || !item || !Array.isArray(item.sections))
+            return [];
+        const directHits = [];
+        const combinedHits = [];
+        const tabHay = (item.label || "") + " " + (item.keywords || "");
+        for (let i = 0; i < item.sections.length; i++) {
+            const sec = item.sections[i];
+            if (!sec)
+                continue;
+            const secHay = (sec.label || "") + " " + (sec.groupTitle || "") + " " + (sec.keywords || "");
+            if (root._matchesAllTokens(secHay, tokens)) {
+                directHits.push(sec);
+            } else if (root._matchesAllTokens(tabHay + " " + secHay, tokens)) {
+                // Only add combined hit if at least one token matched the section itself
+                let secTouched = false;
+                const secLow = secHay.toLowerCase();
+                for (let k = 0; k < tokens.length; k++) {
+                    if (secLow.indexOf(tokens[k]) !== -1) {
+                        secTouched = true;
+                        break;
+                    }
+                }
+                if (secTouched)
+                    combinedHits.push(sec);
+            }
+        }
+        const merged = directHits.concat(combinedHits);
+        return merged.slice(0, 3);
+    }
+
+    function itemMatchesSearch(item): bool {
+        const tokens = root._queryTokens(root.searchQuery);
+        if (tokens.length === 0)
+            return true;
+        const tabHay = (item.label || "") + " " + (item.keywords || "");
+        if (root._matchesAllTokens(tabHay, tokens))
+            return true;
+        return root.matchedSectionsForTab(item, root.searchQuery).length > 0;
+    }
+
+    function sectionHasMatch(section): bool {
         const items = section.items;
         for (let i = 0; i < items.length; i++) {
             if (root.itemMatchesSearch(items[i]))
@@ -162,27 +474,52 @@ Scope {
         return false;
     }
 
-    function jumpToFirstMatch() {
+    function navigateTo(tabId, groupTitle): void {
+        const targetTab = root.normalizeTab(tabId);
+        root.pendingGroupTitle = (groupTitle || "").trim();
+        if (root.activeTab === targetTab) {
+            if (root.pendingGroupTitle.length > 0)
+                root.focusGroupRequested();
+        } else {
+            root.activeTab = targetTab;
+        }
+    }
+
+    function jumpToFirstMatch(): bool {
+        let fallbackTab = "";
         for (let i = 0; i < root.navSections.length; i++) {
             const items = root.navSections[i].items;
             for (let j = 0; j < items.length; j++) {
-                if (root.itemMatchesSearch(items[j])) {
-                    root.activeTab = items[j].id;
+                const tab = items[j];
+                if (!root.itemMatchesSearch(tab))
+                    continue;
+                const secHits = root.matchedSectionsForTab(tab, root.searchQuery);
+                if (secHits.length > 0) {
+                    root.navigateTo(tab.id, secHits[0].groupTitle);
                     return true;
                 }
+                if (fallbackTab.length === 0)
+                    fallbackTab = tab.id;
             }
+        }
+        if (fallbackTab.length > 0) {
+            root.navigateTo(fallbackTab, "");
+            return true;
         }
         return false;
     }
 
     function open(tab): void {
-        root.activeTab = root.normalizeTab(tab);
+        const requested = (tab || "").trim();
+        root.pendingGroupTitle = "";
+        root.activeTab = requested.length > 0 ? root.normalizeTab(requested) : "home";
         root.isOpen = true;
     }
 
     function close(): void {
         root.searchVisible = false;
         root.searchQuery = "";
+        root.pendingGroupTitle = "";
         root.isOpen = false;
     }
 
@@ -390,23 +727,90 @@ Scope {
                                 kind: "effectsFast"
                             }
 
+                            Timer {
+                                id: focusPendingGroupTimer
+                                interval: 90
+                                repeat: false
+                                onTriggered: pageLoader.scrollAndHighlightPending()
+                            }
+
+                            function findPrefGroup(node, targetLower, partialMatch): var {
+                                if (!node)
+                                    return null;
+                                if (node.isPrefGroup === true && node.visible !== false) {
+                                    const titleLow = String(node.title || "").trim().toLowerCase();
+                                    if (!partialMatch && titleLow === targetLower)
+                                        return node;
+                                    if (partialMatch && titleLow.indexOf(targetLower) !== -1)
+                                        return node;
+                                }
+                                if (node.contentItem && node.contentItem !== node) {
+                                    const inContent = pageLoader.findPrefGroup(node.contentItem, targetLower, partialMatch);
+                                    if (inContent)
+                                        return inContent;
+                                }
+                                const kids = node.children;
+                                if (kids && kids.length > 0) {
+                                    for (let i = 0; i < kids.length; i++) {
+                                        const found = pageLoader.findPrefGroup(kids[i], targetLower, partialMatch);
+                                        if (found)
+                                            return found;
+                                    }
+                                }
+                                return null;
+                            }
+
+                            function scrollAndHighlightPending(): void {
+                                const targetTitle = root.pendingGroupTitle.trim();
+                                root.pendingGroupTitle = "";
+                                if (targetTitle.length === 0 || !pageLoader.item)
+                                    return;
+
+                                const pageItem = pageLoader.item as Flickable;
+                                const rootNode = pageItem ? pageItem : pageLoader.item;
+                                const targetLow = targetTitle.toLowerCase();
+                                let group = pageLoader.findPrefGroup(rootNode, targetLow, false);
+                                if (!group)
+                                    group = pageLoader.findPrefGroup(rootNode, targetLow, true);
+                                if (!group)
+                                    return;
+
+                                if (pageItem && pageItem.contentItem) {
+                                    const pos = group.mapToItem(pageItem.contentItem, 0, 0);
+                                    const maxY = Math.max(0, pageItem.contentHeight - pageItem.height);
+                                    pageItem.contentY = Math.max(0, Math.min(maxY, pos.y - 24));
+                                }
+
+                                if (typeof group.pulseHighlight === "function")
+                                    group.pulseHighlight();
+                            }
+
                             function loadActivePage(): void {
                                 if (!root.isOpen) {
                                     fadeInAnim.stop();
+                                    focusPendingGroupTimer.stop();
                                     pageLoader.source = "";
                                     return;
                                 }
                                 const tab = root.findTab(root.activeTab);
                                 fadeInAnim.stop();
+                                focusPendingGroupTimer.stop();
                                 pageLoader.opacity = 0.0;
                                 pageLoader.setSource(Qt.resolvedUrl("pages/" + tab.pageFile), {
                                     closeWindow: function() { root.close(); }
                                 });
                             }
 
-                            onLoaded: fadeInAnim.restart()
+                            onLoaded: {
+                                fadeInAnim.restart();
+                                if (root.pendingGroupTitle.length > 0)
+                                    focusPendingGroupTimer.restart();
+                            }
                             Component.onCompleted: pageLoader.loadActivePage()
-                            Component.onDestruction: pageLoader.source = ""
+                            Component.onDestruction: {
+                                focusPendingGroupTimer.stop();
+                                pageLoader.source = "";
+                            }
 
                             Connections {
                                 target: root
@@ -415,9 +819,15 @@ Scope {
                                     pageLoader.loadActivePage();
                                 }
 
+                                function onFocusGroupRequested() {
+                                    if (root.pendingGroupTitle.length > 0 && pageLoader.status === Loader.Ready)
+                                        focusPendingGroupTimer.restart();
+                                }
+
                                 function onIsOpenChanged() {
                                     if (!root.isOpen) {
                                         fadeInAnim.stop();
+                                        focusPendingGroupTimer.stop();
                                         pageLoader.source = "";
                                     }
                                 }
@@ -571,8 +981,11 @@ Scope {
                                                 forceActiveFocus();
                                         }
                                         Keys.onReturnPressed: {
-                                            if (root.jumpToFirstMatch() && win.isCompact)
-                                                win.drawerOpen = false;
+                                            if (root.jumpToFirstMatch()) {
+                                                if (win.isCompact)
+                                                    win.drawerOpen = false;
+                                                windowRoot.forceActiveFocus();
+                                            }
                                         }
                                         Keys.onEscapePressed: {
                                             root.searchVisible = false;
@@ -650,61 +1063,134 @@ Scope {
                                         Repeater {
                                             model: sectionCol.modelData.items
 
-                                            delegate: Rectangle {
-                                                id: navItem
+                                            delegate: ColumnLayout {
+                                                id: navItemWrap
                                                 required property var modelData
-                                                readonly property bool selected: root.activeTab === navItem.modelData.id
+                                                readonly property bool selected: root.activeTab === navItemWrap.modelData.id
+                                                readonly property var sectionHits: root.matchedSectionsForTab(navItemWrap.modelData, root.searchQuery)
 
-                                                visible: root.itemMatchesSearch(navItem.modelData)
+                                                visible: root.itemMatchesSearch(navItemWrap.modelData)
                                                 Layout.fillWidth: true
-                                                implicitHeight: visible ? 40 : 0
-                                                radius: 10
-                                                scale: navMouse.pressed ? Theme.pressScale : 1.0
-                                                color: navItem.selected
-                                                    ? Qt.rgba(Theme.accent.r, Theme.accent.g, Theme.accent.b, 0.16)
-                                                    : (navMouse.containsMouse ? Theme.surfaceHover : "transparent")
-                                                border.width: Theme.borderWidth
-                                                border.color: navItem.selected
-                                                    ? Qt.rgba(Theme.accent.r, Theme.accent.g, Theme.accent.b, 0.45)
-                                                    : "transparent"
+                                                spacing: 3
 
-                                                Behavior on scale { Anim { kind: "spatialFast" } }
-                                                Behavior on color { CAnim { kind: "effectsFast" } }
-                                                Behavior on border.color { CAnim { kind: "effectsFast" } }
+                                                Rectangle {
+                                                    id: navItem
+                                                    Layout.fillWidth: true
+                                                    implicitHeight: 40
+                                                    radius: 10
+                                                    scale: navMouse.pressed ? Theme.pressScale : 1.0
+                                                    color: navItemWrap.selected
+                                                        ? Qt.rgba(Theme.accent.r, Theme.accent.g, Theme.accent.b, 0.16)
+                                                        : (navMouse.containsMouse ? Theme.surfaceHover : "transparent")
+                                                    border.width: Theme.borderWidth
+                                                    border.color: navItemWrap.selected
+                                                        ? Qt.rgba(Theme.accent.r, Theme.accent.g, Theme.accent.b, 0.45)
+                                                        : "transparent"
 
-                                                RowLayout {
-                                                    anchors.fill: parent
-                                                    anchors.leftMargin: 12
-                                                    anchors.rightMargin: 10
-                                                    spacing: 10
+                                                    Behavior on scale { Anim { kind: "spatialFast" } }
+                                                    Behavior on color { CAnim { kind: "effectsFast" } }
+                                                    Behavior on border.color { CAnim { kind: "effectsFast" } }
 
-                                                    Text {
-                                                        text: navItem.modelData.icon
-                                                        font.family: Theme.fontFamily
-                                                        font.pixelSize: Theme.fontSizeMd
-                                                        color: navItem.selected ? Theme.accent : Theme.subtext1
+                                                    RowLayout {
+                                                        anchors.fill: parent
+                                                        anchors.leftMargin: 12
+                                                        anchors.rightMargin: 10
+                                                        spacing: 10
+
+                                                        Text {
+                                                            text: navItemWrap.modelData.icon
+                                                            font.family: Theme.fontFamily
+                                                            font.pixelSize: Theme.fontSizeMd
+                                                            color: navItemWrap.selected ? Theme.accent : Theme.subtext1
+                                                        }
+
+                                                        Text {
+                                                            Layout.fillWidth: true
+                                                            elide: Text.ElideRight
+                                                            text: navItemWrap.modelData.label
+                                                            font.family: Theme.fontFamilySans
+                                                            font.pixelSize: 13
+                                                            font.weight: navItemWrap.selected ? Font.DemiBold : Font.Normal
+                                                            color: navItemWrap.selected ? Theme.text : Theme.subtext1
+                                                        }
                                                     }
 
-                                                    Text {
-                                                        Layout.fillWidth: true
-                                                        elide: Text.ElideRight
-                                                        text: navItem.modelData.label
-                                                        font.family: Theme.fontFamilySans
-                                                        font.pixelSize: 13
-                                                        font.weight: navItem.selected ? Font.DemiBold : Font.Normal
-                                                        color: navItem.selected ? Theme.text : Theme.subtext1
+                                                    MouseArea {
+                                                        id: navMouse
+                                                        anchors.fill: parent
+                                                        hoverEnabled: true
+                                                        cursorShape: Qt.PointingHandCursor
+                                                        onClicked: {
+                                                            const topGroup = navItemWrap.sectionHits.length > 0
+                                                                ? navItemWrap.sectionHits[0].groupTitle
+                                                                : "";
+                                                            root.navigateTo(navItemWrap.modelData.id, topGroup);
+                                                            if (win.isCompact)
+                                                                win.drawerOpen = false;
+                                                        }
                                                     }
                                                 }
 
-                                                MouseArea {
-                                                    id: navMouse
-                                                    anchors.fill: parent
-                                                    hoverEnabled: true
-                                                    cursorShape: Qt.PointingHandCursor
-                                                    onClicked: {
-                                                        root.activeTab = navItem.modelData.id;
-                                                        if (win.isCompact)
-                                                            win.drawerOpen = false;
+                                                // Inline clickable section match sub-hits when search is active
+                                                Repeater {
+                                                    model: navItemWrap.sectionHits
+
+                                                    delegate: Rectangle {
+                                                        id: subHit
+                                                        required property var modelData
+
+                                                        Layout.fillWidth: true
+                                                        Layout.leftMargin: 20
+                                                        Layout.rightMargin: 4
+                                                        implicitHeight: 26
+                                                        radius: Theme.radiusSm
+                                                        scale: subHitMouse.pressed ? Theme.pressScale : 1.0
+                                                        color: subHitMouse.containsMouse
+                                                            ? Qt.rgba(Theme.accent.r, Theme.accent.g, Theme.accent.b, 0.16)
+                                                            : Qt.rgba(Theme.surface1.r, Theme.surface1.g, Theme.surface1.b, 0.35)
+                                                        border.width: Theme.borderWidth
+                                                        border.color: subHitMouse.containsMouse
+                                                            ? Qt.rgba(Theme.accent.r, Theme.accent.g, Theme.accent.b, 0.50)
+                                                            : "transparent"
+
+                                                        Behavior on scale { Anim { kind: "spatialFast" } }
+                                                        Behavior on color { CAnim { kind: "effectsFast" } }
+
+                                                        RowLayout {
+                                                            anchors.fill: parent
+                                                            anchors.leftMargin: 8
+                                                            anchors.rightMargin: 8
+                                                            spacing: 6
+
+                                                            Text {
+                                                                text: "↳"
+                                                                font.family: Theme.fontFamilySans
+                                                                font.pixelSize: Theme.fontSizeXs
+                                                                color: Theme.accent
+                                                            }
+
+                                                            Text {
+                                                                Layout.fillWidth: true
+                                                                elide: Text.ElideRight
+                                                                text: subHit.modelData.label
+                                                                font.family: Theme.fontFamilySans
+                                                                font.pixelSize: Theme.fontSizeSm
+                                                                font.weight: Font.Medium
+                                                                color: subHitMouse.containsMouse ? Theme.text : Theme.subtext1
+                                                            }
+                                                        }
+
+                                                        MouseArea {
+                                                            id: subHitMouse
+                                                            anchors.fill: parent
+                                                            hoverEnabled: true
+                                                            cursorShape: Qt.PointingHandCursor
+                                                            onClicked: {
+                                                                root.navigateTo(navItemWrap.modelData.id, subHit.modelData.groupTitle);
+                                                                if (win.isCompact)
+                                                                    win.drawerOpen = false;
+                                                            }
+                                                        }
                                                     }
                                                 }
                                             }
