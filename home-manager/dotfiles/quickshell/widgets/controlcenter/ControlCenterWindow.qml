@@ -99,6 +99,14 @@ Scope {
             label: "Services",
             pageFile: "ServicesPage.qml",
             keywords: "services systemd daemon units user logs journalctl restart start stop failed"
+        },
+        {
+            id: "about",
+            category: "SYSTEM",
+            icon: "󰋼",
+            label: "About",
+            pageFile: "AboutPage.qml",
+            keywords: "about system info os kernel hardware cpu memory gpu hyprland quickshell qt version uptime copy"
         }
     ]
 
