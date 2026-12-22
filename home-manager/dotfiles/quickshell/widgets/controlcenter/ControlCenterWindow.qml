@@ -61,6 +61,14 @@ Scope {
             keywords: "input keyboard mouse touchpad pointer sensitivity accel acceleration natural scroll tap click repeat rate delay layout devices"
         },
         {
+            id: "storage",
+            category: "HARDWARE",
+            icon: "󰋊",
+            label: "Storage",
+            pageFile: "StoragePage.qml",
+            keywords: "storage disk drive mount unmount eject usb sd card nvme partition space usage lsblk"
+        },
+        {
             id: "appearance",
             category: "DESKTOP",
             icon: "󰏘",
