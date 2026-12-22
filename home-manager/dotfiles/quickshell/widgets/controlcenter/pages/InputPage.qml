@@ -230,6 +230,7 @@ Flickable {
         if (isNaN(clamped))
             return;
         pageRoot.repeatRate = clamped;
+        StateOverrides.setInput("repeat_rate", clamped);
         pageRoot.applyInputOption(
             "hl.config({ input = { repeat_rate = " + clamped + " } })",
             "input:repeat_rate",
@@ -242,6 +243,7 @@ Flickable {
         if (isNaN(clamped))
             return;
         pageRoot.repeatDelay = clamped;
+        StateOverrides.setInput("repeat_delay", clamped);
         pageRoot.applyInputOption(
             "hl.config({ input = { repeat_delay = " + clamped + " } })",
             "input:repeat_delay",
@@ -255,6 +257,7 @@ Flickable {
             return;
         const clamped = Math.max(-1.0, Math.min(1.0, Math.round(num * 10) / 10));
         pageRoot.sensitivity = clamped;
+        StateOverrides.setInput("sensitivity", clamped);
         pageRoot.applyInputOption(
             "hl.config({ input = { sensitivity = " + clamped.toFixed(1) + " } })",
             "input:sensitivity",
@@ -266,6 +269,7 @@ Flickable {
         if (!opt)
             return;
         pageRoot.accelProfile = opt.luaVal;
+        StateOverrides.setInput("accel_profile", opt.luaVal);
         pageRoot.applyInputOption(
             "hl.config({ input = { accel_profile = \"" + opt.luaVal + "\" } })",
             "input:accel_profile",
@@ -276,6 +280,7 @@ Flickable {
     function setMouseNaturalScroll(enabled): void {
         const flag = Boolean(enabled);
         pageRoot.mouseNaturalScroll = flag;
+        StateOverrides.setInput("natural_scroll", flag);
         pageRoot.applyInputOption(
             "hl.config({ input = { natural_scroll = " + (flag ? "true" : "false") + " } })",
             "input:natural_scroll",
@@ -286,6 +291,7 @@ Flickable {
     function setTouchpadNaturalScroll(enabled): void {
         const flag = Boolean(enabled);
         pageRoot.touchpadNaturalScroll = flag;
+        StateOverrides.setInput("touchpad.natural_scroll", flag);
         pageRoot.applyInputOption(
             "hl.config({ input = { touchpad = { natural_scroll = " + (flag ? "true" : "false") + " } } })",
             "input:touchpad:natural_scroll",
@@ -296,6 +302,7 @@ Flickable {
     function setTouchpadTapToClick(enabled): void {
         const flag = Boolean(enabled);
         pageRoot.touchpadTapToClick = flag;
+        StateOverrides.setInput("touchpad.tap_to_click", flag);
         pageRoot.applyInputOption(
             "hl.config({ input = { touchpad = { tap_to_click = " + (flag ? "true" : "false") + " } } })",
             "input:touchpad:tap-to-click",
@@ -306,6 +313,7 @@ Flickable {
     function setTouchpadDisableWhileTyping(enabled): void {
         const flag = Boolean(enabled);
         pageRoot.touchpadDisableWhileTyping = flag;
+        StateOverrides.setInput("touchpad.disable_while_typing", flag);
         pageRoot.applyInputOption(
             "hl.config({ input = { touchpad = { disable_while_typing = " + (flag ? "true" : "false") + " } } })",
             "input:touchpad:disable_while_typing",
@@ -319,6 +327,7 @@ Flickable {
             return;
         const clamped = Math.max(0.1, Math.min(2.0, Math.round(num * 10) / 10));
         pageRoot.touchpadScrollFactor = clamped;
+        StateOverrides.setInput("touchpad.scroll_factor", clamped);
         pageRoot.applyInputOption(
             "hl.config({ input = { touchpad = { scroll_factor = " + clamped.toFixed(1) + " } } })",
             "input:touchpad:scroll_factor",

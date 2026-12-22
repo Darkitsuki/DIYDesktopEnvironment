@@ -23,6 +23,13 @@ Flickable {
             ThemeHyprService.refreshRcloneStatus();
     }
 
+    Connections {
+        target: StateOverrides
+        function onOverridesReset() {
+            ThemeHyprService.refreshHyprOptions();
+        }
+    }
+
     ColumnLayout {
         id: contentCol
         width: Math.min(parent.width - 48, 680)
@@ -130,7 +137,62 @@ Flickable {
         }
 
         // ---------------------------------------------------------------------
-        // 3. HyprMod & Cloud Sync (Optional)
+        // 3. Control Center Overrides (Reset to Defaults)
+        // ---------------------------------------------------------------------
+        PrefGroup {
+            title: "Control Center Overrides"
+            description: "Saved live adjustments persist across reboots in XDG state without modifying tracked dotfiles."
+
+            PrefRow {
+                icon: "󰁯"
+                iconColor: StateOverrides.hasOverrides ? Theme.accent : Theme.subtext0
+                title: "Reset Control Center Overrides"
+                subtitle: StateOverrides.hasOverrides
+                    ? (StateOverrides.overrideCount + (StateOverrides.overrideCount === 1 ? " active override" : " active overrides") + " · Clears saved state and reloads hyprland.lua defaults")
+                    : "No saved overrides · Currently using hyprland.lua defaults"
+
+                Rectangle {
+                    implicitWidth: resetBtnText.implicitWidth + 24
+                    implicitHeight: 30
+                    radius: 8
+                    opacity: StateOverrides.hasOverrides ? 1.0 : 0.45
+                    scale: (StateOverrides.hasOverrides && resetMouse.pressed) ? Theme.pressScale : 1.0
+                    color: (StateOverrides.hasOverrides && resetMouse.containsMouse)
+                        ? Qt.rgba(Theme.red.r, Theme.red.g, Theme.red.b, 0.18)
+                        : Theme.surfaceElevated
+                    border.width: Theme.borderWidth
+                    border.color: (StateOverrides.hasOverrides && resetMouse.containsMouse)
+                        ? Theme.red
+                        : Theme.glassBorder
+
+                    Behavior on scale { Anim { kind: "spatialFast" } }
+                    Behavior on color { CAnim { kind: "effectsFast" } }
+                    Behavior on border.color { CAnim { kind: "effectsFast" } }
+
+                    Text {
+                        id: resetBtnText
+                        anchors.centerIn: parent
+                        text: "Reset to Defaults"
+                        font.family: Theme.fontFamilySans
+                        font.pixelSize: 12
+                        font.weight: Font.Medium
+                        color: (StateOverrides.hasOverrides && resetMouse.containsMouse) ? Theme.red : Theme.text
+                    }
+
+                    MouseArea {
+                        id: resetMouse
+                        anchors.fill: parent
+                        enabled: StateOverrides.hasOverrides
+                        hoverEnabled: true
+                        cursorShape: StateOverrides.hasOverrides ? Qt.PointingHandCursor : Qt.ArrowCursor
+                        onClicked: StateOverrides.clearAll()
+                    }
+                }
+            }
+        }
+
+        // ---------------------------------------------------------------------
+        // 4. HyprMod & Cloud Sync (Optional)
         // ---------------------------------------------------------------------
         PrefGroup {
             visible: EnvConfig.hasHyprmod || EnvConfig.hasRcloneSync

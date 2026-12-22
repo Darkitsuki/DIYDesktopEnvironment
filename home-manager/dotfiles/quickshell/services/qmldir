@@ -5,3 +5,4 @@ singleton ThemeHyprService 1.0 ThemeHyprService.qml
 singleton AudioService 1.0 AudioService.qml
 singleton DisplayService 1.0 DisplayService.qml
 singleton PowerThermalService 1.0 PowerThermalService.qml
+singleton StateOverrides 1.0 StateOverrides.qml

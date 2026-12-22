@@ -54,6 +54,7 @@ QtObject {
         if (isNaN(clamped))
             return;
         root.gapsIn = clamped;
+        StateOverrides.setHypr("gaps_in", clamped);
         Quickshell.execDetached([
             "hyprctl", "eval",
             "hl.config({ general = { gaps_in = " + clamped + " } })"
@@ -65,6 +66,7 @@ QtObject {
         if (isNaN(clamped))
             return;
         root.rounding = clamped;
+        StateOverrides.setHypr("rounding", clamped);
         Quickshell.execDetached([
             "hyprctl", "eval",
             "hl.config({ decoration = { rounding = " + clamped + " } })"
@@ -77,6 +79,7 @@ QtObject {
             return;
         const clamped = Math.max(0.5, Math.min(1.0, Math.round(num * 100) / 100));
         root.inactiveOpacity = clamped;
+        StateOverrides.setHypr("inactive_opacity", clamped);
         Quickshell.execDetached([
             "hyprctl", "eval",
             "hl.config({ decoration = { inactive_opacity = " + clamped.toFixed(2) + " } })"
@@ -86,6 +89,7 @@ QtObject {
     function setBlurEnabled(enabled) {
         const flag = Boolean(enabled);
         root.blurEnabled = flag;
+        StateOverrides.setHypr("blur.enabled", flag);
         Quickshell.execDetached([
             "hyprctl", "eval",
             "hl.config({ decoration = { blur = { enabled = " + (flag ? "true" : "false") + " } } })"

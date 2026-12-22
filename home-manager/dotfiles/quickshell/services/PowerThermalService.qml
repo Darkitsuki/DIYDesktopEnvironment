@@ -33,6 +33,8 @@ QtObject {
     property bool fanBoostEnabled: false
     property string fanRpmText: ""
     property bool fanBoostBusy: false
+    property bool _fanToggleTarget: false
+    property bool _fanToggleParsed: false
 
     function retain() {
         root._popupRefCount = root._popupRefCount + 1;
@@ -57,6 +59,7 @@ QtObject {
             return;
         root.profileBusy = true;
         root.activeProfile = profile;
+        StateOverrides.setPower("profile", profile);
         root.profileSetProc.command = ["powerprofilesctl", "set", profile];
         root.profileSetProc.running = true;
     }
@@ -65,6 +68,8 @@ QtObject {
         if (!EnvConfig.hasFanBoost || !root.fanBoostAvailable || root.fanBoostBusy || root.fanToggleProc.running)
             return;
         root.fanBoostBusy = true;
+        root._fanToggleTarget = !root.fanBoostEnabled;
+        root._fanToggleParsed = false;
         root.fanToggleProc.command = ["sudo", "-n", EnvConfig.fanBoostPath, "toggle"];
         root.fanToggleProc.running = true;
     }
@@ -274,11 +279,18 @@ QtObject {
     readonly property Process fanToggleProc: Process {
         stdout: StdioCollector {
             onStreamFinished: {
-                if (text.trim().indexOf("{") === 0)
+                if (text.trim().indexOf("{") === 0) {
                     root._parseFanJson(text);
+                    if (root.fanBoostAvailable) {
+                        root._fanToggleParsed = true;
+                        StateOverrides.setPower("fanBoost", root.fanBoostEnabled);
+                    }
+                }
             }
         }
         onExited: function(exitCode, exitStatus) {
+            if (exitCode === 0 && !root._fanToggleParsed)
+                StateOverrides.setPower("fanBoost", root._fanToggleTarget);
             root.fanBoostBusy = false;
             root.refresh();
         }

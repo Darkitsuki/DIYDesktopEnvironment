@@ -8,12 +8,15 @@ import Quickshell
 import Quickshell.Hyprland
 import Quickshell.Io
 import QtQuick
+import "services"
 import "widgets"
 import "widgets/controlcenter"
 import "widgets/popups"
 
 ShellRoot {
     id: root
+
+    Component.onCompleted: StateOverrides.applyAllOnStartup()
 
     Variants {
         model: Quickshell.screens

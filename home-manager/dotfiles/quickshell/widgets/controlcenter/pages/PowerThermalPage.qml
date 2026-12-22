@@ -164,9 +164,9 @@ Flickable {
             return;
         pageRoot.idleError = "";
         pageRoot.idleToggleBusy = true;
-        const action = pageRoot.hypridleActive ? "stop" : "start";
+        const action = pageRoot.hypridleActive ? "disable" : "enable";
         idleToggleProc.targetAction = action;
-        idleToggleProc.command = ["systemctl", "--user", action, "hypridle.service"];
+        idleToggleProc.command = ["systemctl", "--user", action, "--now", "hypridle.service"];
         idleToggleProc.running = true;
     }
 
