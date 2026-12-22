@@ -13,11 +13,19 @@ QtObject {
     property int _popupRefCount: 0
     readonly property bool effectiveActive: root.active || root._popupRefCount > 0
 
-    // Battery (dynamic sysfs discovery)
+    // Battery (dynamic sysfs discovery; strictly D3cold-safe)
     property bool batteryPresent: false
     property int batteryPercent: 0
     property string batteryStatus: ""
     property real batteryWatts: -1
+    property int batteryHealthPercent: -1
+    property real batteryFullWh: -1
+    property real batteryDesignWh: -1
+    property real batteryNowWh: -1
+    property int batteryCycleCount: -1
+    property int batteryChargeLimit: -1
+    property string batteryPowerText: ""
+    property string batteryTimeRemainingText: ""
 
     // CPU package temperature (dynamic hwmon/thermal_zone discovery)
     property int cpuTempC: -1
@@ -104,6 +112,19 @@ QtObject {
         Quickshell.execDetached(["systemctl", "poweroff"]);
     }
 
+    function _formatHours(hours, suffix): string {
+        if (isNaN(hours) || !isFinite(hours) || hours <= 0)
+            return "";
+        const totalMin = Math.max(1, Math.round(hours * 60));
+        const h = Math.floor(totalMin / 60);
+        const m = totalMin % 60;
+        if (h === 0)
+            return m + "m " + suffix;
+        if (m === 0)
+            return h + "h " + suffix;
+        return h + "h " + m + "m " + suffix;
+    }
+
     function _parseFanJson(raw) {
         const trimmed = (raw || "").trim();
         if (trimmed.indexOf("{") !== 0) {
@@ -162,7 +183,15 @@ QtObject {
             "  pw=$(cat \"$bat/power_now\" 2>/dev/null || true); " +
             "  cn=$(cat \"$bat/current_now\" 2>/dev/null || true); " +
             "  vn=$(cat \"$bat/voltage_now\" 2>/dev/null || true); " +
-            "  printf 'BAT:%s|%s|%s|%s|%s\\n' \"$cap\" \"$st\" \"$pw\" \"$cn\" \"$vn\"; " +
+            "  ef=$(cat \"$bat/energy_full\" 2>/dev/null || true); " +
+            "  efd=$(cat \"$bat/energy_full_design\" 2>/dev/null || true); " +
+            "  en=$(cat \"$bat/energy_now\" 2>/dev/null || true); " +
+            "  cf=$(cat \"$bat/charge_full\" 2>/dev/null || true); " +
+            "  cfd=$(cat \"$bat/charge_full_design\" 2>/dev/null || true); " +
+            "  chn=$(cat \"$bat/charge_now\" 2>/dev/null || true); " +
+            "  cyc=$(cat \"$bat/cycle_count\" 2>/dev/null || true); " +
+            "  lim=$(cat \"$bat/charge_control_end_threshold\" 2>/dev/null || true); " +
+            "  printf 'BAT:%s|%s|%s|%s|%s|%s|%s|%s|%s|%s|%s|%s|%s\\n' \"$cap\" \"$st\" \"$pw\" \"$cn\" \"$vn\" \"$ef\" \"$efd\" \"$en\" \"$cf\" \"$cfd\" \"$chn\" \"$cyc\" \"$lim\"; " +
             "else echo 'NO_BAT'; fi; " +
             "echo '---SEP---'; " +
             // 2. Dynamic CPU package temperature discovery
@@ -207,21 +236,93 @@ QtObject {
                     const p = batLine.slice(4).split("|");
                     root.batteryPresent = true;
                     root.batteryPercent = Math.max(0, Math.min(100, parseInt(p[0], 10) || 0));
-                    root.batteryStatus = (p[1] || "Unknown").trim();
+                    const st = (p[1] || "Unknown").trim();
+                    root.batteryStatus = st;
+
                     const pw = parseFloat(p[2] || "");
                     const cn = parseFloat(p[3] || "");
                     const vn = parseFloat(p[4] || "");
+                    const ef = parseFloat(p[5] || "");
+                    const efd = parseFloat(p[6] || "");
+                    const en = parseFloat(p[7] || "");
+                    const cf = parseFloat(p[8] || "");
+                    const cfd = parseFloat(p[9] || "");
+                    const chn = parseFloat(p[10] || "");
+                    const cyc = parseInt(p[11] || "", 10);
+                    const lim = parseInt(p[12] || "", 10);
+
+                    let watts = -1;
                     if (!isNaN(pw) && pw > 0)
-                        root.batteryWatts = Math.round((pw / 1000000.0) * 10) / 10;
+                        watts = pw / 1000000.0;
                     else if (!isNaN(cn) && !isNaN(vn) && cn > 0 && vn > 0)
-                        root.batteryWatts = Math.round(((cn * vn) / 1000000000000.0) * 10) / 10;
+                        watts = (cn * vn) / 1000000000000.0;
+                    root.batteryWatts = watts >= 0 ? (Math.round(watts * 10) / 10) : -1;
+
+                    let fullWh = -1;
+                    if (!isNaN(ef) && ef > 0)
+                        fullWh = ef / 1000000.0;
+                    else if (!isNaN(cf) && !isNaN(vn) && cf > 0 && vn > 0)
+                        fullWh = (cf * vn) / 1000000000000.0;
+
+                    let designWh = -1;
+                    if (!isNaN(efd) && efd > 0)
+                        designWh = efd / 1000000.0;
+                    else if (!isNaN(cfd) && !isNaN(vn) && cfd > 0 && vn > 0)
+                        designWh = (cfd * vn) / 1000000000000.0;
+
+                    let nowWh = -1;
+                    if (!isNaN(en) && en >= 0)
+                        nowWh = en / 1000000.0;
+                    else if (!isNaN(chn) && !isNaN(vn) && chn >= 0 && vn > 0)
+                        nowWh = (chn * vn) / 1000000000000.0;
+
+                    root.batteryFullWh = fullWh >= 0 ? (Math.round(fullWh * 10) / 10) : -1;
+                    root.batteryDesignWh = designWh >= 0 ? (Math.round(designWh * 10) / 10) : -1;
+                    root.batteryNowWh = nowWh >= 0 ? (Math.round(nowWh * 10) / 10) : -1;
+
+                    if (fullWh > 0 && designWh > 0)
+                        root.batteryHealthPercent = Math.max(0, Math.min(100, Math.round((fullWh / designWh) * 100)));
                     else
-                        root.batteryWatts = -1;
+                        root.batteryHealthPercent = -1;
+
+                    root.batteryCycleCount = (!isNaN(cyc) && cyc >= 0) ? cyc : -1;
+                    root.batteryChargeLimit = (!isNaN(lim) && lim > 0 && lim <= 100) ? lim : -1;
+
+                    const stLow = st.toLowerCase();
+                    if (stLow === "discharging" && root.batteryWatts > 0.05)
+                        root.batteryPowerText = "Discharging · " + root.batteryWatts.toFixed(1) + " W";
+                    else if (stLow === "charging" && root.batteryWatts > 0.05)
+                        root.batteryPowerText = "Charging · " + root.batteryWatts.toFixed(1) + " W";
+                    else if (stLow === "full" || stLow === "not charging")
+                        root.batteryPowerText = "AC Power";
+                    else if (stLow === "discharging" || stLow === "charging")
+                        root.batteryPowerText = st;
+                    else
+                        root.batteryPowerText = "AC Power";
+
+                    if (watts > 0.5 && nowWh >= 0) {
+                        if (stLow === "discharging" && nowWh > 0)
+                            root.batteryTimeRemainingText = root._formatHours(nowWh / watts, "remaining");
+                        else if (stLow === "charging" && fullWh > nowWh)
+                            root.batteryTimeRemainingText = root._formatHours((fullWh - nowWh) / watts, "to full");
+                        else
+                            root.batteryTimeRemainingText = "";
+                    } else {
+                        root.batteryTimeRemainingText = "";
+                    }
                 } else {
                     root.batteryPresent = false;
                     root.batteryPercent = 0;
                     root.batteryStatus = "";
                     root.batteryWatts = -1;
+                    root.batteryHealthPercent = -1;
+                    root.batteryFullWh = -1;
+                    root.batteryDesignWh = -1;
+                    root.batteryNowWh = -1;
+                    root.batteryCycleCount = -1;
+                    root.batteryChargeLimit = -1;
+                    root.batteryPowerText = "";
+                    root.batteryTimeRemainingText = "";
                 }
 
                 // 2. CPU Temp

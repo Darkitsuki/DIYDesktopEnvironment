@@ -397,19 +397,25 @@ Flickable {
                 spacing: 20
 
         // ---------------------------------------------------------------------
-        // 1. Battery & Thermal Group
+        // 1. Battery Health & Power Group (Hidden cleanly if no battery exists)
         // ---------------------------------------------------------------------
         PrefGroup {
-            title: "Battery & Thermal"
-            description: "Live power supply and CPU package temperature telemetry."
+            visible: PowerThermalService.batteryPresent
+            title: "Battery Health & Power"
+            description: "Live charge telemetry, power draw, and battery capacity health via sysfs."
 
             PrefRow {
-                visible: PowerThermalService.batteryPresent
-                icon: "󰁹"
-                iconColor: PowerThermalService.batteryPercent <= 15 ? Theme.red : Theme.accent
-                title: "Battery"
-                subtitle: PowerThermalService.batteryStatus +
-                    (PowerThermalService.batteryWatts >= 0 ? (" · " + PowerThermalService.batteryWatts.toFixed(1) + " W") : "")
+                icon: PowerThermalService.batteryStatus === "Charging" ? "󰂄" : "󰁹"
+                iconColor: PowerThermalService.batteryPercent <= 15
+                    ? Theme.red
+                    : (PowerThermalService.batteryStatus === "Charging" || PowerThermalService.batteryStatus === "Full"
+                        ? Theme.green
+                        : Theme.accent)
+                title: "Battery & Live Power"
+                subtitle: PowerThermalService.batteryPowerText
+                    + (PowerThermalService.batteryTimeRemainingText.length > 0
+                        ? (" · " + PowerThermalService.batteryTimeRemainingText)
+                        : "")
 
                 Text {
                     text: PowerThermalService.batteryPercent + "%"
@@ -421,7 +427,90 @@ Flickable {
             }
 
             PrefRow {
-                showDivider: PowerThermalService.batteryPresent
+                visible: PowerThermalService.batteryHealthPercent >= 0
+                showDivider: true
+                stackOnCompact: true
+                icon: "󱈏"
+                iconColor: PowerThermalService.batteryHealthPercent >= 80
+                    ? Theme.green
+                    : (PowerThermalService.batteryHealthPercent >= 60 ? Theme.yellow : Theme.red)
+                title: "Battery Health"
+                subtitle: (PowerThermalService.batteryFullWh >= 0 && PowerThermalService.batteryDesignWh >= 0)
+                    ? (PowerThermalService.batteryFullWh.toFixed(1) + " Wh / " + PowerThermalService.batteryDesignWh.toFixed(1) + " Wh design")
+                    : "Full charge vs. design capacity"
+
+                Row {
+                    id: healthMeterRow
+                    readonly property color healthColor: PowerThermalService.batteryHealthPercent >= 80
+                        ? Theme.green
+                        : (PowerThermalService.batteryHealthPercent >= 60 ? Theme.yellow : Theme.red)
+                    spacing: 8
+
+                    Rectangle {
+                        anchors.verticalCenter: parent.verticalCenter
+                        implicitWidth: 84
+                        implicitHeight: 6
+                        radius: Theme.radiusPill
+                        color: Theme.surface1
+
+                        Rectangle {
+                            height: parent.height
+                            width: Math.max(0, Math.min(parent.width, Math.round(parent.width * (Math.max(0, PowerThermalService.batteryHealthPercent) / 100.0))))
+                            radius: Theme.radiusPill
+                            color: healthMeterRow.healthColor
+
+                            Behavior on width { Anim { kind: "spatialFast" } }
+                            Behavior on color { CAnim { kind: "effectsFast" } }
+                        }
+                    }
+
+                    Rectangle {
+                        anchors.verticalCenter: parent.verticalCenter
+                        implicitWidth: healthPctLbl.implicitWidth + 12
+                        implicitHeight: 22
+                        radius: Theme.radiusPill
+                        color: Qt.rgba(healthMeterRow.healthColor.r, healthMeterRow.healthColor.g, healthMeterRow.healthColor.b, 0.14)
+                        border.width: Theme.borderWidth
+                        border.color: Qt.rgba(healthMeterRow.healthColor.r, healthMeterRow.healthColor.g, healthMeterRow.healthColor.b, 0.45)
+
+                        Text {
+                            id: healthPctLbl
+                            anchors.centerIn: parent
+                            text: PowerThermalService.batteryHealthPercent + "%"
+                            font.family: Theme.fontFamily
+                            font.pixelSize: Theme.fontSizeXs
+                            font.weight: Font.DemiBold
+                            color: healthMeterRow.healthColor
+                        }
+                    }
+                }
+            }
+
+            PrefRow {
+                visible: PowerThermalService.batteryCycleCount >= 0 || PowerThermalService.batteryChargeLimit > 0
+                showDivider: true
+                icon: "󰦖"
+                iconColor: Theme.subtext1
+                title: "Wear & Charge Threshold"
+                subtitle: {
+                    const parts = [];
+                    if (PowerThermalService.batteryCycleCount >= 0)
+                        parts.push(PowerThermalService.batteryCycleCount + (PowerThermalService.batteryCycleCount === 1 ? " cycle" : " cycles"));
+                    if (PowerThermalService.batteryChargeLimit > 0)
+                        parts.push("Charge limit " + PowerThermalService.batteryChargeLimit + "%");
+                    return parts.join(" · ");
+                }
+            }
+        }
+
+        // ---------------------------------------------------------------------
+        // 1b. Thermal Telemetry Group
+        // ---------------------------------------------------------------------
+        PrefGroup {
+            title: "Thermal Telemetry"
+            description: "Live CPU package temperature sensor."
+
+            PrefRow {
                 icon: "󰔏"
                 iconColor: PowerThermalService.cpuTempC >= 85
                     ? Theme.red

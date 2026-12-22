@@ -26,6 +26,16 @@ Flickable {
     property var externalDrives: []
     property var physicalDisks: []
 
+    // Quick Cleanup (Storage Sense — strictly on-demand, zero background polling)
+    property bool cleanupScanning: false
+    property string armedCleanupId: ""
+    property string busyCleanupId: ""
+    property string _activeCleanupId: ""
+    property bool hasPaccache: false
+    property bool hasPkexec: false
+    property bool hasJournalctl: false
+    property var cleanupItems: []
+
     readonly property bool isTwoCol: pageRoot.width >= 940
     readonly property int sidePad: pageRoot.width < 680 ? 16 : (pageRoot.width >= 1060 ? 32 : 24)
 
@@ -38,6 +48,7 @@ Flickable {
         udisksProbe.running = true;
         xdgOpenProbe.running = true;
         pageRoot.refreshStorage();
+        pageRoot.scanCleanup();
     }
 
     function refreshStorage(): void {
@@ -376,6 +387,205 @@ Flickable {
         actionProc.running = true;
     }
 
+    function scanCleanup(): void {
+        if (cleanupScanProc.running)
+            return;
+        pageRoot.cleanupScanning = true;
+        cleanupScanProc.running = true;
+    }
+
+    function armCleanup(itemId): void {
+        pageRoot.armedCleanupId = itemId;
+        cleanupConfirmTimer.restart();
+    }
+
+    function cancelCleanup(): void {
+        pageRoot.armedCleanupId = "";
+        cleanupConfirmTimer.stop();
+    }
+
+    function parseCleanupScan(rawText): void {
+        const lines = (rawText || "").split("\n");
+        let hasPac = false;
+        let hasPk = false;
+        let hasJ = false;
+        let thumbBytes = 0;
+        let trashBytes = 0;
+        let yayExists = false;
+        let yayBytes = 0;
+        let paruExists = false;
+        let paruBytes = 0;
+        let pacmanExists = false;
+        let pacmanBytes = 0;
+        let journalRaw = "";
+
+        for (let i = 0; i < lines.length; i++) {
+            const line = lines[i].trim();
+            if (line.indexOf("HAS_PACCACHE=") === 0)
+                hasPac = (line.slice(13) === "1");
+            else if (line.indexOf("HAS_PKEXEC=") === 0)
+                hasPk = (line.slice(11) === "1");
+            else if (line.indexOf("HAS_JOURNALCTL=") === 0)
+                hasJ = (line.slice(15) === "1");
+            else if (line.indexOf("THUMB=") === 0)
+                thumbBytes = Math.max(0, parseInt(line.slice(6), 10) || 0);
+            else if (line.indexOf("TRASH=") === 0)
+                trashBytes = Math.max(0, parseInt(line.slice(6), 10) || 0);
+            else if (line.indexOf("YAY=") === 0) {
+                const yp = line.slice(4).split(":");
+                yayExists = (yp[0] === "1");
+                yayBytes = Math.max(0, parseInt(yp[1] || "0", 10) || 0);
+            } else if (line.indexOf("PARU=") === 0) {
+                const pp = line.slice(5).split(":");
+                paruExists = (pp[0] === "1");
+                paruBytes = Math.max(0, parseInt(pp[1] || "0", 10) || 0);
+            } else if (line.indexOf("PACMAN=") === 0) {
+                const mp = line.slice(7).split(":");
+                pacmanExists = (mp[0] === "1");
+                pacmanBytes = Math.max(0, parseInt(mp[1] || "0", 10) || 0);
+            } else if (line.indexOf("JOURNAL=") === 0) {
+                journalRaw = line.slice(8).trim();
+            }
+        }
+
+        pageRoot.hasPaccache = hasPac;
+        pageRoot.hasPkexec = hasPk;
+        pageRoot.hasJournalctl = hasJ;
+
+        const items = [];
+        items.push({
+            id: "thumbnails",
+            icon: "󰋩",
+            title: "Thumbnails",
+            subtitle: "Cached image and file manager previews",
+            sizeText: pageRoot.formatBytes(thumbBytes),
+            canClean: thumbBytes > 0,
+            actionLabel: "Clean",
+            readOnly: false
+        });
+        items.push({
+            id: "trash",
+            icon: "󰩺",
+            title: "Trash",
+            subtitle: "Deleted files in user Trash",
+            sizeText: pageRoot.formatBytes(trashBytes),
+            canClean: trashBytes > 0,
+            actionLabel: "Clean",
+            readOnly: false
+        });
+        if (yayExists) {
+            items.push({
+                id: "yay",
+                icon: "󰏗",
+                title: "AUR Cache (yay)",
+                subtitle: "Cached AUR sources and build artifacts",
+                sizeText: pageRoot.formatBytes(yayBytes),
+                canClean: yayBytes > 0,
+                actionLabel: "Clean",
+                readOnly: false
+            });
+        }
+        if (paruExists) {
+            items.push({
+                id: "paru",
+                icon: "󰏗",
+                title: "AUR Cache (paru)",
+                subtitle: "Cached AUR sources and build artifacts",
+                sizeText: pageRoot.formatBytes(paruBytes),
+                canClean: paruBytes > 0,
+                actionLabel: "Clean",
+                readOnly: false
+            });
+        }
+        if (pacmanExists) {
+            const canPac = hasPac && hasPk;
+            items.push({
+                id: "pacman",
+                icon: "󰏖",
+                title: "Pacman Cache",
+                subtitle: canPac
+                    ? "Keep 2 latest package versions (paccache)"
+                    : "Package cache (read-only; paccache/pkexec required)",
+                sizeText: pageRoot.formatBytes(pacmanBytes),
+                canClean: canPac && pacmanBytes > 0,
+                actionLabel: "Keep 2",
+                readOnly: !canPac
+            });
+        }
+        if (hasJ) {
+            const jMatch = journalRaw.match(/take up\s+([0-9.]+\s*[KMGTP]?i?B?)/i);
+            const jSize = (jMatch && jMatch[1]) ? jMatch[1].trim() : "Unknown";
+            items.push({
+                id: "journal",
+                icon: "󱂅",
+                title: "Systemd Journal",
+                subtitle: hasPk
+                    ? "Vacuum logs down to 200M (pkexec)"
+                    : "System logs (read-only; pkexec required)",
+                sizeText: jSize,
+                canClean: hasPk,
+                actionLabel: "Vacuum 200M",
+                readOnly: !hasPk
+            });
+        }
+
+        pageRoot.cleanupItems = items;
+    }
+
+    function executeCleanup(itemId): void {
+        if (cleanupExecProc.running)
+            return;
+        pageRoot.armedCleanupId = "";
+        cleanupConfirmTimer.stop();
+        pageRoot.actionError = "";
+
+        let cmd = null;
+        if (itemId === "thumbnails") {
+            cmd = [
+                "sh", "-c",
+                "d=\"${XDG_CACHE_HOME:-$HOME/.cache}/thumbnails\"; " +
+                "[ -d \"$d\" ] && find \"$d\" -mindepth 1 -maxdepth 1 -exec rm -rf -- {} +"
+            ];
+        } else if (itemId === "trash") {
+            cmd = [
+                "sh", "-c",
+                "base=\"${XDG_DATA_HOME:-$HOME/.local/share}/Trash\"; " +
+                "for sub in files info; do [ -d \"$base/$sub\" ] && find \"$base/$sub\" -mindepth 1 -maxdepth 1 -exec rm -rf -- {} +; done"
+            ];
+        } else if (itemId === "yay") {
+            cmd = [
+                "sh", "-c",
+                "d=\"${XDG_CACHE_HOME:-$HOME/.cache}/yay\"; " +
+                "[ -d \"$d\" ] && find \"$d\" -mindepth 1 -maxdepth 1 -exec rm -rf -- {} +"
+            ];
+        } else if (itemId === "paru") {
+            cmd = [
+                "sh", "-c",
+                "d=\"${XDG_CACHE_HOME:-$HOME/.cache}/paru\"; " +
+                "[ -d \"$d\" ] && find \"$d\" -mindepth 1 -maxdepth 1 -exec rm -rf -- {} +"
+            ];
+        } else if (itemId === "pacman" && pageRoot.hasPaccache && pageRoot.hasPkexec) {
+            cmd = ["pkexec", "paccache", "-rk2"];
+        } else if (itemId === "journal" && pageRoot.hasJournalctl && pageRoot.hasPkexec) {
+            cmd = ["pkexec", "journalctl", "--vacuum-size=200M"];
+        }
+
+        if (!cmd)
+            return;
+
+        pageRoot.busyCleanupId = itemId;
+        pageRoot._activeCleanupId = itemId;
+        cleanupExecProc.command = cmd;
+        cleanupExecProc.running = true;
+    }
+
+    Timer {
+        id: cleanupConfirmTimer
+        interval: 5000
+        repeat: false
+        onTriggered: pageRoot.armedCleanupId = ""
+    }
+
     component ActionButton: Rectangle {
         id: btnRoot
 
@@ -539,6 +749,61 @@ Flickable {
             } else {
                 pageRoot.actionError = "";
             }
+            pageRoot.refreshStorage();
+        }
+    }
+
+    Process {
+        id: cleanupScanProc
+        command: [
+            "sh",
+            "-c",
+            "cache_home=\"${XDG_CACHE_HOME:-$HOME/.cache}\"; " +
+            "data_home=\"${XDG_DATA_HOME:-$HOME/.local/share}\"; " +
+            "thumb_dir=\"$cache_home/thumbnails\"; " +
+            "trash_dir=\"$data_home/Trash/files\"; " +
+            "yay_dir=\"$cache_home/yay\"; " +
+            "paru_dir=\"$cache_home/paru\"; " +
+            "pacman_dir='/var/cache/pacman/pkg'; " +
+            "command -v paccache >/dev/null 2>&1 && echo 'HAS_PACCACHE=1' || echo 'HAS_PACCACHE=0'; " +
+            "command -v pkexec >/dev/null 2>&1 && echo 'HAS_PKEXEC=1' || echo 'HAS_PKEXEC=0'; " +
+            "command -v journalctl >/dev/null 2>&1 && echo 'HAS_JOURNALCTL=1' || echo 'HAS_JOURNALCTL=0'; " +
+            "if [ -d \"$thumb_dir\" ]; then sz=$(du -sb \"$thumb_dir\" 2>/dev/null | awk '{print $1}'); printf 'THUMB=%s\\n' \"${sz:-0}\"; else echo 'THUMB=0'; fi; " +
+            "if [ -d \"$trash_dir\" ]; then sz=$(du -sb \"$trash_dir\" 2>/dev/null | awk '{print $1}'); printf 'TRASH=%s\\n' \"${sz:-0}\"; else echo 'TRASH=0'; fi; " +
+            "if [ -d \"$yay_dir\" ]; then sz=$(du -sb \"$yay_dir\" 2>/dev/null | awk '{print $1}'); printf 'YAY=1:%s\\n' \"${sz:-0}\"; else echo 'YAY=0:0'; fi; " +
+            "if [ -d \"$paru_dir\" ]; then sz=$(du -sb \"$paru_dir\" 2>/dev/null | awk '{print $1}'); printf 'PARU=1:%s\\n' \"${sz:-0}\"; else echo 'PARU=0:0'; fi; " +
+            "if [ -d \"$pacman_dir\" ]; then sz=$(du -sb \"$pacman_dir\" 2>/dev/null | awk '{print $1}'); printf 'PACMAN=1:%s\\n' \"${sz:-0}\"; else echo 'PACMAN=0:0'; fi; " +
+            "if command -v journalctl >/dev/null 2>&1; then jout=$(journalctl --disk-usage 2>/dev/null || true); printf 'JOURNAL=%s\\n' \"$jout\"; else echo 'JOURNAL='; fi"
+        ]
+        stdout: StdioCollector {
+            id: cleanupScanOut
+            onStreamFinished: pageRoot.parseCleanupScan(cleanupScanOut.text)
+        }
+        onExited: pageRoot.cleanupScanning = false
+    }
+
+    Process {
+        id: cleanupExecProc
+        stderr: StdioCollector {
+            id: cleanupExecErr
+        }
+        onExited: function(exitCode) {
+            const doneId = pageRoot._activeCleanupId;
+            const errText = (cleanupExecErr.text || "").trim();
+            pageRoot.busyCleanupId = "";
+            pageRoot._activeCleanupId = "";
+
+            if (exitCode !== 0) {
+                if ((doneId === "pacman" || doneId === "journal") && (exitCode === 126 || exitCode === 127)) {
+                    pageRoot.actionError = "Cleanup authorization cancelled for " + doneId + ".";
+                } else {
+                    const detail = errText.length > 0 ? errText.split("\n")[0] : ("exit code " + exitCode);
+                    pageRoot.actionError = "Cleanup failed (" + doneId + "): " + detail;
+                }
+            } else {
+                pageRoot.actionError = "";
+            }
+            pageRoot.scanCleanup();
             pageRoot.refreshStorage();
         }
     }
@@ -789,7 +1054,7 @@ Flickable {
         }
             } // end Left Column
 
-            // Right Column: Physical Disks
+            // Right Column: Quick Cleanup & Physical Disks
             ColumnLayout {
                 Layout.fillWidth: true
                 Layout.preferredWidth: 1
@@ -797,7 +1062,149 @@ Flickable {
                 spacing: 20
 
         // ---------------------------------------------------------------------
-        // 3. Physical Disks
+        // 3. Quick Cleanup (Storage Sense)
+        // ---------------------------------------------------------------------
+        PrefGroup {
+            title: "Quick Cleanup"
+            description: "On-demand cache and log cleanup with 2-step confirmation (no background polling)."
+
+            headerAction: [
+                Rectangle {
+                    implicitWidth: scanLbl.implicitWidth + 18
+                    implicitHeight: 26
+                    radius: 8
+                    opacity: pageRoot.cleanupScanning ? 0.6 : 1.0
+                    scale: scanMouse.pressed ? Theme.pressScale : 1.0
+                    color: scanMouse.containsMouse ? Theme.surfaceHover : Theme.surfaceElevated
+                    border.width: Theme.borderWidth
+                    border.color: scanMouse.containsMouse ? Theme.accent : Theme.glassBorder
+
+                    Behavior on scale { Anim { kind: "spatialFast" } }
+                    Behavior on color { CAnim { kind: "effectsFast" } }
+                    Behavior on border.color { CAnim { kind: "effectsFast" } }
+
+                    Text {
+                        id: scanLbl
+                        anchors.centerIn: parent
+                        text: pageRoot.cleanupScanning ? "Scanning..." : "󰑐 Scan"
+                        font.family: Theme.fontFamily
+                        font.pixelSize: Theme.fontSizeXs
+                        color: Theme.subtext1
+                    }
+
+                    MouseArea {
+                        id: scanMouse
+                        anchors.fill: parent
+                        enabled: !pageRoot.cleanupScanning && !cleanupExecProc.running
+                        hoverEnabled: true
+                        cursorShape: Qt.PointingHandCursor
+                        onClicked: pageRoot.scanCleanup()
+                    }
+                }
+            ]
+
+            PrefRow {
+                visible: pageRoot.cleanupScanning && pageRoot.cleanupItems.length === 0
+                icon: "󰃢"
+                iconColor: Theme.subtext0
+                title: "Measuring cache and log directories..."
+                titleColor: Theme.subtext0
+            }
+
+            Repeater {
+                model: pageRoot.cleanupItems
+
+                delegate: PrefRow {
+                    id: cleanRow
+                    required property var modelData
+                    required property int index
+                    readonly property bool isArmed: pageRoot.armedCleanupId === cleanRow.modelData.id
+                    readonly property bool isBusy: pageRoot.busyCleanupId === cleanRow.modelData.id
+
+                    showDivider: cleanRow.index > 0
+                    stackOnCompact: true
+                    icon: cleanRow.modelData.icon
+                    iconColor: cleanRow.isArmed ? Theme.red : Theme.accent
+                    title: cleanRow.modelData.title
+                    subtitle: cleanRow.isArmed
+                        ? "Click Confirm within 5 seconds to clean"
+                        : cleanRow.modelData.subtitle
+
+                    Rectangle {
+                        implicitWidth: szLbl.implicitWidth + 14
+                        implicitHeight: 22
+                        radius: Theme.radiusPill
+                        color: Theme.surfaceElevated
+                        border.width: Theme.borderWidth
+                        border.color: Theme.glassBorder
+
+                        Text {
+                            id: szLbl
+                            anchors.centerIn: parent
+                            text: cleanRow.modelData.sizeText
+                            font.family: Theme.fontFamily
+                            font.pixelSize: Theme.fontSizeXs
+                            font.weight: Font.DemiBold
+                            color: Theme.subtext1
+                        }
+                    }
+
+                    Text {
+                        visible: cleanRow.modelData.readOnly
+                        text: "Read-only"
+                        font.family: Theme.fontFamilySans
+                        font.pixelSize: Theme.fontSizeXs
+                        color: Theme.subtext0
+                    }
+
+                    ActionButton {
+                        visible: cleanRow.modelData.canClean && !cleanRow.isArmed
+                        text: cleanRow.isBusy ? "Cleaning..." : cleanRow.modelData.actionLabel
+                        danger: true
+                        activeEnabled: !cleanRow.isBusy && !cleanupExecProc.running && !pageRoot.cleanupScanning
+                        onClicked: pageRoot.armCleanup(cleanRow.modelData.id)
+                    }
+
+                    Rectangle {
+                        visible: cleanRow.isArmed
+                        implicitWidth: confirmCleanLbl.implicitWidth + 16
+                        implicitHeight: 26
+                        radius: Theme.radiusSm
+                        scale: confirmCleanMouse.pressed ? Theme.pressScale : 1.0
+                        color: Theme.red
+
+                        Behavior on scale { Anim { kind: "spatialFast" } }
+
+                        Text {
+                            id: confirmCleanLbl
+                            anchors.centerIn: parent
+                            text: "Confirm"
+                            font.family: Theme.fontFamilySans
+                            font.pixelSize: Theme.fontSizeXs
+                            font.weight: Font.DemiBold
+                            color: Theme.accentForeground
+                        }
+
+                        MouseArea {
+                            id: confirmCleanMouse
+                            anchors.fill: parent
+                            hoverEnabled: true
+                            cursorShape: Qt.PointingHandCursor
+                            onClicked: pageRoot.executeCleanup(cleanRow.modelData.id)
+                        }
+                    }
+
+                    ActionButton {
+                        visible: cleanRow.isArmed
+                        text: "Cancel"
+                        onClicked: pageRoot.cancelCleanup()
+                    }
+                }
+            }
+        }
+
+        // ---------------------------------------------------------------------
+        // 4. Physical Disks
         // ---------------------------------------------------------------------
         PrefGroup {
             visible: pageRoot.physicalDisks.length > 0

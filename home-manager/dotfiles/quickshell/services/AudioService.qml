@@ -267,13 +267,16 @@ QtObject {
         const next = [];
         for (let i = 0; i < root.sinkInputs.length; i++) {
             const s = root.sinkInputs[i];
-            if (s.index === index) {
+            if (s.index === index || s.id === index) {
                 next.push({
+                    id: s.id,
                     index: s.index,
+                    name: s.name,
                     appName: s.appName,
                     mediaName: s.mediaName,
                     volume: clamped,
-                    mute: s.mute
+                    mute: s.mute,
+                    muted: s.muted
                 });
             } else {
                 next.push(s);
@@ -287,13 +290,17 @@ QtObject {
         const next = [];
         for (let i = 0; i < root.sinkInputs.length; i++) {
             const s = root.sinkInputs[i];
-            if (s.index === index) {
+            if (s.index === index || s.id === index) {
+                const nextMuted = !Boolean(s.muted);
                 next.push({
+                    id: s.id,
                     index: s.index,
+                    name: s.name,
                     appName: s.appName,
                     mediaName: s.mediaName,
                     volume: s.volume,
-                    mute: !s.mute
+                    mute: nextMuted,
+                    muted: nextMuted
                 });
             } else {
                 next.push(s);
@@ -397,15 +404,21 @@ QtObject {
                             if (!item || typeof item.index !== "number")
                                 continue;
                             const props = item.properties || {};
-                            const appName = (props["application.name"] || props["node.name"] || ("Stream #" + item.index)).trim();
+                            const rawApp = (props["application.name"] || "").trim();
                             const rawMedia = (props["media.name"] || "").trim();
-                            const mediaName = (rawMedia.length > 0 && rawMedia.toLowerCase() !== appName.toLowerCase()) ? rawMedia : "";
+                            const rawNode = (props["node.name"] || "").trim();
+                            const displayName = rawApp || rawMedia || rawNode || ("Stream #" + item.index);
+                            const mediaName = (rawMedia.length > 0 && rawMedia.toLowerCase() !== displayName.toLowerCase()) ? rawMedia : "";
+                            const isMuted = Boolean(item.mute);
                             streams.push({
+                                id: item.index,
                                 index: item.index,
-                                appName: appName,
+                                name: displayName,
+                                appName: displayName,
                                 mediaName: mediaName,
                                 volume: root._parseAvgVolumePct(item.volume),
-                                mute: Boolean(item.mute)
+                                mute: isMuted,
+                                muted: isMuted
                             });
                         }
                     }

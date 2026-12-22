@@ -41,6 +41,273 @@ QtObject {
     property bool dgpuPresent: false
     property string dgpuStatus: "unavailable"
 
+    // Night Light (dynamic PATH probe: hyprsunset preferred, wlsunset fallback)
+    property string nightLightBackend: ""
+    readonly property bool nightLightAvailable: root.nightLightBackend.length > 0
+    property bool nightLightEnabled: false
+    property int nightLightTemp: 4000
+    property bool nightLightBusy: false
+    property bool _nightLightProbed: false
+    property bool _nightLightSyncedFromOverrides: false
+    property bool _nightLightApplyQueued: false
+
+    // Monitor scale & refresh rate safety revert state (10-second Keep/Revert)
+    property bool modeApplying: false
+    property bool modeRevertPending: false
+    property string modeRevertMonitor: ""
+    property int modeRevertSeconds: 0
+    property var _revertSpec: null
+    property string _monitorFallbackArg: ""
+    property bool _monitorUsedFallback: false
+    property bool _monitorApplyingRevert: false
+
+    Component.onCompleted: {
+        root._syncNightLightFromOverrides();
+        if (!root.nightLightProbeProc.running)
+            root.nightLightProbeProc.running = true;
+    }
+
+    function _syncNightLightFromOverrides(): void {
+        if (!StateOverrides.loaded || root._nightLightSyncedFromOverrides)
+            return;
+        root._nightLightSyncedFromOverrides = true;
+        const disp = (StateOverrides.data && StateOverrides.data.display && typeof StateOverrides.data.display === "object")
+            ? StateOverrides.data.display
+            : null;
+        if (!disp)
+            return;
+        if (disp.nightLightTemp !== undefined) {
+            const rawT = Number(disp.nightLightTemp);
+            if (!isNaN(rawT))
+                root.nightLightTemp = Math.max(2500, Math.min(6500, Math.round(rawT / 250) * 250));
+        }
+        if (typeof disp.nightLightEnabled === "boolean")
+            root.nightLightEnabled = disp.nightLightEnabled;
+    }
+
+    function setNightLightEnabled(enabled): void {
+        if (!root.nightLightAvailable)
+            return;
+        const flag = Boolean(enabled);
+        root.nightLightEnabled = flag;
+        StateOverrides.setDisplay("nightLightEnabled", flag);
+        StateOverrides.setDisplay("nightLightTemp", root.nightLightTemp);
+        root.nightLightDebounce.stop();
+        root._applyNightLightNow();
+    }
+
+    function setNightLightTemp(temp): void {
+        const raw = Number(temp);
+        if (isNaN(raw))
+            return;
+        const clamped = Math.max(2500, Math.min(6500, Math.round(raw / 250) * 250));
+        root.nightLightTemp = clamped;
+        StateOverrides.setDisplay("nightLightTemp", clamped);
+        if (root.nightLightAvailable && root.nightLightEnabled)
+            root.nightLightDebounce.restart();
+    }
+
+    function _applyNightLightNow(): void {
+        if (!root.nightLightAvailable)
+            return;
+        if (root.nightLightApplyProc.running) {
+            root._nightLightApplyQueued = true;
+            return;
+        }
+        root._nightLightApplyQueued = false;
+        root.nightLightBusy = true;
+        const backend = root.nightLightBackend;
+        const enableFlag = root.nightLightEnabled ? "1" : "0";
+        const tempStr = String(root.nightLightTemp);
+        root.nightLightApplyProc.command = [
+            "sh",
+            "-c",
+            "backend=\"$1\"; enable=\"$2\"; temp=\"$3\"; " +
+            "if [ \"$backend\" = \"hyprsunset\" ]; then " +
+            "  if [ \"$enable\" = \"1\" ]; then " +
+            "    if pgrep -x hyprsunset >/dev/null 2>&1; then " +
+            "      hyprctl hyprsunset temperature \"$temp\" >/dev/null 2>&1 || { pkill -x hyprsunset 2>/dev/null || true; sleep 0.1; nohup hyprsunset -t \"$temp\" >/dev/null 2>&1 & }; " +
+            "    else " +
+            "      nohup hyprsunset -t \"$temp\" >/dev/null 2>&1 & " +
+            "    fi; " +
+            "  else " +
+            "    if pgrep -x hyprsunset >/dev/null 2>&1; then " +
+            "      hyprctl hyprsunset identity >/dev/null 2>&1 || true; " +
+            "      pkill -x hyprsunset 2>/dev/null || true; " +
+            "    fi; " +
+            "  fi; " +
+            "elif [ \"$backend\" = \"wlsunset\" ]; then " +
+            "  pkill -x wlsunset 2>/dev/null || true; " +
+            "  if [ \"$enable\" = \"1\" ]; then " +
+            "    hi=$(( temp + 1 )); " +
+            "    nohup wlsunset -t \"$temp\" -T \"$hi\" >/dev/null 2>&1 & " +
+            "  fi; " +
+            "fi",
+            "--",
+            backend,
+            enableFlag,
+            tempStr
+        ];
+        root.nightLightApplyProc.running = true;
+    }
+
+    function _escapeLuaStr(str): string {
+        return String(str).replace(/\\/g, "\\\\").replace(/"/g, "\\\"");
+    }
+
+    function _parseRefreshModes(rawModes, curW, curH): var {
+        const byHz = {};
+        const list = [];
+        if (!Array.isArray(rawModes) || curW <= 0 || curH <= 0)
+            return list;
+        for (let i = 0; i < rawModes.length; i++) {
+            const entry = String(rawModes[i] || "").trim();
+            const m = entry.match(/^(\d+)x(\d+)@([0-9.]+)Hz$/i);
+            if (!m)
+                continue;
+            const w = parseInt(m[1], 10);
+            const h = parseInt(m[2], 10);
+            const hz = parseFloat(m[3]);
+            if (w !== curW || h !== curH || isNaN(hz) || hz <= 0)
+                continue;
+            const rounded = Math.round(hz);
+            const key = String(rounded);
+            if (!byHz[key]) {
+                byHz[key] = true;
+                list.push({
+                    label: rounded + " Hz",
+                    hz: hz,
+                    roundedHz: rounded,
+                    modeToken: w + "x" + h + "@" + m[3]
+                });
+            }
+        }
+        list.sort(function(a, b) { return b.hz - a.hz; });
+        return list;
+    }
+
+    function _findMonitor(monitorName): var {
+        for (let i = 0; i < root.monitors.length; i++) {
+            if (root.monitors[i] && root.monitors[i].name === monitorName)
+                return root.monitors[i];
+        }
+        return null;
+    }
+
+    function _specFromMonitor(mon): var {
+        const hzStr = mon.exactRefreshRate > 0 ? mon.exactRefreshRate.toFixed(2) : String(mon.refreshRate);
+        return {
+            output: mon.name,
+            mode: mon.width + "x" + mon.height + "@" + hzStr,
+            position: mon.x + "x" + mon.y,
+            scale: mon.scale,
+            transform: mon.transform,
+            bitdepth: mon.bitdepth,
+            cm: mon.cm,
+            sdrBrightness: mon.sdrBrightness,
+            sdrSaturation: mon.sdrSaturation,
+            vrr: mon.vrr ? 1 : 0
+        };
+    }
+
+    function _buildMonitorCommands(spec): var {
+        const outEsc = root._escapeLuaStr(spec.output);
+        const modeEsc = root._escapeLuaStr(spec.mode);
+        const posEsc = root._escapeLuaStr(spec.position);
+        const cmEsc = root._escapeLuaStr(spec.cm || "srgb");
+        const scaleVal = Math.max(0.5, Math.min(4.0, Math.round(Number(spec.scale) * 100) / 100));
+        const bitdepthVal = (spec.bitdepth === 10) ? 10 : 8;
+        const transformVal = Math.max(0, Math.min(7, Math.round(Number(spec.transform) || 0)));
+        const sdrBright = Math.max(0.1, Math.min(4.0, Math.round(Number(spec.sdrBrightness || 1) * 100) / 100));
+        const sdrSat = Math.max(0.0, Math.min(4.0, Math.round(Number(spec.sdrSaturation || 1) * 100) / 100));
+        const vrrVal = spec.vrr ? 1 : 0;
+
+        const luaFields = [
+            'output = "' + outEsc + '"',
+            'mode = "' + modeEsc + '"',
+            'position = "' + posEsc + '"',
+            'scale = ' + scaleVal,
+            'transform = ' + transformVal,
+            'bitdepth = ' + bitdepthVal,
+            'cm = "' + cmEsc + '"',
+            'sdrbrightness = ' + sdrBright,
+            'sdrsaturation = ' + sdrSat,
+            'vrr = ' + vrrVal
+        ];
+
+        const kwParts = [
+            spec.output,
+            spec.mode,
+            spec.position,
+            String(scaleVal),
+            "transform", String(transformVal),
+            "bitdepth", String(bitdepthVal),
+            "cm", (spec.cm || "srgb"),
+            "sdrbrightness", String(sdrBright),
+            "sdrsaturation", String(sdrSat),
+            "vrr", String(vrrVal)
+        ];
+
+        return {
+            luaExpr: "hl.monitor({ " + luaFields.join(", ") + " })",
+            keywordArg: kwParts.join(",")
+        };
+    }
+
+    function _dispatchMonitorSpec(spec, isRevert): void {
+        if (!spec || !spec.output || root.monitorApplyProc.running)
+            return;
+        const cmds = root._buildMonitorCommands(spec);
+        root.modeApplying = true;
+        root._monitorApplyingRevert = Boolean(isRevert);
+        root._monitorFallbackArg = cmds.keywordArg;
+        root._monitorUsedFallback = false;
+        root.monitorApplyProc.command = ["hyprctl", "eval", cmds.luaExpr];
+        root.monitorApplyProc.running = true;
+    }
+
+    function applyMonitorMode(monitorName, newScale, newModeToken): void {
+        const mon = root._findMonitor(monitorName);
+        if (!mon || root.monitorApplyProc.running)
+            return;
+
+        // Preserve original confirmed monitor spec when tweaking again inside active countdown
+        if (!root.modeRevertPending || root.modeRevertMonitor !== monitorName || !root._revertSpec) {
+            root._revertSpec = root._specFromMonitor(mon);
+            root.modeRevertMonitor = monitorName;
+        }
+
+        const nextSpec = root._specFromMonitor(mon);
+        if (newScale !== undefined && newScale !== null && !isNaN(Number(newScale)) && Number(newScale) > 0)
+            nextSpec.scale = Number(newScale);
+        if (newModeToken && String(newModeToken).trim().length > 0)
+            nextSpec.mode = String(newModeToken).trim();
+
+        root.modeRevertPending = true;
+        root.modeRevertSeconds = 10;
+        root.modeRevertTimer.restart();
+        root._dispatchMonitorSpec(nextSpec, false);
+    }
+
+    function confirmMonitorChange(): void {
+        root.modeRevertTimer.stop();
+        root.modeRevertPending = false;
+        root.modeRevertMonitor = "";
+        root.modeRevertSeconds = 0;
+        root._revertSpec = null;
+    }
+
+    function revertMonitorChange(): void {
+        root.modeRevertTimer.stop();
+        const prev = root._revertSpec;
+        root.modeRevertPending = false;
+        root.modeRevertMonitor = "";
+        root.modeRevertSeconds = 0;
+        root._revertSpec = null;
+        if (prev)
+            root._dispatchMonitorSpec(prev, true);
+    }
+
     function retain() {
         root._popupRefCount = root._popupRefCount + 1;
     }
@@ -135,6 +402,42 @@ QtObject {
         }
     }
 
+    readonly property Timer nightLightDebounce: Timer {
+        interval: 180
+        repeat: false
+        onTriggered: root._applyNightLightNow()
+    }
+
+    readonly property Timer modeRevertTimer: Timer {
+        interval: 1000
+        repeat: true
+        onTriggered: {
+            if (!root.modeRevertPending) {
+                root.modeRevertTimer.stop();
+                return;
+            }
+            if (root.modeRevertSeconds <= 1) {
+                root.revertMonitorChange();
+            } else {
+                root.modeRevertSeconds = root.modeRevertSeconds - 1;
+            }
+        }
+    }
+
+    readonly property Connections overridesConn: Connections {
+        target: StateOverrides
+        function onLoadedChanged() {
+            root._syncNightLightFromOverrides();
+        }
+        function onOverridesReset() {
+            root.nightLightTemp = 4000;
+            if (root.nightLightEnabled) {
+                root.nightLightEnabled = false;
+                root._applyNightLightNow();
+            }
+        }
+    }
+
     readonly property Process pollProc: Process {
         command: [
             "sh",
@@ -178,13 +481,31 @@ QtObject {
                                 || !isInternal;
                             if (isExternal && extName.length === 0)
                                 extName = name;
+                            const curW = Number(m.width || 0);
+                            const curH = Number(m.height || 0);
+                            const exactHz = Number(m.refreshRate || 0);
+                            const curFmt = String(m.currentFormat || "");
+                            const bitdepth = /(2101010|101010)/.test(curFmt) ? 10 : 8;
+                            const cmPreset = String(m.colorManagementPreset || "srgb").trim() || "srgb";
+                            const sdrBright = (m.sdrBrightness !== undefined && !isNaN(Number(m.sdrBrightness))) ? Number(m.sdrBrightness) : 1.0;
+                            const sdrSat = (m.sdrSaturation !== undefined && !isNaN(Number(m.sdrSaturation))) ? Number(m.sdrSaturation) : 1.0;
                             list.push({
                                 name: name,
                                 description: String(m.description || m.model || name),
-                                width: Number(m.width || 0),
-                                height: Number(m.height || 0),
-                                refreshRate: Math.round(Number(m.refreshRate || 0)),
+                                width: curW,
+                                height: curH,
+                                refreshRate: Math.round(exactHz),
+                                exactRefreshRate: exactHz,
                                 scale: Number(m.scale || 1),
+                                x: Number(m.x || 0),
+                                y: Number(m.y || 0),
+                                transform: Number(m.transform || 0),
+                                vrr: Boolean(m.vrr),
+                                bitdepth: bitdepth,
+                                cm: cmPreset,
+                                sdrBrightness: sdrBright,
+                                sdrSaturation: sdrSat,
+                                refreshModes: root._parseRefreshModes(m.availableModes, curW, curH),
                                 focused: Boolean(m.focused),
                                 isExternal: isExternal
                             });
@@ -272,6 +593,70 @@ QtObject {
     readonly property Process hdrToggleProc: Process {
         onExited: function(exitCode, exitStatus) {
             root.hdrBusy = false;
+            root.refresh();
+        }
+    }
+
+    readonly property Process nightLightProbeProc: Process {
+        command: [
+            "sh",
+            "-c",
+            "if command -v hyprsunset >/dev/null 2>&1; then " +
+            "  printf 'BACKEND:hyprsunset\\n'; " +
+            "  pgrep -x hyprsunset >/dev/null 2>&1 && echo 'RUNNING:1' || echo 'RUNNING:0'; " +
+            "elif command -v wlsunset >/dev/null 2>&1; then " +
+            "  printf 'BACKEND:wlsunset\\n'; " +
+            "  pgrep -x wlsunset >/dev/null 2>&1 && echo 'RUNNING:1' || echo 'RUNNING:0'; " +
+            "else " +
+            "  echo 'BACKEND:'; echo 'RUNNING:0'; " +
+            "fi"
+        ]
+        stdout: StdioCollector {
+            onStreamFinished: {
+                const lines = (text || "").trim().split("\n");
+                let backend = "";
+                let running = false;
+                for (let i = 0; i < lines.length; i++) {
+                    if (lines[i].indexOf("BACKEND:") === 0)
+                        backend = lines[i].slice(8).trim();
+                    else if (lines[i].indexOf("RUNNING:") === 0)
+                        running = (lines[i].slice(8).trim() === "1");
+                }
+                root.nightLightBackend = backend;
+                root._nightLightProbed = true;
+                if (backend.length === 0) {
+                    root.nightLightEnabled = false;
+                } else if (running) {
+                    root.nightLightEnabled = true;
+                }
+            }
+        }
+    }
+
+    readonly property Process nightLightApplyProc: Process {
+        onExited: function(exitCode, exitStatus) {
+            root.nightLightBusy = false;
+            if (root._nightLightApplyQueued)
+                root._applyNightLightNow();
+        }
+    }
+
+    readonly property Process monitorApplyProc: Process {
+        stdout: StdioCollector {
+            id: monitorApplyOut
+        }
+        onExited: function(exitCode, exitStatus) {
+            const outText = (monitorApplyOut.text || "").trim().toLowerCase();
+            if (!root._monitorUsedFallback
+                && outText.indexOf("unknown request") !== -1
+                && root._monitorFallbackArg.length > 0) {
+                root._monitorUsedFallback = true;
+                root.monitorApplyProc.command = ["hyprctl", "keyword", "monitor", root._monitorFallbackArg];
+                root.monitorApplyProc.running = true;
+                return;
+            }
+            root.modeApplying = false;
+            root._monitorApplyingRevert = false;
             root.refresh();
         }
     }

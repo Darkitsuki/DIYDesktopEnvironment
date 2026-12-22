@@ -17,7 +17,7 @@ QtObject {
     }
     readonly property string overridesPath: stateDir.length > 0 ? (stateDir + "/overrides.json") : ""
 
-    property var data: ({ hypr: {}, input: {}, power: {} })
+    property var data: ({ hypr: {}, input: {}, power: {}, display: {} })
     property bool loaded: false
     property int overrideCount: 0
     readonly property bool hasOverrides: root.overrideCount > 0
@@ -26,6 +26,7 @@ QtObject {
     property bool _appliedHyprInput: false
     property bool _appliedProfile: false
     property bool _appliedFanBoost: false
+    property bool _appliedNightLight: false
     property bool _saveQueued: false
     property string _hyprFallbackBatch: ""
     property bool _hyprUsedFallback: false
@@ -47,7 +48,8 @@ QtObject {
         const h = (d.hypr && typeof d.hypr === "object") ? Object.keys(d.hypr).length : 0;
         const inp = (d.input && typeof d.input === "object") ? Object.keys(d.input).length : 0;
         const p = (d.power && typeof d.power === "object") ? Object.keys(d.power).length : 0;
-        root.overrideCount = h + inp + p;
+        const disp = (d.display && typeof d.display === "object") ? Object.keys(d.display).length : 0;
+        root.overrideCount = h + inp + p + disp;
     }
 
     function _normalizeLoadedInput(rawInput): var {
@@ -93,12 +95,15 @@ QtObject {
         const h = root._cloneSection(d.hypr);
         const inp = root._cloneSection(d.input);
         const p = root._cloneSection(d.power);
+        const disp = root._cloneSection(d.display);
         if (Object.keys(h).length > 0)
             sparse.hypr = h;
         if (Object.keys(inp).length > 0)
             sparse.input = inp;
         if (Object.keys(p).length > 0)
             sparse.power = p;
+        if (Object.keys(disp).length > 0)
+            sparse.display = disp;
         if (Object.keys(sparse).length === 0)
             return "";
         return JSON.stringify(sparse, null, 2) + "\n";
@@ -139,13 +144,14 @@ QtObject {
         if (!key || String(key).trim().length === 0)
             return;
         const k = String(key).trim();
-        const d = root.data || { hypr: {}, input: {}, power: {} };
+        const d = root.data || { hypr: {}, input: {}, power: {}, display: {} };
         const nextHypr = root._cloneSection(d.hypr);
         nextHypr[k] = value;
         root.data = {
             hypr: nextHypr,
             input: root._cloneSection(d.input),
-            power: root._cloneSection(d.power)
+            power: root._cloneSection(d.power),
+            display: root._cloneSection(d.display)
         };
         root._recount();
         root._saveNow();
@@ -155,13 +161,14 @@ QtObject {
         if (!key || String(key).trim().length === 0)
             return;
         const k = String(key).trim();
-        const d = root.data || { hypr: {}, input: {}, power: {} };
+        const d = root.data || { hypr: {}, input: {}, power: {}, display: {} };
         const nextInput = root._cloneSection(d.input);
         nextInput[k] = value;
         root.data = {
             hypr: root._cloneSection(d.hypr),
             input: nextInput,
-            power: root._cloneSection(d.power)
+            power: root._cloneSection(d.power),
+            display: root._cloneSection(d.display)
         };
         root._recount();
         root._saveNow();
@@ -171,20 +178,38 @@ QtObject {
         if (!key || String(key).trim().length === 0)
             return;
         const k = String(key).trim();
-        const d = root.data || { hypr: {}, input: {}, power: {} };
+        const d = root.data || { hypr: {}, input: {}, power: {}, display: {} };
         const nextPower = root._cloneSection(d.power);
         nextPower[k] = value;
         root.data = {
             hypr: root._cloneSection(d.hypr),
             input: root._cloneSection(d.input),
-            power: nextPower
+            power: nextPower,
+            display: root._cloneSection(d.display)
+        };
+        root._recount();
+        root._saveNow();
+    }
+
+    function setDisplay(key, value): void {
+        if (!key || String(key).trim().length === 0)
+            return;
+        const k = String(key).trim();
+        const d = root.data || { hypr: {}, input: {}, power: {}, display: {} };
+        const nextDisplay = root._cloneSection(d.display);
+        nextDisplay[k] = value;
+        root.data = {
+            hypr: root._cloneSection(d.hypr),
+            input: root._cloneSection(d.input),
+            power: root._cloneSection(d.power),
+            display: nextDisplay
         };
         root._recount();
         root._saveNow();
     }
 
     function clearAll(): void {
-        root.data = { hypr: {}, input: {}, power: {} };
+        root.data = { hypr: {}, input: {}, power: {}, display: {} };
         root._recount();
         root._saveNow();
         if (!root.reloadProc.running)
@@ -214,9 +239,10 @@ QtObject {
                     const loadedHypr = root._normalizeLoadedHypr(parsed.hypr);
                     const loadedInput = root._normalizeLoadedInput(parsed.input);
                     const loadedPower = root._cloneSection(parsed.power);
+                    const loadedDisplay = root._cloneSection(parsed.display);
 
                     // Merge without clobbering any edits made before initial read completed
-                    const cur = root.data || { hypr: {}, input: {}, power: {} };
+                    const cur = root.data || { hypr: {}, input: {}, power: {}, display: {} };
                     const mergedHypr = root._cloneSection(loadedHypr);
                     const curHKeys = Object.keys(cur.hypr || {});
                     for (let i = 0; i < curHKeys.length; i++)
@@ -232,10 +258,16 @@ QtObject {
                     for (let k = 0; k < curPKeys.length; k++)
                         mergedPower[curPKeys[k]] = cur.power[curPKeys[k]];
 
+                    const mergedDisplay = root._cloneSection(loadedDisplay);
+                    const curDKeys = Object.keys(cur.display || {});
+                    for (let m = 0; m < curDKeys.length; m++)
+                        mergedDisplay[curDKeys[m]] = cur.display[curDKeys[m]];
+
                     root.data = {
                         hypr: mergedHypr,
                         input: mergedInput,
-                        power: mergedPower
+                        power: mergedPower,
+                        display: mergedDisplay
                     };
                     root._recount();
                 }
@@ -402,6 +434,38 @@ QtObject {
             }
         }
 
+        if (!root._appliedNightLight) {
+            root._appliedNightLight = true;
+            const disp = (root.data && root.data.display && typeof root.data.display === "object")
+                ? root.data.display
+                : null;
+            if (disp && disp.nightLightEnabled === true && !root.nightLightApplyProc.running) {
+                const rawTemp = Number(disp.nightLightTemp);
+                const temp = (!isNaN(rawTemp) && rawTemp >= 2500 && rawTemp <= 6500)
+                    ? Math.max(2500, Math.min(6500, Math.round(rawTemp / 250) * 250))
+                    : 4000;
+                root.nightLightApplyProc.command = [
+                    "sh",
+                    "-c",
+                    "t=\"$1\"; " +
+                    "if command -v hyprsunset >/dev/null 2>&1; then " +
+                    "  if pgrep -x hyprsunset >/dev/null 2>&1; then " +
+                    "    hyprctl hyprsunset temperature \"$t\" >/dev/null 2>&1 || { pkill -x hyprsunset 2>/dev/null || true; sleep 0.1; nohup hyprsunset -t \"$t\" >/dev/null 2>&1 & }; " +
+                    "  else " +
+                    "    nohup hyprsunset -t \"$t\" >/dev/null 2>&1 & " +
+                    "  fi; " +
+                    "elif command -v wlsunset >/dev/null 2>&1; then " +
+                    "  pkill -x wlsunset 2>/dev/null || true; " +
+                    "  hi=$(( t + 1 )); " +
+                    "  nohup wlsunset -t \"$t\" -T \"$hi\" >/dev/null 2>&1 & " +
+                    "fi",
+                    "--",
+                    String(temp)
+                ];
+                root.nightLightApplyProc.running = true;
+            }
+        }
+
         root._tryApplyFanBoost();
     }
 
@@ -468,6 +532,8 @@ QtObject {
     readonly property Process powerProfileApplyProc: Process {}
 
     readonly property Process fanBoostApplyProc: Process {}
+
+    readonly property Process nightLightApplyProc: Process {}
 
     readonly property Process reloadProc: Process {
         command: ["hyprctl", "reload"]
