@@ -1,5 +1,7 @@
 pragma ComponentBehavior: Bound
 
+import Quickshell
+import Quickshell.Io
 import QtQuick
 import QtQuick.Layouts
 import "../.."
@@ -14,12 +16,48 @@ Flickable {
 
     property string armedAction: ""
 
+    // Screen Lock & Idle (hypridle.service + hypridle.conf, on-demand only)
+    readonly property string hypridleConfPath: {
+        const xdg = (Quickshell.env("XDG_CONFIG_HOME") || "").trim();
+        if (xdg.length > 0)
+            return xdg + "/hypr/hypridle.conf";
+        const home = (Quickshell.env("HOME") || "").trim();
+        return home.length > 0 ? (home + "/.config/hypr/hypridle.conf") : "";
+    }
+
+    property bool hypridleActive: false
+    property bool idleStatusLoading: false
+    property bool idleToggleBusy: false
+    property bool idleConfLoaded: false
+    property bool idleSaving: false
+    property bool idleSaved: false
+    property string idleError: ""
+
+    property bool hasDimListener: false
+    property bool hasLockListener: false
+    property int savedDimSec: 150
+    property int savedLockSec: 300
+    property int dimSec: 150
+    property int lockSec: 300
+
+    readonly property bool idleRangeInvalid: pageRoot.hasDimListener
+        && pageRoot.hasLockListener
+        && pageRoot.dimSec >= pageRoot.lockSec
+
+    readonly property bool hasPendingIdleChanges: pageRoot.idleConfLoaded && (
+        (pageRoot.hasDimListener && pageRoot.dimSec !== pageRoot.savedDimSec)
+        || (pageRoot.hasLockListener && pageRoot.lockSec !== pageRoot.savedLockSec)
+    )
+
     contentWidth: width
     contentHeight: contentCol.implicitHeight + 48
     clip: true
     boundsBehavior: Flickable.StopAtBounds
 
-    Component.onCompleted: PowerThermalService.active = true
+    Component.onCompleted: {
+        PowerThermalService.active = true;
+        pageRoot.refreshIdleState();
+    }
     Component.onDestruction: PowerThermalService.active = false
 
     Timer {
@@ -27,6 +65,288 @@ Flickable {
         interval: 4000
         repeat: false
         onTriggered: pageRoot.armedAction = ""
+    }
+
+    Timer {
+        id: savedResetTimer
+        interval: 2000
+        repeat: false
+        onTriggered: pageRoot.idleSaved = false
+    }
+
+    function formatDuration(sec): string {
+        const total = Math.max(0, Math.round(Number(sec) || 0));
+        const mins = Math.floor(total / 60);
+        const rem = total % 60;
+        if (mins === 0)
+            return rem + "s";
+        if (rem === 0)
+            return mins + "m";
+        return mins + "m " + rem + "s";
+    }
+
+    function refreshIdleState(): void {
+        if (!idleStatusProc.running) {
+            pageRoot.idleStatusLoading = true;
+            idleStatusProc.running = true;
+        }
+        if (pageRoot.hypridleConfPath.length > 0 && !idleConfReadProc.running) {
+            idleConfReadProc.command = ["cat", pageRoot.hypridleConfPath];
+            idleConfReadProc.running = true;
+        }
+    }
+
+    function parseHypridleConf(rawText): void {
+        const lines = (rawText || "").split("\n");
+        let inListener = false;
+        let curTimeout = -1;
+        let curOnTimeout = "";
+        let foundDim = false;
+        let foundLock = false;
+        let dimVal = pageRoot.savedDimSec;
+        let lockVal = pageRoot.savedLockSec;
+
+        for (let i = 0; i < lines.length; i++) {
+            const stripped = lines[i].trim();
+            if (stripped.length === 0 || stripped.indexOf("#") === 0)
+                continue;
+
+            if (!inListener && /^listener\s*\{/.test(stripped)) {
+                inListener = true;
+                curTimeout = -1;
+                curOnTimeout = "";
+                continue;
+            }
+
+            if (inListener) {
+                if (stripped === "}") {
+                    const cmd = curOnTimeout.toLowerCase();
+                    if (curTimeout > 0) {
+                        if (!foundDim && (cmd.indexOf("brightnessctl") !== -1 || cmd.indexOf("dim") !== -1) && cmd.indexOf("dpms") === -1) {
+                            foundDim = true;
+                            dimVal = curTimeout;
+                        } else if (!foundLock && (cmd.indexOf("lock-session") !== -1 || cmd.indexOf("hyprlock") !== -1)) {
+                            foundLock = true;
+                            lockVal = curTimeout;
+                        }
+                    }
+                    inListener = false;
+                    continue;
+                }
+
+                const tMatch = stripped.match(/^timeout\s*=\s*(\d+)/);
+                if (tMatch) {
+                    curTimeout = parseInt(tMatch[1], 10);
+                    continue;
+                }
+
+                const cMatch = stripped.match(/^on-timeout\s*=\s*(.+)$/);
+                if (cMatch)
+                    curOnTimeout = cMatch[1].trim();
+            }
+        }
+
+        pageRoot.hasDimListener = foundDim;
+        pageRoot.hasLockListener = foundLock;
+        if (foundDim) {
+            pageRoot.savedDimSec = dimVal;
+            pageRoot.dimSec = dimVal;
+        }
+        if (foundLock) {
+            pageRoot.savedLockSec = lockVal;
+            pageRoot.lockSec = lockVal;
+        }
+        pageRoot.idleConfLoaded = foundDim || foundLock;
+    }
+
+    function toggleHypridle(): void {
+        if (pageRoot.idleToggleBusy || idleToggleProc.running)
+            return;
+        pageRoot.idleError = "";
+        pageRoot.idleToggleBusy = true;
+        const action = pageRoot.hypridleActive ? "stop" : "start";
+        idleToggleProc.targetAction = action;
+        idleToggleProc.command = ["systemctl", "--user", action, "hypridle.service"];
+        idleToggleProc.running = true;
+    }
+
+    function updateDimSec(newVal): void {
+        const clamped = Math.max(30, Math.min(1800, Math.round(Number(newVal))));
+        if (isNaN(clamped))
+            return;
+        if (pageRoot.hasLockListener && clamped >= pageRoot.lockSec)
+            pageRoot.dimSec = Math.max(30, pageRoot.lockSec - 30);
+        else
+            pageRoot.dimSec = clamped;
+        pageRoot.idleSaved = false;
+    }
+
+    function updateLockSec(newVal): void {
+        const clamped = Math.max(60, Math.min(3600, Math.round(Number(newVal))));
+        if (isNaN(clamped))
+            return;
+        pageRoot.lockSec = clamped;
+        if (pageRoot.hasDimListener && pageRoot.dimSec >= clamped)
+            pageRoot.dimSec = Math.max(30, clamped - 30);
+        pageRoot.idleSaved = false;
+    }
+
+    function applyIdleTimeouts(): void {
+        if (!pageRoot.hasPendingIdleChanges || pageRoot.idleRangeInvalid || pageRoot.idleSaving || idleSaveProc.running)
+            return;
+        if (pageRoot.hypridleConfPath.length === 0)
+            return;
+
+        pageRoot.idleError = "";
+        pageRoot.idleSaved = false;
+        pageRoot.idleSaving = true;
+
+        const pyScript = [
+            "import os, re, sys",
+            "conf_path = sys.argv[1]",
+            "dim_sec = int(sys.argv[2])",
+            "lock_sec = int(sys.argv[3])",
+            "real_path = os.path.realpath(conf_path)",
+            "if not os.path.isfile(real_path):",
+            "    sys.stderr.write('hypridle.conf not found\\n')",
+            "    sys.exit(1)",
+            "with open(real_path, 'r', encoding='utf-8') as f:",
+            "    lines = f.readlines()",
+            "in_listener = False",
+            "block_timeout_idx = -1",
+            "block_cmd = ''",
+            "updated_dim = False",
+            "updated_lock = False",
+            "for i, line in enumerate(lines):",
+            "    s = line.strip()",
+            "    if not s or s.startswith('#'):",
+            "        continue",
+            "    if not in_listener and re.match(r'^listener\\s*\\{', s):",
+            "        in_listener = True",
+            "        block_timeout_idx = -1",
+            "        block_cmd = ''",
+            "        continue",
+            "    if in_listener:",
+            "        if s == '}':",
+            "            cmd_l = block_cmd.lower()",
+            "            if block_timeout_idx >= 0:",
+            "                if not updated_dim and ('brightnessctl' in cmd_l or 'dim' in cmd_l) and 'dpms' not in cmd_l:",
+            "                    lines[block_timeout_idx] = re.sub(r'^(?P<p>\\s*timeout\\s*=\\s*)\\d+', lambda m: m.group('p') + str(dim_sec), lines[block_timeout_idx], count=1)",
+            "                    updated_dim = True",
+            "                elif not updated_lock and ('lock-session' in cmd_l or 'hyprlock' in cmd_l):",
+            "                    lines[block_timeout_idx] = re.sub(r'^(?P<p>\\s*timeout\\s*=\\s*)\\d+', lambda m: m.group('p') + str(lock_sec), lines[block_timeout_idx], count=1)",
+            "                    updated_lock = True",
+            "            in_listener = False",
+            "            continue",
+            "        if re.match(r'^timeout\\s*=\\s*\\d+', s):",
+            "            block_timeout_idx = i",
+            "        elif re.match(r'^on-timeout\\s*=', s):",
+            "            block_cmd = s.split('=', 1)[1].strip()",
+            "if not updated_dim and not updated_lock:",
+            "    sys.stderr.write('No matching dim/lock listener blocks found\\n')",
+            "    sys.exit(2)",
+            "with open(real_path, 'w', encoding='utf-8') as f:",
+            "    f.writelines(lines)"
+        ].join("\n");
+
+        idleSaveProc.command = [
+            "python3", "-c", pyScript,
+            pageRoot.hypridleConfPath,
+            String(pageRoot.dimSec),
+            String(pageRoot.lockSec)
+        ];
+        idleSaveProc.running = true;
+    }
+
+    Process {
+        id: idleStatusProc
+        command: ["systemctl", "--user", "is-active", "hypridle.service"]
+        stdout: StdioCollector {
+            id: idleStatusOut
+        }
+        onExited: function(exitCode) {
+            pageRoot.idleStatusLoading = false;
+            pageRoot.hypridleActive = (exitCode === 0 && (idleStatusOut.text || "").trim() === "active");
+        }
+    }
+
+    Process {
+        id: idleConfReadProc
+        stdout: StdioCollector {
+            id: idleConfOut
+            onStreamFinished: pageRoot.parseHypridleConf(idleConfOut.text)
+        }
+    }
+
+    Process {
+        id: idleToggleProc
+        property string targetAction: ""
+        stderr: StdioCollector {
+            id: idleToggleErr
+        }
+        onExited: function(exitCode) {
+            pageRoot.idleToggleBusy = false;
+            if (exitCode !== 0) {
+                const detail = (idleToggleErr.text || "").trim().split("\n")[0];
+                pageRoot.idleError = "Failed to " + idleToggleProc.targetAction + " hypridle.service" + (detail.length > 0 ? (": " + detail) : ".");
+            } else {
+                pageRoot.idleError = "";
+            }
+            if (!idleStatusProc.running) {
+                pageRoot.idleStatusLoading = true;
+                idleStatusProc.running = true;
+            }
+        }
+    }
+
+    Process {
+        id: idleSaveProc
+        stderr: StdioCollector {
+            id: idleSaveErr
+        }
+        onExited: function(exitCode) {
+            if (exitCode !== 0) {
+                pageRoot.idleSaving = false;
+                const detail = (idleSaveErr.text || "").trim().split("\n")[0];
+                pageRoot.idleError = "Failed to update hypridle.conf" + (detail.length > 0 ? (": " + detail) : ".");
+                return;
+            }
+
+            pageRoot.savedDimSec = pageRoot.dimSec;
+            pageRoot.savedLockSec = pageRoot.lockSec;
+            pageRoot.idleError = "";
+
+            if (pageRoot.hypridleActive && !idleRestartProc.running) {
+                idleRestartProc.running = true;
+            } else {
+                pageRoot.idleSaving = false;
+                pageRoot.idleSaved = true;
+                savedResetTimer.restart();
+            }
+        }
+    }
+
+    Process {
+        id: idleRestartProc
+        command: ["systemctl", "--user", "restart", "hypridle.service"]
+        stderr: StdioCollector {
+            id: idleRestartErr
+        }
+        onExited: function(exitCode) {
+            pageRoot.idleSaving = false;
+            if (exitCode !== 0) {
+                const detail = (idleRestartErr.text || "").trim().split("\n")[0];
+                pageRoot.idleError = "Saved config, but failed to restart hypridle.service" + (detail.length > 0 ? (": " + detail) : ".");
+            } else {
+                pageRoot.idleError = "";
+                pageRoot.idleSaved = true;
+                savedResetTimer.restart();
+            }
+            if (!idleStatusProc.running) {
+                pageRoot.idleStatusLoading = true;
+                idleStatusProc.running = true;
+            }
+        }
     }
 
     function executeSessionAction(actionId) {
@@ -208,7 +528,181 @@ Flickable {
         }
 
         // ---------------------------------------------------------------------
-        // 4. Session Actions Group (Inline 2-Step Confirmation)
+        // 4. Screen Lock & Idle Group (hypridle.service + hypridle.conf)
+        // ---------------------------------------------------------------------
+        PrefGroup {
+            title: "Screen Lock & Idle"
+            description: "Manage hypridle dim and auto-lock timeouts (DPMS & auto-suspend remain disabled)."
+
+            headerAction: [
+                Rectangle {
+                    implicitWidth: idleRefLbl.implicitWidth + 16
+                    implicitHeight: 26
+                    radius: 8
+                    opacity: pageRoot.idleStatusLoading ? 0.6 : 1.0
+                    scale: idleRefMouse.pressed ? Theme.pressScale : 1.0
+                    color: idleRefMouse.containsMouse ? Theme.surfaceHover : Theme.surfaceElevated
+                    border.width: Theme.borderWidth
+                    border.color: idleRefMouse.containsMouse ? Theme.accent : Theme.glassBorder
+
+                    Behavior on scale { Anim { kind: "spatialFast" } }
+                    Behavior on color { CAnim { kind: "effectsFast" } }
+
+                    Text {
+                        id: idleRefLbl
+                        anchors.centerIn: parent
+                        text: "󰑐"
+                        font.family: Theme.fontFamily
+                        font.pixelSize: Theme.fontSizeSm
+                        color: Theme.subtext1
+                    }
+
+                    MouseArea {
+                        id: idleRefMouse
+                        anchors.fill: parent
+                        enabled: !pageRoot.idleStatusLoading && !pageRoot.idleSaving
+                        hoverEnabled: true
+                        cursorShape: Qt.PointingHandCursor
+                        onClicked: pageRoot.refreshIdleState()
+                    }
+                },
+                Rectangle {
+                    id: applyIdleBtn
+                    visible: pageRoot.idleConfLoaded
+                    readonly property bool canApply: pageRoot.hasPendingIdleChanges
+                        && !pageRoot.idleRangeInvalid
+                        && !pageRoot.idleSaving
+
+                    implicitWidth: applyIdleLbl.implicitWidth + 20
+                    implicitHeight: 26
+                    radius: 8
+                    opacity: (applyIdleBtn.canApply || pageRoot.idleSaved || pageRoot.idleSaving) ? 1.0 : 0.45
+                    scale: (applyIdleBtn.canApply && applyIdleMouse.pressed) ? Theme.pressScale : 1.0
+                    color: {
+                        if (pageRoot.idleSaved)
+                            return Qt.rgba(Theme.green.r, Theme.green.g, Theme.green.b, 0.18);
+                        if (applyIdleBtn.canApply)
+                            return applyIdleMouse.containsMouse
+                                ? Qt.rgba(Theme.accent.r, Theme.accent.g, Theme.accent.b, 0.30)
+                                : Qt.rgba(Theme.accent.r, Theme.accent.g, Theme.accent.b, 0.20);
+                        return Theme.surfaceElevated;
+                    }
+                    border.width: Theme.borderWidth
+                    border.color: {
+                        if (pageRoot.idleSaved)
+                            return Theme.green;
+                        if (applyIdleBtn.canApply)
+                            return Theme.accent;
+                        return Theme.glassBorder;
+                    }
+
+                    Behavior on scale { Anim { kind: "spatialFast" } }
+                    Behavior on color { CAnim { kind: "effectsFast" } }
+                    Behavior on border.color { CAnim { kind: "effectsFast" } }
+
+                    Text {
+                        id: applyIdleLbl
+                        anchors.centerIn: parent
+                        text: pageRoot.idleSaving
+                            ? "Saving..."
+                            : (pageRoot.idleSaved ? "󰄬 Saved" : "Apply")
+                        font.family: Theme.fontFamilySans
+                        font.pixelSize: Theme.fontSizeSm
+                        font.weight: (pageRoot.hasPendingIdleChanges || pageRoot.idleSaved) ? Font.DemiBold : Font.Medium
+                        color: {
+                            if (pageRoot.idleSaved)
+                                return Theme.green;
+                            if (pageRoot.hasPendingIdleChanges && !pageRoot.idleRangeInvalid)
+                                return Theme.accent;
+                            return Theme.subtext1;
+                        }
+                    }
+
+                    MouseArea {
+                        id: applyIdleMouse
+                        anchors.fill: parent
+                        enabled: applyIdleBtn.canApply
+                        hoverEnabled: true
+                        cursorShape: applyIdleBtn.canApply ? Qt.PointingHandCursor : Qt.ArrowCursor
+                        onClicked: pageRoot.applyIdleTimeouts()
+                    }
+                }
+            ]
+
+            // Inline error notice if toggle/save/restart fails
+            PrefRow {
+                visible: pageRoot.idleError.length > 0
+                icon: "󰀦"
+                iconColor: Theme.red
+                title: pageRoot.idleError
+                titleColor: Theme.red
+                subtitle: "Click to dismiss"
+                clickable: true
+                showChevron: false
+                onClicked: pageRoot.idleError = ""
+            }
+
+            PrefRow {
+                showDivider: pageRoot.idleError.length > 0
+                icon: "󰌾"
+                iconColor: pageRoot.hypridleActive ? Theme.accent : Theme.subtext1
+                title: "Idle Daemon (hypridle)"
+                subtitle: pageRoot.hypridleActive
+                    ? "Active · Automatically dims and locks screen when idle"
+                    : "Stopped · Automatic dim and lock timers are paused"
+
+                PrefSwitch {
+                    checked: pageRoot.hypridleActive
+                    busy: pageRoot.idleToggleBusy || pageRoot.idleStatusLoading
+                    onToggled: pageRoot.toggleHypridle()
+                }
+            }
+
+            PrefRow {
+                visible: pageRoot.hasDimListener
+                showDivider: true
+                icon: "󰃞"
+                iconColor: Theme.subtext1
+                title: "Dim Screen After"
+                subtitle: "Dim backlight after " + pageRoot.formatDuration(pageRoot.dimSec)
+                    + (pageRoot.dimSec !== pageRoot.savedDimSec ? " (unsaved)" : "")
+
+                PrefStepper {
+                    enabled: !pageRoot.idleSaving
+                    value: pageRoot.dimSec
+                    from: 30
+                    to: pageRoot.hasLockListener ? Math.max(30, pageRoot.lockSec - 30) : 1800
+                    step: 30
+                    suffix: " s"
+                    onValueModified: function(newVal) { pageRoot.updateDimSec(newVal); }
+                }
+            }
+
+            PrefRow {
+                visible: pageRoot.hasLockListener
+                showDivider: true
+                icon: "󰷛"
+                iconColor: pageRoot.idleRangeInvalid ? Theme.red : Theme.subtext1
+                title: "Lock Screen After"
+                subtitle: pageRoot.idleRangeInvalid
+                    ? "Lock timeout must be greater than dim timeout"
+                    : ("Lock session after " + pageRoot.formatDuration(pageRoot.lockSec)
+                        + (pageRoot.lockSec !== pageRoot.savedLockSec ? " (unsaved)" : ""))
+
+                PrefStepper {
+                    enabled: !pageRoot.idleSaving
+                    value: pageRoot.lockSec
+                    from: 60
+                    to: 3600
+                    step: 30
+                    suffix: " s"
+                    onValueModified: function(newVal) { pageRoot.updateLockSec(newVal); }
+                }
+            }
+        }
+
+        // ---------------------------------------------------------------------
+        // 5. Session Actions Group (Inline 2-Step Confirmation)
         // ---------------------------------------------------------------------
         PrefGroup {
             title: "Session Actions"

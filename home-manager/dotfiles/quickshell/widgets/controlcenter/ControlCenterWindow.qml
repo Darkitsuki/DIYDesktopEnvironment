@@ -50,7 +50,7 @@ Scope {
             icon: "󰁹",
             label: "Power & Thermal",
             pageFile: "PowerThermalPage.qml",
-            keywords: "power battery thermal cpu temp profile performance balanced saver fan boost cooling lock suspend logout reboot shutdown"
+            keywords: "power battery thermal cpu temp profile performance balanced saver fan boost cooling lock suspend logout reboot shutdown idle screen dim timeout hypridle"
         },
         {
             id: "input",
