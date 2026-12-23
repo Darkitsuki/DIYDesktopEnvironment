@@ -425,13 +425,16 @@ Scope {
 
     function matchedSectionsForTab(item, queryStr): var {
         const tokens = root._queryTokens(queryStr !== undefined ? queryStr : root.searchQuery);
-        if (tokens.length === 0 || !item || !Array.isArray(item.sections))
+        const sections = (item && item.sections && typeof item.sections.length === "number")
+            ? item.sections
+            : null;
+        if (tokens.length === 0 || !sections)
             return [];
         const directHits = [];
         const combinedHits = [];
         const tabHay = (item.label || "") + " " + (item.keywords || "");
-        for (let i = 0; i < item.sections.length; i++) {
-            const sec = item.sections[i];
+        for (let i = 0; i < sections.length; i++) {
+            const sec = sections[i];
             if (!sec)
                 continue;
             const secHay = (sec.label || "") + " " + (sec.groupTitle || "") + " " + (sec.keywords || "");
@@ -455,20 +458,28 @@ Scope {
         return merged.slice(0, 3);
     }
 
-    function itemMatchesSearch(item): bool {
-        const tokens = root._queryTokens(root.searchQuery);
+    function itemMatchesSearch(item, queryStr): bool {
+        const q = queryStr !== undefined ? queryStr : root.searchQuery;
+        const tokens = root._queryTokens(q);
         if (tokens.length === 0)
             return true;
+        if (!item)
+            return false;
         const tabHay = (item.label || "") + " " + (item.keywords || "");
         if (root._matchesAllTokens(tabHay, tokens))
             return true;
-        return root.matchedSectionsForTab(item, root.searchQuery).length > 0;
+        return root.matchedSectionsForTab(item, q).length > 0;
     }
 
-    function sectionHasMatch(section): bool {
-        const items = section.items;
+    function sectionHasMatch(section, queryStr): bool {
+        const q = queryStr !== undefined ? queryStr : root.searchQuery;
+        const items = (section && section.items && typeof section.items.length === "number")
+            ? section.items
+            : null;
+        if (!items)
+            return false;
         for (let i = 0; i < items.length; i++) {
-            if (root.itemMatchesSearch(items[i]))
+            if (root.itemMatchesSearch(items[i], q))
                 return true;
         }
         return false;
@@ -1022,12 +1033,20 @@ Scope {
 
                         // Categorized Single-Line Navigation List
                         Flickable {
+                            id: navFlick
                             Layout.fillWidth: true
                             Layout.fillHeight: true
                             contentWidth: width
                             contentHeight: navCol.implicitHeight + 16
                             clip: true
                             boundsBehavior: Flickable.StopAtBounds
+
+                            Connections {
+                                target: root
+                                function onSearchQueryChanged() {
+                                    navFlick.contentY = 0;
+                                }
+                            }
 
                             ColumnLayout {
                                 id: navCol
@@ -1045,7 +1064,7 @@ Scope {
                                     delegate: ColumnLayout {
                                         id: sectionCol
                                         required property var modelData
-                                        visible: root.sectionHasMatch(sectionCol.modelData)
+                                        visible: root.sectionHasMatch(sectionCol.modelData, root.searchQuery)
                                         Layout.fillWidth: true
                                         spacing: 4
 
@@ -1069,7 +1088,7 @@ Scope {
                                                 readonly property bool selected: root.activeTab === navItemWrap.modelData.id
                                                 readonly property var sectionHits: root.matchedSectionsForTab(navItemWrap.modelData, root.searchQuery)
 
-                                                visible: root.itemMatchesSearch(navItemWrap.modelData)
+                                                visible: root.itemMatchesSearch(navItemWrap.modelData, root.searchQuery)
                                                 Layout.fillWidth: true
                                                 spacing: 3
 
