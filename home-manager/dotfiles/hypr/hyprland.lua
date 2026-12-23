@@ -740,6 +740,37 @@ hl.window_rule({
   center = true,
 })
 
+hl.window_rule({
+  name = "wuthering-waves-helper-hide",
+  match = {
+    class = "^steam_app_3513350$",
+    title = "^$",
+    initial_title = "^$",
+    xwayland = true,
+    float = true,
+  },
+  workspace = "special:silent silent",
+  move = { -10000, -10000 },
+  opacity = "0.0 0.0",
+  border_size = 0,
+  no_shadow = true,
+  no_blur = true,
+  no_anim = true,
+  no_focus = true,
+  no_initial_focus = true,
+})
+
+hl.window_rule({
+  name = "wuthering-waves-launcher-float",
+  match = {
+    class = "^steam_app_3513350$",
+    initial_title = "^MainWindow$",
+  },
+  float = true,
+  center = true,
+  border_size = 0,
+})
+
 -- Toggle click-through performance overlay (Quickshell)
 hl.bind("ALT + R", hl.dsp.exec_cmd("quickshell ipc call popups togglePerfOverlay"), { description = "Quickshell: Toggle performance overlay" })
 
