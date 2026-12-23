@@ -319,12 +319,32 @@ Scope {
             ]
         },
         {
+            id: "apps",
+            category: "SYSTEM",
+            icon: "󰀻",
+            label: "Apps & Defaults",
+            pageFile: "AppsDefaultsPage.qml",
+            keywords: "apps defaults browser file manager pdf image video editor mime xdg-mime update upgrade pacman checkupdates aur yay paru packages",
+            sections: [
+                {
+                    label: "Default Apps",
+                    groupTitle: "Default Apps",
+                    keywords: "default browser file manager pdf image video editor mime xdg-mime"
+                },
+                {
+                    label: "System Updates",
+                    groupTitle: "System Updates",
+                    keywords: "update upgrade pacman checkupdates aur yay paru packages"
+                }
+            ]
+        },
+        {
             id: "services",
             category: "SYSTEM",
             icon: "󰒋",
             label: "Services",
             pageFile: "ServicesPage.qml",
-            keywords: "services systemd daemon units user logs journalctl restart start stop failed",
+            keywords: "services systemd daemon units user logs journalctl restart start stop failed autostart startup login desktop apps",
             sections: [
                 {
                     label: "Failed",
@@ -340,6 +360,11 @@ Scope {
                     label: "Inactive",
                     groupTitle: "Inactive",
                     keywords: "inactive stopped systemd unit start enable"
+                },
+                {
+                    label: "Autostart Apps",
+                    groupTitle: "Autostart Apps",
+                    keywords: "autostart startup login desktop apps"
                 }
             ]
         },

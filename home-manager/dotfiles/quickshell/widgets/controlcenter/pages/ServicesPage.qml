@@ -14,11 +14,13 @@ Flickable {
 
     property bool unitsLoading: false
     property bool unitFilesLoading: false
-    readonly property bool loading: pageRoot.unitsLoading || pageRoot.unitFilesLoading
+    property bool autostartLoading: false
+    readonly property bool loading: pageRoot.unitsLoading || pageRoot.unitFilesLoading || pageRoot.autostartLoading
     property string loadError: ""
     property string actionError: ""
     property string busyUnit: ""
     property string busyAction: ""
+    property string busyAutostart: ""
     property string searchQuery: ""
     property string activeFilter: "All"
     property bool showAllInactive: false
@@ -27,13 +29,26 @@ Flickable {
     property var rawUnits: []
     property var unitFileStates: ({})
     property var allServices: []
+    property var autostartApps: []
+
+    // Hoisted Process + StdioCollector sync state for autostart scan/toggle
+    property string _asScanBuf: ""
+    property bool _asScanStreamDone: false
+    property bool _asScanExited: false
+    property int _asScanExitCode: -1
+
+    property string _asTogErrBuf: ""
+    property bool _asTogStreamDone: false
+    property bool _asTogExited: false
+    property int _asTogExitCode: -1
+    property string _asTogName: ""
 
     property string logUnit: ""
     property string logText: ""
     property bool logLoading: false
     property string pendingLogUnit: ""
 
-    readonly property var filterOptions: ["All", "Active", "Failed", "Inactive"]
+    readonly property var filterOptions: ["All", "Active", "Failed", "Inactive", "Autostart"]
 
     readonly property int failedCount: {
         let count = 0;
@@ -47,6 +62,8 @@ Flickable {
     readonly property var filteredServices: {
         const q = pageRoot.searchQuery.trim().toLowerCase();
         const f = pageRoot.activeFilter;
+        if (f === "Autostart")
+            return [];
         const out = [];
         for (let i = 0; i < pageRoot.allServices.length; i++) {
             const s = pageRoot.allServices[i];
@@ -55,6 +72,18 @@ Flickable {
             if (q.length > 0 && s.searchText.indexOf(q) === -1)
                 continue;
             out.push(s);
+        }
+        return out;
+    }
+
+    readonly property var filteredAutostartApps: {
+        const q = pageRoot.searchQuery.trim().toLowerCase();
+        const out = [];
+        for (let i = 0; i < pageRoot.autostartApps.length; i++) {
+            const a = pageRoot.autostartApps[i];
+            if (q.length > 0 && a.searchText.indexOf(q) === -1)
+                continue;
+            out.push(a);
         }
         return out;
     }
@@ -100,6 +129,13 @@ Flickable {
         return text.slice(0, maxLen - 1) + "…";
     }
 
+    function unescapeSystemdName(raw): string {
+        return String(raw || "").replace(/\\x([0-9a-fA-F]{2})/g, function(_, hex) {
+            const code = parseInt(hex, 16);
+            return isNaN(code) ? _ : String.fromCharCode(code);
+        });
+    }
+
     function refreshServices(): void {
         pageRoot.loadError = "";
         if (!unitsProc.running) {
@@ -110,6 +146,227 @@ Flickable {
             pageRoot.unitFilesLoading = true;
             unitFilesProc.running = true;
         }
+        pageRoot.refreshAutostart();
+    }
+
+    function refreshAutostart(): void {
+        if (autostartScanProc.running)
+            return;
+        pageRoot.autostartLoading = true;
+        pageRoot._asScanBuf = "";
+        pageRoot._asScanStreamDone = false;
+        pageRoot._asScanExited = false;
+        pageRoot._asScanExitCode = -1;
+
+        const pyScript = [
+            "import json, os",
+            "cfg = os.environ.get('XDG_CONFIG_HOME', '').strip() or os.path.join(os.path.expanduser('~'), '.config')",
+            "adir = os.path.join(cfg, 'autostart')",
+            "items = []",
+            "if os.path.isdir(adir):",
+            "    for fname in sorted(os.listdir(adir)):",
+            "        if not fname.endswith('.desktop'):",
+            "            continue",
+            "        fpath = os.path.join(adir, fname)",
+            "        if not os.path.isfile(fpath):",
+            "            continue",
+            "        in_de = False",
+            "        name = ''",
+            "        comment = ''",
+            "        exec_cmd = ''",
+            "        hidden = False",
+            "        gnome_enabled = True",
+            "        try:",
+            "            with open(fpath, 'r', encoding='utf-8', errors='replace') as fh:",
+            "                for raw in fh:",
+            "                    s = raw.strip()",
+            "                    if not s or s.startswith('#'):",
+            "                        continue",
+            "                    if s.startswith('['):",
+            "                        in_de = (s == '[Desktop Entry]')",
+            "                        continue",
+            "                    if not in_de or '=' not in s:",
+            "                        continue",
+            "                    k, v = s.split('=', 1)",
+            "                    k = k.strip()",
+            "                    v = v.strip()",
+            "                    if k == 'Name' and not name:",
+            "                        name = v",
+            "                    elif k == 'Comment' and not comment:",
+            "                        comment = v",
+            "                    elif k == 'Exec' and not exec_cmd:",
+            "                        exec_cmd = v",
+            "                    elif k == 'Hidden':",
+            "                        hidden = (v.lower() == 'true')",
+            "                    elif k == 'X-GNOME-Autostart-enabled':",
+            "                        gnome_enabled = (v.lower() != 'false')",
+            "        except OSError:",
+            "            continue",
+            "        is_link = os.path.islink(fpath)",
+            "        real_p = os.path.realpath(fpath)",
+            "        ro_link = is_link and (not os.access(real_p, os.W_OK) or real_p.startswith('/nix/store/'))",
+            "        writable = (not ro_link) and os.access(fpath, os.W_OK)",
+            "        items.append({",
+            "            'fileName': fname,",
+            "            'path': fpath,",
+            "            'name': name or fname[:-8],",
+            "            'comment': comment,",
+            "            'exec': exec_cmd,",
+            "            'enabled': (not hidden) and gnome_enabled,",
+            "            'writable': writable,",
+            "            'managed': not writable,",
+            "        })",
+            "items.sort(key=lambda x: x['name'].lower())",
+            "print(json.dumps(items, ensure_ascii=False))"
+        ].join("\n");
+
+        autostartScanProc.command = ["python3", "-c", pyScript];
+        autostartScanProc.running = true;
+    }
+
+    function _maybeFinishAutostartScan(): void {
+        if (!pageRoot._asScanStreamDone || !pageRoot._asScanExited)
+            return;
+        const buf = pageRoot._asScanBuf;
+        const code = pageRoot._asScanExitCode;
+        pageRoot._asScanBuf = "";
+        pageRoot._asScanStreamDone = false;
+        pageRoot._asScanExited = false;
+        pageRoot._asScanExitCode = -1;
+        pageRoot.autostartLoading = false;
+
+        if (code !== 0) {
+            pageRoot.autostartApps = [];
+            return;
+        }
+        try {
+            const parsed = JSON.parse((buf || "[]").trim());
+            const out = [];
+            if (Array.isArray(parsed)) {
+                for (let i = 0; i < parsed.length; i++) {
+                    const it = parsed[i];
+                    if (!it || !it.path)
+                        continue;
+                    const subParts = [];
+                    if (it.comment && String(it.comment).trim().length > 0)
+                        subParts.push(String(it.comment).trim());
+                    else if (it.exec && String(it.exec).trim().length > 0)
+                        subParts.push(String(it.exec).trim());
+                    if (it.managed)
+                        subParts.push("Managed");
+                    const searchStr = (
+                        String(it.name || "") + " " +
+                        String(it.fileName || "") + " " +
+                        String(it.comment || "") + " " +
+                        String(it.exec || "") + " autostart"
+                    ).toLowerCase();
+                    out.push({
+                        fileName: String(it.fileName || ""),
+                        path: String(it.path || ""),
+                        name: String(it.name || ""),
+                        subtitle: pageRoot.truncateText(subParts.join(" · "), 96),
+                        enabled: Boolean(it.enabled),
+                        writable: Boolean(it.writable),
+                        managed: Boolean(it.managed),
+                        searchText: searchStr
+                    });
+                }
+            }
+            pageRoot.autostartApps = out;
+        } catch (e) {
+            pageRoot.autostartApps = [];
+        }
+    }
+
+    function toggleAutostart(entry): void {
+        if (!entry || !entry.writable || autostartToggleProc.running)
+            return;
+        const nextEnabled = !entry.enabled;
+        pageRoot.actionError = "";
+        pageRoot.busyAutostart = entry.path;
+        pageRoot._asTogName = entry.name;
+        pageRoot._asTogErrBuf = "";
+        pageRoot._asTogStreamDone = false;
+        pageRoot._asTogExited = false;
+        pageRoot._asTogExitCode = -1;
+
+        const pyScript = [
+            "import os, sys, tempfile",
+            "target = sys.argv[1]",
+            "enable = (sys.argv[2] == '1')",
+            "if not os.path.isfile(target):",
+            "    sys.stderr.write('Desktop entry not found\\n')",
+            "    sys.exit(1)",
+            "with open(target, 'r', encoding='utf-8', errors='replace') as fh:",
+            "    lines = fh.readlines()",
+            "out = []",
+            "in_de = False",
+            "saw_de = False",
+            "wrote_hidden = False",
+            "hidden_line = 'Hidden=false\\n' if enable else 'Hidden=true\\n'",
+            "for raw in lines:",
+            "    s = raw.strip()",
+            "    if s.startswith('['):",
+            "        if in_de and not wrote_hidden:",
+            "            out.append(hidden_line)",
+            "            wrote_hidden = True",
+            "        in_de = (s == '[Desktop Entry]')",
+            "        if in_de:",
+            "            saw_de = True",
+            "        out.append(raw)",
+            "        continue",
+            "    if in_de and '=' in s and not s.startswith('#'):",
+            "        k = s.split('=', 1)[0].strip()",
+            "        v = s.split('=', 1)[1].strip()",
+            "        if k == 'Hidden':",
+            "            if not wrote_hidden:",
+            "                out.append(hidden_line)",
+            "                wrote_hidden = True",
+            "            continue",
+            "        if enable and k == 'X-GNOME-Autostart-enabled' and v.lower() == 'false':",
+            "            continue",
+            "    out.append(raw)",
+            "if not saw_de:",
+            "    out.append('[Desktop Entry]\\n')",
+            "    out.append(hidden_line)",
+            "elif not wrote_hidden:",
+            "    if out and not out[-1].endswith('\\n'):",
+            "        out[-1] = out[-1] + '\\n'",
+            "    out.append(hidden_line)",
+            "parent = os.path.dirname(target)",
+            "fd, tmp = tempfile.mkstemp(prefix='.autostart-', suffix='.tmp', dir=parent)",
+            "try:",
+            "    with os.fdopen(fd, 'w', encoding='utf-8') as wf:",
+            "        wf.writelines(out)",
+            "    os.replace(tmp, target)",
+            "except Exception:",
+            "    if os.path.exists(tmp):",
+            "        os.remove(tmp)",
+            "    raise"
+        ].join("\n");
+
+        autostartToggleProc.command = ["python3", "-c", pyScript, entry.path, nextEnabled ? "1" : "0"];
+        autostartToggleProc.running = true;
+    }
+
+    function _maybeFinishAutostartToggle(): void {
+        if (!pageRoot._asTogStreamDone || !pageRoot._asTogExited)
+            return;
+        const errText = (pageRoot._asTogErrBuf || "").trim();
+        const code = pageRoot._asTogExitCode;
+        const appName = pageRoot._asTogName;
+        pageRoot._asTogErrBuf = "";
+        pageRoot._asTogStreamDone = false;
+        pageRoot._asTogExited = false;
+        pageRoot._asTogExitCode = -1;
+        pageRoot._asTogName = "";
+        pageRoot.busyAutostart = "";
+
+        if (code !== 0) {
+            const detail = errText.length > 0 ? errText.split("\n")[0] : ("exit code " + code);
+            pageRoot.actionError = "Failed to toggle autostart for " + appName + ": " + detail;
+        }
+        pageRoot.refreshAutostart();
     }
 
     function parseUnitsJson(rawText): void {
@@ -177,10 +434,10 @@ Flickable {
             if (unit.length === 0)
                 continue;
 
-            const shortName = unit.replace(/\.service$/, "");
+            const shortName = pageRoot.unescapeSystemdName(unit.replace(/\.service$/, ""));
             const active = String(entry.active || "").trim();
             const sub = String(entry.sub || "").trim();
-            const description = String(entry.description || "").trim();
+            const description = pageRoot.unescapeSystemdName(String(entry.description || "").trim());
             const unitFileState = fileStates[unit] ? String(fileStates[unit]) : "";
 
             let stateGroup = "Inactive";
@@ -603,6 +860,44 @@ Flickable {
         onExited: pageRoot.logLoading = false
     }
 
+    Process {
+        id: autostartScanProc
+
+        stdout: StdioCollector {
+            id: asScanOut
+            onStreamFinished: {
+                pageRoot._asScanBuf = asScanOut.text;
+                pageRoot._asScanStreamDone = true;
+                pageRoot._maybeFinishAutostartScan();
+            }
+        }
+
+        onExited: function(exitCode) {
+            pageRoot._asScanExitCode = exitCode;
+            pageRoot._asScanExited = true;
+            pageRoot._maybeFinishAutostartScan();
+        }
+    }
+
+    Process {
+        id: autostartToggleProc
+
+        stderr: StdioCollector {
+            id: asTogErr
+            onStreamFinished: {
+                pageRoot._asTogErrBuf = asTogErr.text;
+                pageRoot._asTogStreamDone = true;
+                pageRoot._maybeFinishAutostartToggle();
+            }
+        }
+
+        onExited: function(exitCode) {
+            pageRoot._asTogExitCode = exitCode;
+            pageRoot._asTogExited = true;
+            pageRoot._maybeFinishAutostartToggle();
+        }
+    }
+
     ColumnLayout {
         id: contentCol
         width: Math.min(pageRoot.width - pageRoot.sidePad * 2, pageRoot.width >= 940 ? 860 : 720)
@@ -925,10 +1220,74 @@ Flickable {
         }
 
         // ---------------------------------------------------------------------
+        // 4. Autostart Apps (XDG ~/.config/autostart/*.desktop)
+        // ---------------------------------------------------------------------
+        PrefGroup {
+            visible: pageRoot.activeFilter === "All" || pageRoot.activeFilter === "Autostart"
+            title: "Autostart Apps"
+            description: "Desktop applications launched automatically on login via XDG autostart."
+
+            PrefRow {
+                visible: !pageRoot.autostartLoading && pageRoot.filteredAutostartApps.length === 0
+                icon: "󰑓"
+                iconColor: Theme.subtext0
+                title: pageRoot.searchQuery.trim().length > 0
+                    ? "No matching XDG autostart entries"
+                    : "No XDG autostart entries found"
+                titleColor: Theme.subtext0
+            }
+
+            Repeater {
+                model: pageRoot.filteredAutostartApps
+
+                delegate: PrefRow {
+                    id: asRow
+                    required property var modelData
+                    required property int index
+                    readonly property bool isBusy: pageRoot.busyAutostart === asRow.modelData.path
+
+                    showDivider: asRow.index > 0
+                    icon: "󰑓"
+                    iconColor: asRow.modelData.enabled ? Theme.accent : Theme.subtext0
+                    title: asRow.modelData.name
+                    subtitle: asRow.modelData.subtitle
+
+                    Rectangle {
+                        visible: asRow.modelData.managed
+                        implicitWidth: mgdLbl.implicitWidth + 12
+                        implicitHeight: 22
+                        radius: Theme.radiusPill
+                        color: Theme.surfaceElevated
+                        border.width: Theme.borderWidth
+                        border.color: Theme.glassBorder
+
+                        Text {
+                            id: mgdLbl
+                            anchors.centerIn: parent
+                            text: "Managed"
+                            font.family: Theme.fontFamilySans
+                            font.pixelSize: Theme.fontSizeXs
+                            font.weight: Font.Medium
+                            color: Theme.subtext0
+                        }
+                    }
+
+                    PrefSwitch {
+                        checked: asRow.modelData.enabled
+                        enabled: asRow.modelData.writable
+                        busy: asRow.isBusy
+                        onToggled: pageRoot.toggleAutostart(asRow.modelData)
+                    }
+                }
+            }
+        }
+
+        // ---------------------------------------------------------------------
         // Empty / Error State
         // ---------------------------------------------------------------------
         PrefGroup {
             visible: !pageRoot.loading
+                && pageRoot.activeFilter !== "Autostart"
                 && pageRoot.failedServices.length === 0
                 && pageRoot.activeServices.length === 0
                 && pageRoot.inactiveServices.length === 0
