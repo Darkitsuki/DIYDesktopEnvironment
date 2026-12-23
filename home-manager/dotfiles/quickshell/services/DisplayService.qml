@@ -159,6 +159,64 @@ QtObject {
         return String(str).replace(/\\/g, "\\\\").replace(/"/g, "\\\"");
     }
 
+    function _parseResolutions(rawModes): var {
+        const resMap = {};
+        const resList = [];
+        if (!Array.isArray(rawModes))
+            return resList;
+        for (let i = 0; i < rawModes.length; i++) {
+            const entry = String(rawModes[i] || "").trim();
+            const m = entry.match(/^(\d+)x(\d+)@([0-9.]+)Hz$/i);
+            if (!m)
+                continue;
+            const w = parseInt(m[1], 10);
+            const h = parseInt(m[2], 10);
+            const hz = parseFloat(m[3]);
+            if (isNaN(w) || isNaN(h) || isNaN(hz) || w <= 0 || h <= 0 || hz <= 0)
+                continue;
+            const key = w + "x" + h;
+            if (!resMap[key]) {
+                resMap[key] = {
+                    key: key,
+                    width: w,
+                    height: h,
+                    label: w + " × " + h,
+                    byHz: {},
+                    modes: []
+                };
+                resList.push(resMap[key]);
+            }
+            const rounded = Math.round(hz);
+            const hzKey = String(rounded);
+            if (!resMap[key].byHz[hzKey]) {
+                resMap[key].byHz[hzKey] = true;
+                resMap[key].modes.push({
+                    label: rounded + " Hz",
+                    hz: hz,
+                    roundedHz: rounded,
+                    modeToken: w + "x" + h + "@" + m[3]
+                });
+            }
+        }
+        const out = [];
+        for (let j = 0; j < resList.length; j++) {
+            const r = resList[j];
+            r.modes.sort(function(a, b) { return b.hz - a.hz; });
+            out.push({
+                key: r.key,
+                width: r.width,
+                height: r.height,
+                label: r.label,
+                modes: r.modes
+            });
+        }
+        out.sort(function(a, b) {
+            const areaDiff = (b.width * b.height) - (a.width * a.height);
+            return areaDiff !== 0 ? areaDiff : (b.width - a.width);
+        });
+        return out;
+    }
+
     function _parseRefreshModes(rawModes, curW, curH): var {
         const byHz = {};
         const list = [];
@@ -210,7 +268,7 @@ QtObject {
             cm: mon.cm,
             sdrBrightness: mon.sdrBrightness,
             sdrSaturation: mon.sdrSaturation,
-            vrr: mon.vrr ? 1 : 0
+            vrr: Number(mon.vrr || 0)
         };
     }
 
@@ -224,7 +282,7 @@ QtObject {
         const transformVal = Math.max(0, Math.min(7, Math.round(Number(spec.transform) || 0)));
         const sdrBright = Math.max(0.1, Math.min(4.0, Math.round(Number(spec.sdrBrightness || 1) * 100) / 100));
         const sdrSat = Math.max(0.0, Math.min(4.0, Math.round(Number(spec.sdrSaturation || 1) * 100) / 100));
-        const vrrVal = spec.vrr ? 1 : 0;
+        const vrrVal = Math.max(0, Math.min(2, Math.round(Number(spec.vrr) || 0)));
 
         const luaFields = [
             'output = "' + outEsc + '"',
@@ -294,7 +352,7 @@ QtObject {
         root.refresh();
     }
 
-    function applyMonitorMode(monitorName, newScale, newModeToken): void {
+    function applyMonitorMode(monitorName, newScale, newModeToken, newTransform, newVrr): void {
         const mon = root._findMonitor(monitorName);
         if (!mon || root.monitorApplyProc.running)
             return;
@@ -310,6 +368,10 @@ QtObject {
             nextSpec.scale = Number(newScale);
         if (newModeToken && String(newModeToken).trim().length > 0)
             nextSpec.mode = String(newModeToken).trim();
+        if (newTransform !== undefined && newTransform !== null && !isNaN(Number(newTransform)))
+            nextSpec.transform = Math.max(0, Math.min(7, Math.round(Number(newTransform))));
+        if (newVrr !== undefined && newVrr !== null && !isNaN(Number(newVrr)))
+            nextSpec.vrr = Math.max(0, Math.min(2, Math.round(Number(newVrr))));
 
         let confirmW = mon.width;
         let confirmH = mon.height;
@@ -325,7 +387,9 @@ QtObject {
             width: confirmW,
             height: confirmH,
             refreshRate: confirmHz,
-            scale: nextSpec.scale
+            scale: nextSpec.scale,
+            transform: nextSpec.transform,
+            vrr: nextSpec.vrr
         };
 
         root.modeRevertPending = true;
@@ -347,7 +411,9 @@ QtObject {
                 width: confirmed.width,
                 height: confirmed.height,
                 refreshRate: confirmed.refreshRate,
-                scale: confirmed.scale
+                scale: confirmed.scale,
+                transform: confirmed.transform,
+                vrr: confirmed.vrr
             });
         }
     }
@@ -545,6 +611,9 @@ QtObject {
                             const cmPreset = String(m.colorManagementPreset || "srgb").trim() || "srgb";
                             const sdrBright = (m.sdrBrightness !== undefined && !isNaN(Number(m.sdrBrightness))) ? Number(m.sdrBrightness) : 1.0;
                             const sdrSat = (m.sdrSaturation !== undefined && !isNaN(Number(m.sdrSaturation))) ? Number(m.sdrSaturation) : 1.0;
+                            const vrrVal = (typeof m.vrr === "number")
+                                ? Math.max(0, Math.min(2, Math.round(m.vrr)))
+                                : (m.vrr ? 1 : 0);
                             list.push({
                                 name: name,
                                 description: String(m.description || m.model || name),
@@ -556,11 +625,12 @@ QtObject {
                                 x: Number(m.x || 0),
                                 y: Number(m.y || 0),
                                 transform: Number(m.transform || 0),
-                                vrr: Boolean(m.vrr),
+                                vrr: vrrVal,
                                 bitdepth: bitdepth,
                                 cm: cmPreset,
                                 sdrBrightness: sdrBright,
                                 sdrSaturation: sdrSat,
+                                resolutions: root._parseResolutions(m.availableModes),
                                 refreshModes: root._parseRefreshModes(m.availableModes, curW, curH),
                                 focused: Boolean(m.focused),
                                 isExternal: isExternal

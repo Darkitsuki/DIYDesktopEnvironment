@@ -41,6 +41,8 @@ QtObject {
         ip4Clean: "",
         gateway: "",
         dns: "",
+        dnsServers: "",
+        ignoreAutoDns: false,
         mac: "",
         freq: "",
         rate: "",
@@ -71,6 +73,7 @@ QtObject {
     property bool btBusy: false
     property string btError: ""
     property var btDevices: []
+    property bool hideUnnamedBle: true
 
     // Hoisted helper state for Process callbacks (Qt6 qmllint safe)
     property string _wifiActionLabel: ""
@@ -82,6 +85,8 @@ QtObject {
     property string _tmpDetailIp4: ""
     property string _tmpDetailGateway: ""
     property string _tmpDetailDns: ""
+    property string _tmpDetailProfileDns: ""
+    property bool _tmpDetailIgnoreAutoDns: false
     property string _tmpDetailMac: ""
     property string _tmpDetailFreq: ""
     property string _tmpDetailRate: ""
@@ -162,6 +167,8 @@ QtObject {
                 ip4Clean: "",
                 gateway: "",
                 dns: "",
+                dnsServers: "",
+                ignoreAutoDns: false,
                 mac: "",
                 freq: "",
                 rate: "",
@@ -183,6 +190,8 @@ QtObject {
         root._tmpDetailIp4 = "";
         root._tmpDetailGateway = "";
         root._tmpDetailDns = "";
+        root._tmpDetailProfileDns = "";
+        root._tmpDetailIgnoreAutoDns = false;
         root._tmpDetailMac = "";
         root._tmpDetailFreq = "";
         root._tmpDetailRate = "";
@@ -199,7 +208,7 @@ QtObject {
             "device", "wifi", "list", "--rescan", "no"
         ];
         root.wifiDetailConProc.command = [
-            "nmcli", "-g", "connection.autoconnect,connection.metered",
+            "nmcli", "-g", "connection.autoconnect,connection.metered,ipv4.dns,ipv4.ignore-auto-dns",
             "connection", "show", root._wifiDetailConn
         ];
 
@@ -221,6 +230,8 @@ QtObject {
             ip4Clean: cleanIp,
             gateway: root._tmpDetailGateway,
             dns: root._tmpDetailDns,
+            dnsServers: root._tmpDetailProfileDns,
+            ignoreAutoDns: root._tmpDetailIgnoreAutoDns,
             mac: root._tmpDetailMac,
             freq: root._tmpDetailFreq,
             rate: root._tmpDetailRate,
@@ -311,6 +322,43 @@ QtObject {
             "connection.metered", enabled ? "yes" : "no"
         ];
         root.wifiActionProc.running = true;
+    }
+
+    function setWifiDns(conName, deviceName, dnsListStr, ignoreAutoDns): void {
+        const cleanCon = (conName || "").trim();
+        const cleanDev = (deviceName || root.netDevice || "").trim();
+        if (cleanCon.length === 0 || root.wifiBusy || root.wifiActionProc.running)
+            return;
+        const rawTokens = String(dnsListStr || "").split(/[,\s]+/).filter(function(t) { return t.length > 0; });
+        const dnsValue = rawTokens.join(",");
+        const ignoreFlag = Boolean(ignoreAutoDns) && dnsValue.length > 0 ? "yes" : "no";
+
+        root.wifiBusy = true;
+        root.wifiError = "";
+        root._wifiActionLabel = "DNS update";
+        root.wifiActionProc.command = [
+            "sh",
+            "-c",
+            "con=\"$1\"; dns=\"$2\"; ign=\"$3\"; dev=\"$4\"; " +
+            "nmcli connection modify \"$con\" ipv4.dns \"$dns\" ipv4.ignore-auto-dns \"$ign\" || exit $?; " +
+            "if [ -n \"$dev\" ]; then nmcli device reapply \"$dev\" >/dev/null 2>&1 || nmcli connection up \"$con\" >/dev/null 2>&1; " +
+            "else nmcli connection up \"$con\" >/dev/null 2>&1; fi",
+            "--",
+            cleanCon,
+            dnsValue,
+            ignoreFlag,
+            cleanDev
+        ];
+        root.wifiActionProc.running = true;
+    }
+
+    function isUnnamedBleDevice(dev): bool {
+        if (!dev || dev.paired || dev.connected)
+            return false;
+        const nm = String(dev.name || "").trim();
+        if (nm.length === 0)
+            return true;
+        return /^([0-9A-Fa-f]{2}[:-]){5}[0-9A-Fa-f]{2}$/.test(nm);
     }
 
     function forgetWifiConnection(conName) {
@@ -760,13 +808,17 @@ QtObject {
         stdout: StdioCollector {
             id: wifiDetailConOut
             onStreamFinished: {
-                const lines = wifiDetailConOut.text.trim().split("\n");
+                const lines = wifiDetailConOut.text.replace(/\r/g, "").split("\n");
                 if (lines.length >= 1)
                     root._tmpDetailAutoconnect = lines[0].trim().toLowerCase() === "yes";
                 if (lines.length >= 2) {
                     const m = lines[1].trim().toLowerCase();
                     root._tmpDetailMetered = (m === "yes" || m === "guess-yes");
                 }
+                if (lines.length >= 3)
+                    root._tmpDetailProfileDns = lines[2].trim();
+                if (lines.length >= 4)
+                    root._tmpDetailIgnoreAutoDns = lines[3].trim().toLowerCase() === "yes";
             }
         }
         onExited: {

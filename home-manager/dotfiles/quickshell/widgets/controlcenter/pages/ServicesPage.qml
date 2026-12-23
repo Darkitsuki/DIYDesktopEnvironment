@@ -1,5 +1,6 @@
 pragma ComponentBehavior: Bound
 
+import Quickshell
 import Quickshell.Io
 import QtQuick
 import QtQuick.Layouts
@@ -11,6 +12,12 @@ Flickable {
     id: pageRoot
 
     required property var closeWindow
+
+    // 2-level navigation properties (wired dynamically by ControlCenterWindow)
+    property string activeSubPage: ""
+    property var activeSubPageContext: ({})
+    property var openSubPage: null
+    property var closeSubPage: null
 
     property bool unitsLoading: false
     property bool unitFilesLoading: false
@@ -47,6 +54,40 @@ Flickable {
     property string logText: ""
     property bool logLoading: false
     property string pendingLogUnit: ""
+    property int logLineCount: 100
+    readonly property var logLineOptions: [50, 100, 200]
+    property bool hasWlCopy: false
+    property bool logsCopied: false
+    property string _logBuf: ""
+    property bool _logStreamDone: false
+    property bool _logExited: false
+
+    readonly property var activeLogService: {
+        const target = (pageRoot.activeSubPageContext && pageRoot.activeSubPageContext.unit)
+            ? String(pageRoot.activeSubPageContext.unit).trim()
+            : pageRoot.logUnit;
+        if (target.length === 0)
+            return null;
+        for (let i = 0; i < pageRoot.allServices.length; i++) {
+            if (pageRoot.allServices[i] && pageRoot.allServices[i].unit === target)
+                return pageRoot.allServices[i];
+        }
+        return null;
+    }
+
+    readonly property string activeLogUnit: {
+        if (pageRoot.activeSubPageContext && pageRoot.activeSubPageContext.unit)
+            return String(pageRoot.activeSubPageContext.unit).trim();
+        return pageRoot.logUnit;
+    }
+
+    readonly property string activeLogDisplayName: {
+        if (pageRoot.activeLogService)
+            return pageRoot.activeLogService.shortName;
+        if (pageRoot.activeSubPageContext && pageRoot.activeSubPageContext.displayName)
+            return String(pageRoot.activeSubPageContext.displayName).trim();
+        return pageRoot.unescapeSystemdName(pageRoot.activeLogUnit.replace(/\.service$/, ""));
+    }
 
     readonly property var filterOptions: ["All", "Active", "Failed", "Inactive", "Autostart"]
 
@@ -108,7 +149,21 @@ Flickable {
     clip: true
     boundsBehavior: Flickable.StopAtBounds
 
-    Component.onCompleted: pageRoot.refreshServices()
+    Component.onCompleted: {
+        wlCopyProbe.running = true;
+        pageRoot.refreshServices();
+    }
+
+    onActiveSubPageChanged: {
+        if (pageRoot.activeSubPage === "service-logs") {
+            const u = pageRoot.activeLogUnit;
+            if (u.length > 0)
+                pageRoot.fetchLogs(u, pageRoot.logLineCount);
+        } else if (pageRoot.activeSubPage === "" && logsProc.running) {
+            logsProc.running = false;
+            pageRoot.logLoading = false;
+        }
+    }
 
     function filterAndSort(group): var {
         const list = [];
@@ -492,34 +547,58 @@ Flickable {
         actionProc.running = true;
     }
 
-    function fetchLogs(unit): void {
+    function openLogSubPage(svc): void {
+        if (!svc || !svc.unit)
+            return;
+        pageRoot.fetchLogs(svc.unit, pageRoot.logLineCount);
+        if (typeof pageRoot.openSubPage === "function") {
+            pageRoot.openSubPage("service-logs", "Service Logs", {
+                unit: svc.unit,
+                displayName: svc.shortName
+            });
+        }
+    }
+
+    function fetchLogs(unit, lineCount): void {
         if (!unit)
             return;
+        const lines = (lineCount !== undefined && !isNaN(Number(lineCount)))
+            ? Math.max(10, Math.min(500, Math.round(Number(lineCount))))
+            : pageRoot.logLineCount;
+        pageRoot.logLineCount = lines;
         pageRoot.logUnit = unit;
         pageRoot.pendingLogUnit = unit;
         pageRoot.logText = "";
         pageRoot.logLoading = true;
+        pageRoot._logBuf = "";
+        pageRoot._logStreamDone = false;
+        pageRoot._logExited = false;
         if (logsProc.running)
             logsProc.running = false;
-        logsProc.command = ["journalctl", "--user", "-u", unit, "-n", "30", "--no-pager", "--output=short-iso"];
+        logsProc.command = ["journalctl", "--user", "-u", unit, "-n", String(lines), "--no-pager", "--output=short-iso"];
         logsProc.running = true;
     }
 
-    function toggleLogs(unit): void {
-        if (pageRoot.logUnit === unit) {
-            pageRoot.closeLogs();
+    function _maybeFinishLogs(): void {
+        if (!pageRoot._logStreamDone || !pageRoot._logExited)
             return;
-        }
-        pageRoot.fetchLogs(unit);
+        const buf = pageRoot._logBuf;
+        pageRoot._logBuf = "";
+        pageRoot._logStreamDone = false;
+        pageRoot._logExited = false;
+        pageRoot.logLoading = false;
+        if (pageRoot.logUnit !== pageRoot.pendingLogUnit)
+            return;
+        const cleaned = (buf || "").trim();
+        pageRoot.logText = cleaned.length > 0 ? cleaned : "No recent journal entries.";
     }
 
-    function closeLogs(): void {
-        if (logsProc.running)
-            logsProc.running = false;
-        pageRoot.logUnit = "";
-        pageRoot.pendingLogUnit = "";
-        pageRoot.logText = "";
-        pageRoot.logLoading = false;
+    function copyActiveLogs(): void {
+        if (!pageRoot.hasWlCopy || pageRoot.logText.length === 0)
+            return;
+        Quickshell.execDetached(["wl-copy", "--", pageRoot.logText]);
+        pageRoot.logsCopied = true;
+        logsCopiedTimer.restart();
     }
 
     component ActionPill: Rectangle {
@@ -658,9 +737,8 @@ Flickable {
             }
 
             ActionPill {
-                text: "Logs"
-                highlighted: entryRoot.logsOpen
-                onClicked: pageRoot.toggleLogs(entryRoot.svc.unit)
+                text: "Logs ›"
+                onClicked: pageRoot.openLogSubPage(entryRoot.svc)
             }
 
             ActionPill {
@@ -685,106 +763,20 @@ Flickable {
                 onClicked: pageRoot.runServiceAction(entryRoot.svc.unit, "stop")
             }
         }
+    }
 
-        // Collapsible inline journal viewer directly beneath the selected row
-        Item {
-            visible: entryRoot.logsOpen
-            Layout.fillWidth: true
-            implicitHeight: entryRoot.logsOpen ? (logCard.implicitHeight + 16) : 0
+    Timer {
+        id: logsCopiedTimer
+        interval: 2000
+        repeat: false
+        onTriggered: pageRoot.logsCopied = false
+    }
 
-            Rectangle {
-                anchors.top: parent.top
-                anchors.left: parent.left
-                anchors.right: parent.right
-                height: 1
-                color: Theme.glassBorder
-            }
-
-            Rectangle {
-                id: logCard
-                anchors.left: parent.left
-                anchors.right: parent.right
-                anchors.top: parent.top
-                anchors.leftMargin: 16
-                anchors.rightMargin: 16
-                anchors.topMargin: 8
-                implicitHeight: logInner.implicitHeight
-                radius: Theme.radiusSm
-                color: Theme.crust
-                border.width: Theme.borderWidth
-                border.color: Theme.glassBorder
-
-                ColumnLayout {
-                    id: logInner
-                    anchors.left: parent.left
-                    anchors.right: parent.right
-                    anchors.top: parent.top
-                    spacing: 0
-
-                    RowLayout {
-                        Layout.fillWidth: true
-                        Layout.leftMargin: 10
-                        Layout.rightMargin: 8
-                        Layout.topMargin: 6
-                        Layout.bottomMargin: 6
-                        spacing: Theme.spaceSm
-
-                        Text {
-                            Layout.fillWidth: true
-                            elide: Text.ElideRight
-                            text: "Journal · " + entryRoot.svc.shortName + " (last 30 lines)"
-                            font.family: Theme.fontFamily
-                            font.pixelSize: Theme.fontSizeXs
-                            font.weight: Font.DemiBold
-                            color: Theme.subtext1
-                        }
-
-                        ActionPill {
-                            text: pageRoot.logLoading ? "Loading..." : "Refresh"
-                            activeEnabled: !pageRoot.logLoading
-                            onClicked: pageRoot.fetchLogs(entryRoot.svc.unit)
-                        }
-
-                        ActionPill {
-                            text: "Close"
-                            onClicked: pageRoot.closeLogs()
-                        }
-                    }
-
-                    Rectangle {
-                        Layout.fillWidth: true
-                        implicitHeight: 1
-                        color: Theme.glassBorder
-                    }
-
-                    Flickable {
-                        Layout.fillWidth: true
-                        implicitHeight: Math.min(240, Math.max(72, logEdit.contentHeight + 16))
-                        contentWidth: width
-                        contentHeight: logEdit.contentHeight + 16
-                        clip: true
-                        boundsBehavior: Flickable.StopAtBounds
-
-                        TextEdit {
-                            id: logEdit
-                            x: 10
-                            y: 8
-                            width: Math.max(0, parent.width - 20)
-                            readOnly: true
-                            selectByMouse: true
-                            wrapMode: TextEdit.WrapAnywhere
-                            text: pageRoot.logLoading
-                                ? "Loading journal entries..."
-                                : pageRoot.logText
-                            color: pageRoot.logLoading ? Theme.overlay1 : Theme.subtext1
-                            selectionColor: Theme.accent
-                            selectedTextColor: Theme.accentForeground
-                            font.family: Theme.fontFamily
-                            font.pixelSize: Theme.fontSizeXs
-                        }
-                    }
-                }
-            }
+    Process {
+        id: wlCopyProbe
+        command: ["wl-copy", "--version"]
+        onExited: function(exitCode) {
+            pageRoot.hasWlCopy = (exitCode === 0);
         }
     }
 
@@ -839,8 +831,8 @@ Flickable {
             }
 
             pageRoot.refreshServices();
-            if (pageRoot.logUnit.length > 0 && pageRoot.logUnit === doneUnit)
-                pageRoot.fetchLogs(doneUnit);
+            if (pageRoot.activeSubPage === "service-logs" && pageRoot.activeLogUnit === doneUnit)
+                pageRoot.fetchLogs(doneUnit, pageRoot.logLineCount);
         }
     }
 
@@ -850,14 +842,16 @@ Flickable {
         stdout: StdioCollector {
             id: logsOut
             onStreamFinished: {
-                if (pageRoot.logUnit !== pageRoot.pendingLogUnit)
-                    return;
-                const cleaned = (logsOut.text || "").trim();
-                pageRoot.logText = cleaned.length > 0 ? cleaned : "No recent journal entries.";
+                pageRoot._logBuf = logsOut.text;
+                pageRoot._logStreamDone = true;
+                pageRoot._maybeFinishLogs();
             }
         }
 
-        onExited: pageRoot.logLoading = false
+        onExited: {
+            pageRoot._logExited = true;
+            pageRoot._maybeFinishLogs();
+        }
     }
 
     Process {
@@ -900,11 +894,19 @@ Flickable {
 
     ColumnLayout {
         id: contentCol
-        width: Math.min(pageRoot.width - pageRoot.sidePad * 2, pageRoot.width >= 940 ? 860 : 720)
+        width: Math.min(pageRoot.width - pageRoot.sidePad * 2, pageRoot.width >= 940 ? 960 : 720)
         anchors.horizontalCenter: parent.horizontalCenter
         anchors.top: parent.top
         anchors.topMargin: pageRoot.sidePad
         spacing: 20
+
+        // ---------------------------------------------------------------------
+        // LEVEL 1: Services & Autostart List
+        // ---------------------------------------------------------------------
+        ColumnLayout {
+            visible: pageRoot.activeSubPage === ""
+            Layout.fillWidth: true
+            spacing: 20
 
         // ---------------------------------------------------------------------
         // Search, Count, Refresh & State Filter Controls
@@ -1302,6 +1304,202 @@ Flickable {
                 subtitle: pageRoot.loadError.length > 0
                     ? "Click Refresh to query systemd again."
                     : "Try clearing the search query or switching back to All."
+            }
+        }
+        } // end Level 1
+
+        // ---------------------------------------------------------------------
+        // LEVEL 2: Full-Pane Service Logs ("service-logs")
+        // ---------------------------------------------------------------------
+        ColumnLayout {
+            visible: pageRoot.activeSubPage === "service-logs"
+            Layout.fillWidth: true
+            spacing: 20
+
+            // Inline error notice in Level 2
+            Rectangle {
+                visible: pageRoot.actionError.length > 0
+                Layout.fillWidth: true
+                implicitHeight: errBannerRow2.implicitHeight + 18
+                radius: Theme.radiusMd
+                color: Qt.rgba(Theme.red.r, Theme.red.g, Theme.red.b, 0.14)
+                border.width: Theme.borderWidth
+                border.color: Qt.rgba(Theme.red.r, Theme.red.g, Theme.red.b, 0.55)
+
+                RowLayout {
+                    id: errBannerRow2
+                    anchors.left: parent.left
+                    anchors.right: parent.right
+                    anchors.verticalCenter: parent.verticalCenter
+                    anchors.leftMargin: 14
+                    anchors.rightMargin: 12
+                    spacing: Theme.spaceSm
+
+                    Text {
+                        text: "󰀦"
+                        font.family: Theme.fontFamily
+                        font.pixelSize: Theme.fontSizeMd
+                        color: Theme.red
+                    }
+
+                    Text {
+                        Layout.fillWidth: true
+                        wrapMode: Text.WordWrap
+                        text: pageRoot.actionError
+                        font.family: Theme.fontFamilySans
+                        font.pixelSize: Theme.fontSizeSm
+                        color: Theme.text
+                    }
+
+                    Text {
+                        text: "✕"
+                        font.family: Theme.fontFamilySans
+                        font.pixelSize: Theme.fontSizeSm
+                        color: Theme.subtext1
+
+                        MouseArea {
+                            anchors.fill: parent
+                            cursorShape: Qt.PointingHandCursor
+                            onClicked: pageRoot.actionError = ""
+                        }
+                    }
+                }
+            }
+
+            // Unit Status & Quick Actions Card
+            PrefGroup {
+                title: pageRoot.activeLogDisplayName.length > 0 ? pageRoot.activeLogDisplayName : "Service"
+                description: pageRoot.activeLogUnit
+
+                PrefRow {
+                    id: logSvcRow
+                    readonly property var svc: pageRoot.activeLogService
+                    readonly property bool isBusy: pageRoot.busyUnit === pageRoot.activeLogUnit
+                    readonly property bool isSelf: pageRoot.activeLogUnit === "quickshell.service"
+                    readonly property string stGroup: logSvcRow.svc ? logSvcRow.svc.stateGroup : "Unknown"
+                    readonly property color stColor: {
+                        if (logSvcRow.stGroup === "Failed") return Theme.red;
+                        if (logSvcRow.stGroup === "Active") return Theme.green;
+                        return Theme.subtext0;
+                    }
+
+                    stackOnCompact: true
+                    icon: "󰒋"
+                    iconColor: logSvcRow.stColor
+                    title: logSvcRow.stGroup
+                    subtitle: logSvcRow.svc ? logSvcRow.svc.subtitle : "User systemd unit"
+
+                    Rectangle {
+                        visible: logSvcRow.isSelf
+                        implicitWidth: selfShellLbl.implicitWidth + 12
+                        implicitHeight: 22
+                        radius: Theme.radiusPill
+                        color: Qt.rgba(Theme.accent.r, Theme.accent.g, Theme.accent.b, 0.14)
+                        border.width: Theme.borderWidth
+                        border.color: Qt.rgba(Theme.accent.r, Theme.accent.g, Theme.accent.b, 0.45)
+
+                        Text {
+                            id: selfShellLbl
+                            anchors.centerIn: parent
+                            text: "Shell"
+                            font.family: Theme.fontFamilySans
+                            font.pixelSize: Theme.fontSizeXs
+                            font.weight: Font.DemiBold
+                            color: Theme.accent
+                        }
+                    }
+
+                    ActionPill {
+                        visible: logSvcRow.stGroup !== "Active" && pageRoot.activeLogUnit.length > 0
+                        text: (logSvcRow.isBusy && pageRoot.busyAction === "start") ? "Starting..." : "Start"
+                        activeEnabled: !logSvcRow.isBusy && !actionProc.running
+                        onClicked: pageRoot.runServiceAction(pageRoot.activeLogUnit, "start")
+                    }
+
+                    ActionPill {
+                        visible: (logSvcRow.stGroup === "Active" || logSvcRow.stGroup === "Failed") && pageRoot.activeLogUnit.length > 0
+                        text: (logSvcRow.isBusy && pageRoot.busyAction === "restart") ? "Restarting..." : "Restart"
+                        activeEnabled: !logSvcRow.isBusy && !actionProc.running
+                        onClicked: pageRoot.runServiceAction(pageRoot.activeLogUnit, "restart")
+                    }
+
+                    ActionPill {
+                        visible: logSvcRow.stGroup === "Active" && !logSvcRow.isSelf && pageRoot.activeLogUnit.length > 0
+                        text: (logSvcRow.isBusy && pageRoot.busyAction === "stop") ? "Stopping..." : "Stop"
+                        danger: true
+                        activeEnabled: !logSvcRow.isBusy && !actionProc.running
+                        onClicked: pageRoot.runServiceAction(pageRoot.activeLogUnit, "stop")
+                    }
+                }
+            }
+
+            // Full-Pane Monospace Journal Output Card
+            PrefGroup {
+                title: "Journal Output"
+                description: "journalctl --user -u " + pageRoot.activeLogUnit + " -n " + pageRoot.logLineCount
+
+                headerAction: [
+                    Row {
+                        spacing: 4
+
+                        Repeater {
+                            model: pageRoot.logLineOptions
+
+                            delegate: ActionPill {
+                                id: lineOptPill
+                                required property int modelData
+                                text: String(lineOptPill.modelData)
+                                highlighted: pageRoot.logLineCount === lineOptPill.modelData
+                                activeEnabled: !pageRoot.logLoading
+                                onClicked: pageRoot.fetchLogs(pageRoot.activeLogUnit, lineOptPill.modelData)
+                            }
+                        }
+                    },
+                    ActionPill {
+                        text: pageRoot.logLoading ? "Loading..." : "󰑐 Refresh"
+                        activeEnabled: !pageRoot.logLoading && pageRoot.activeLogUnit.length > 0
+                        onClicked: pageRoot.fetchLogs(pageRoot.activeLogUnit, pageRoot.logLineCount)
+                    },
+                    ActionPill {
+                        visible: pageRoot.hasWlCopy
+                        text: pageRoot.logsCopied ? "󰄬 Copied" : "󰆏 Copy Logs"
+                        highlighted: pageRoot.logsCopied
+                        activeEnabled: !pageRoot.logLoading && pageRoot.logText.length > 0
+                        onClicked: pageRoot.copyActiveLogs()
+                    }
+                ]
+
+                Rectangle {
+                    Layout.fillWidth: true
+                    implicitHeight: Math.max(320, pageRoot.height - 290)
+                    color: Theme.crust
+
+                    Flickable {
+                        anchors.fill: parent
+                        contentWidth: width
+                        contentHeight: fullLogEdit.contentHeight + 24
+                        clip: true
+                        boundsBehavior: Flickable.StopAtBounds
+
+                        TextEdit {
+                            id: fullLogEdit
+                            x: 14
+                            y: 12
+                            width: Math.max(0, parent.width - 28)
+                            readOnly: true
+                            selectByMouse: true
+                            wrapMode: TextEdit.WrapAnywhere
+                            text: pageRoot.logLoading
+                                ? "Loading journal entries..."
+                                : pageRoot.logText
+                            color: pageRoot.logLoading ? Theme.overlay1 : Theme.subtext1
+                            selectionColor: Theme.accent
+                            selectedTextColor: Theme.accentForeground
+                            font.family: Theme.fontFamily
+                            font.pixelSize: Theme.fontSizeXs
+                        }
+                    }
+                }
             }
         }
     }

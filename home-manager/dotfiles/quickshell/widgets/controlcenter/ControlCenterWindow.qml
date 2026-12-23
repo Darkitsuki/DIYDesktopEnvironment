@@ -16,11 +16,15 @@ Scope {
 
     property bool isOpen: false
     property string activeTab: "home"
+    property string activeSubPage: ""
+    property string activeSubPageTitle: ""
+    property var activeSubPageContext: ({})
     property bool searchVisible: false
     property string searchQuery: ""
     property string pendingGroupTitle: ""
 
     signal focusGroupRequested()
+    signal subPageSyncRequested()
 
     readonly property var tabs: [
         {
@@ -59,12 +63,26 @@ Scope {
             icon: "󰤨",
             label: "Network & Bluetooth",
             pageFile: "NetworkBluetoothPage.qml",
-            keywords: "network wifi wi-fi bluetooth hotspot nmtui wireless internet devices",
+            keywords: "network wifi wi-fi bluetooth hotspot nmtui wireless internet devices dns saved ble",
             sections: [
                 {
                     label: "Wi-Fi",
                     groupTitle: "Wi-Fi",
-                    keywords: "wifi wi-fi wireless ssid connect disconnect dns ip gateway mac frequency rate autoconnect metered hidden saved forget nmtui"
+                    keywords: "wifi wi-fi wireless ssid connect disconnect nmtui"
+                },
+                {
+                    label: "Wi-Fi Details & DNS",
+                    groupTitle: "DNS Configuration",
+                    subPage: "wifi-details",
+                    subPageTitle: "Wi-Fi Details & DNS",
+                    keywords: "dns custom dhcp cloudflare google quad9 ip ipv4 gateway mac frequency rate autoconnect metered"
+                },
+                {
+                    label: "Saved Wi-Fi Networks",
+                    groupTitle: "Saved Wi-Fi Networks",
+                    subPage: "saved-wifi",
+                    subPageTitle: "Saved Wi-Fi Networks",
+                    keywords: "saved profiles hidden ssid join forget autoconnect"
                 },
                 {
                     label: "Wi-Fi Hotspot",
@@ -74,7 +92,14 @@ Scope {
                 {
                     label: "Bluetooth",
                     groupTitle: "Bluetooth",
-                    keywords: "bluetooth bt pair trust scan discoverable pairable headphones audio devices"
+                    keywords: "bluetooth bt headphones audio devices power scan"
+                },
+                {
+                    label: "Bluetooth Adapter & Devices",
+                    groupTitle: "Adapter Settings",
+                    subPage: "bluetooth-advanced",
+                    subPageTitle: "Bluetooth Adapter & Devices",
+                    keywords: "bluetooth adapter discoverable pairable unnamed ble hide pair trust remove"
                 }
             ]
         },
@@ -114,12 +139,19 @@ Scope {
             icon: "󰍹",
             label: "Display & Graphics",
             pageFile: "DisplayGraphicsPage.qml",
-            keywords: "display monitor screen brightness backlight ddc hdr gpu nvidia d3cold graphics scale refresh night light",
+            keywords: "display monitor screen brightness backlight ddc hdr gpu nvidia d3cold graphics scale refresh night light rotation vrr resolution",
             sections: [
                 {
                     label: "Connected Displays",
                     groupTitle: "Connected Displays",
-                    keywords: "monitor display screen resolution scale refresh rate hz hdr sdr mode revert"
+                    keywords: "monitor display screen hdr sdr connected"
+                },
+                {
+                    label: "Display Mode & Color",
+                    groupTitle: "Display Mode",
+                    subPage: "display-mode",
+                    subPageTitle: "Display Mode & Color",
+                    keywords: "resolution scale refresh rate hz rotation transform vrr adaptive sync color mode revert"
                 },
                 {
                     label: "Night Light",
@@ -510,10 +542,45 @@ Scope {
         return false;
     }
 
-    function navigateTo(tabId, groupTitle): void {
+    function pushSubPage(subId, subTitle, ctx): void {
+        const cleanId = (subId || "").trim();
+        if (cleanId.length === 0) {
+            root.popSubPage();
+            return;
+        }
+        // Strict depth-2 cap: replaces any current sub-page rather than nesting deeper
+        root.activeSubPage = cleanId;
+        root.activeSubPageTitle = (subTitle || "").trim();
+        root.activeSubPageContext = (ctx && typeof ctx === "object") ? ctx : ({});
+        root.subPageSyncRequested();
+    }
+
+    function popSubPage(): void {
+        if (root.activeSubPage.length === 0
+            && root.activeSubPageTitle.length === 0)
+            return;
+        root.activeSubPage = "";
+        root.activeSubPageTitle = "";
+        root.activeSubPageContext = ({});
+        root.subPageSyncRequested();
+    }
+
+    function navigateTo(tabId, groupTitle, subPage, subPageTitle, subCtx): void {
         const targetTab = root.normalizeTab(tabId);
+        const targetSub = (subPage || "").trim();
         root.pendingGroupTitle = (groupTitle || "").trim();
+        if (targetSub.length > 0) {
+            root.activeSubPage = targetSub;
+            root.activeSubPageTitle = (subPageTitle || "").trim();
+            root.activeSubPageContext = (subCtx && typeof subCtx === "object") ? subCtx : ({});
+        } else {
+            root.activeSubPage = "";
+            root.activeSubPageTitle = "";
+            root.activeSubPageContext = ({});
+        }
+
         if (root.activeTab === targetTab) {
+            root.subPageSyncRequested();
             if (root.pendingGroupTitle.length > 0)
                 root.focusGroupRequested();
         } else {
@@ -531,7 +598,14 @@ Scope {
                     continue;
                 const secHits = root.matchedSectionsForTab(tab, root.searchQuery);
                 if (secHits.length > 0) {
-                    root.navigateTo(tab.id, secHits[0].groupTitle);
+                    const hit = secHits[0];
+                    root.navigateTo(
+                        tab.id,
+                        hit.groupTitle || "",
+                        hit.subPage || "",
+                        hit.subPageTitle || hit.label || "",
+                        {}
+                    );
                     return true;
                 }
                 if (fallbackTab.length === 0)
@@ -539,7 +613,7 @@ Scope {
             }
         }
         if (fallbackTab.length > 0) {
-            root.navigateTo(fallbackTab, "");
+            root.navigateTo(fallbackTab, "", "", "", {});
             return true;
         }
         return false;
@@ -548,6 +622,9 @@ Scope {
     function open(tab): void {
         const requested = (tab || "").trim();
         root.pendingGroupTitle = "";
+        root.activeSubPage = "";
+        root.activeSubPageTitle = "";
+        root.activeSubPageContext = ({});
         root.activeTab = requested.length > 0 ? root.normalizeTab(requested) : "home";
         root.isOpen = true;
     }
@@ -556,6 +633,9 @@ Scope {
         root.searchVisible = false;
         root.searchQuery = "";
         root.pendingGroupTitle = "";
+        root.activeSubPage = "";
+        root.activeSubPageTitle = "";
+        root.activeSubPageContext = ({});
         root.isOpen = false;
     }
 
@@ -614,10 +694,17 @@ Scope {
                             root.searchQuery = "";
                         } else if (win.isCompact && win.drawerOpen) {
                             win.drawerOpen = false;
+                        } else if (root.activeSubPage.length > 0) {
+                            root.popSubPage();
                         } else {
                             root.close();
                         }
                         event.accepted = true;
+                    } else if ((event.modifiers & Qt.AltModifier) && event.key === Qt.Key_Left) {
+                        if (root.activeSubPage.length > 0) {
+                            root.popSubPage();
+                            event.accepted = true;
+                        }
                     } else if ((event.modifiers & Qt.ControlModifier) && event.key === Qt.Key_F) {
                         root.searchVisible = true;
                         if (win.isCompact)
@@ -691,13 +778,99 @@ Scope {
                             }
                         }
 
-                        Text {
+                        // Level-2 Back button (‹) when inside a sub-page
+                        Rectangle {
+                            id: subBackBtn
+                            visible: root.activeSubPage.length > 0
+                            z: 1
+                            anchors.left: parent.left
+                            anchors.leftMargin: win.isCompact ? 50 : 12
+                            anchors.verticalCenter: parent.verticalCenter
+                            implicitWidth: backBtnRow.implicitWidth + 16
+                            implicitHeight: 28
+                            radius: 8
+                            scale: subBackMouse.pressed ? Theme.pressScale : 1.0
+                            color: subBackMouse.containsMouse ? Theme.surfaceHover : Theme.surfaceTranslucent
+                            border.width: Theme.borderWidth
+                            border.color: subBackMouse.containsMouse ? Theme.accent : Theme.glassBorder
+
+                            Behavior on scale { Anim { kind: "spatialFast" } }
+                            Behavior on color { CAnim { kind: "effectsFast" } }
+                            Behavior on border.color { CAnim { kind: "effectsFast" } }
+
+                            Row {
+                                id: backBtnRow
+                                anchors.centerIn: parent
+                                spacing: 4
+
+                                Text {
+                                    text: "‹"
+                                    font.family: Theme.fontFamilySans
+                                    font.pixelSize: 15
+                                    font.weight: Font.DemiBold
+                                    color: subBackMouse.containsMouse ? Theme.accent : Theme.text
+                                }
+
+                                Text {
+                                    text: "Back"
+                                    font.family: Theme.fontFamilySans
+                                    font.pixelSize: Theme.fontSizeSm
+                                    font.weight: Font.Medium
+                                    color: subBackMouse.containsMouse ? Theme.accent : Theme.subtext1
+                                }
+                            }
+
+                            MouseArea {
+                                id: subBackMouse
+                                anchors.fill: parent
+                                hoverEnabled: true
+                                cursorShape: Qt.PointingHandCursor
+                                onClicked: root.popSubPage()
+                            }
+                        }
+
+                        // Level-1 centered title OR Level-2 breadcrumb ([Tab] / [Sub-Page])
+                        Row {
+                            id: headerBreadcrumb
+                            z: 1
                             anchors.centerIn: parent
-                            text: root.activeTabLabel()
-                            font.family: Theme.fontFamilySans
-                            font.pixelSize: 15
-                            font.weight: Font.DemiBold
-                            color: Theme.text
+                            spacing: 6
+
+                            Text {
+                                text: root.activeTabLabel()
+                                font.family: Theme.fontFamilySans
+                                font.pixelSize: root.activeSubPage.length > 0 ? 13 : 15
+                                font.weight: root.activeSubPage.length > 0 ? Font.Medium : Font.DemiBold
+                                color: root.activeSubPage.length > 0
+                                    ? (crumbTabMouse.containsMouse ? Theme.accent : Theme.subtext0)
+                                    : Theme.text
+
+                                MouseArea {
+                                    id: crumbTabMouse
+                                    anchors.fill: parent
+                                    enabled: root.activeSubPage.length > 0
+                                    hoverEnabled: root.activeSubPage.length > 0
+                                    cursorShape: enabled ? Qt.PointingHandCursor : Qt.ArrowCursor
+                                    onClicked: root.popSubPage()
+                                }
+                            }
+
+                            Text {
+                                visible: root.activeSubPage.length > 0
+                                text: "/"
+                                font.family: Theme.fontFamilySans
+                                font.pixelSize: 13
+                                color: Theme.overlay1
+                            }
+
+                            Text {
+                                visible: root.activeSubPage.length > 0
+                                text: root.activeSubPageTitle.length > 0 ? root.activeSubPageTitle : root.activeSubPage
+                                font.family: Theme.fontFamilySans
+                                font.pixelSize: 14
+                                font.weight: Font.DemiBold
+                                color: Theme.text
+                            }
                         }
 
                         Rectangle {
@@ -821,6 +994,31 @@ Scope {
                                     group.pulseHighlight();
                             }
 
+                            function _syncPageItem(pageObj: var, resetScroll: bool): void {
+                                if (!pageObj)
+                                    return;
+                                if ("openSubPage" in pageObj) {
+                                    pageObj.openSubPage = function(subId, subTitle, ctx) {
+                                        root.pushSubPage(subId, subTitle, ctx);
+                                    };
+                                }
+                                if ("closeSubPage" in pageObj) {
+                                    pageObj.closeSubPage = function() {
+                                        root.popSubPage();
+                                    };
+                                }
+                                if ("activeSubPageContext" in pageObj)
+                                    pageObj.activeSubPageContext = root.activeSubPageContext;
+                                if ("activeSubPage" in pageObj)
+                                    pageObj.activeSubPage = root.activeSubPage;
+
+                                if (resetScroll && root.pendingGroupTitle.length === 0) {
+                                    const flick = pageLoader.item as Flickable;
+                                    if (flick)
+                                        flick.contentY = 0;
+                                }
+                            }
+
                             function loadActivePage(): void {
                                 if (!root.isOpen) {
                                     fadeInAnim.stop();
@@ -838,6 +1036,7 @@ Scope {
                             }
 
                             onLoaded: {
+                                pageLoader._syncPageItem(pageLoader.item, false);
                                 fadeInAnim.restart();
                                 if (root.pendingGroupTitle.length > 0)
                                     focusPendingGroupTimer.restart();
@@ -853,6 +1052,14 @@ Scope {
 
                                 function onActiveTabChanged() {
                                     pageLoader.loadActivePage();
+                                }
+
+                                function onSubPageSyncRequested() {
+                                    if (pageLoader.status === Loader.Ready) {
+                                        pageLoader._syncPageItem(pageLoader.item, true);
+                                        if (root.pendingGroupTitle.length > 0)
+                                            focusPendingGroupTimer.restart();
+                                    }
                                 }
 
                                 function onFocusGroupRequested() {
@@ -1165,10 +1372,16 @@ Scope {
                                                         hoverEnabled: true
                                                         cursorShape: Qt.PointingHandCursor
                                                         onClicked: {
-                                                            const topGroup = navItemWrap.sectionHits.length > 0
-                                                                ? navItemWrap.sectionHits[0].groupTitle
-                                                                : "";
-                                                            root.navigateTo(navItemWrap.modelData.id, topGroup);
+                                                            const topHit = navItemWrap.sectionHits.length > 0
+                                                                ? navItemWrap.sectionHits[0]
+                                                                : null;
+                                                            root.navigateTo(
+                                                                navItemWrap.modelData.id,
+                                                                topHit ? (topHit.groupTitle || "") : "",
+                                                                topHit ? (topHit.subPage || "") : "",
+                                                                topHit ? (topHit.subPageTitle || topHit.label || "") : "",
+                                                                {}
+                                                            );
                                                             if (win.isCompact)
                                                                 win.drawerOpen = false;
                                                         }
@@ -1230,7 +1443,13 @@ Scope {
                                                             hoverEnabled: true
                                                             cursorShape: Qt.PointingHandCursor
                                                             onClicked: {
-                                                                root.navigateTo(navItemWrap.modelData.id, subHit.modelData.groupTitle);
+                                                                root.navigateTo(
+                                                                    navItemWrap.modelData.id,
+                                                                    subHit.modelData.groupTitle || "",
+                                                                    subHit.modelData.subPage || "",
+                                                                    subHit.modelData.subPageTitle || subHit.modelData.label || "",
+                                                                    {}
+                                                                );
                                                                 if (win.isCompact)
                                                                     win.drawerOpen = false;
                                                             }

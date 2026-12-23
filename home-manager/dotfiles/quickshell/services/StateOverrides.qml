@@ -298,12 +298,17 @@ QtObject {
         const nextMons = (nextDisplay.monitors && typeof nextDisplay.monitors === "object")
             ? nextDisplay.monitors
             : {};
-        nextMons[name] = {
+        const entry = {
             width: w,
             height: h,
             refreshRate: hz,
             scale: Math.max(0.5, Math.min(4.0, sc))
         };
+        if (spec.transform !== undefined && spec.transform !== null && !isNaN(Number(spec.transform)))
+            entry.transform = Math.max(0, Math.min(7, Math.round(Number(spec.transform))));
+        if (spec.vrr !== undefined && spec.vrr !== null && !isNaN(Number(spec.vrr)))
+            entry.vrr = Math.max(0, Math.min(2, Math.round(Number(spec.vrr))));
+        nextMons[name] = entry;
         nextDisplay.monitors = nextMons;
 
         root.data = {
@@ -592,17 +597,32 @@ QtObject {
         if (name.length === 0 || isNaN(w) || isNaN(h) || isNaN(hzNum) || isNaN(scaleVal) || w <= 0 || h <= 0 || hzNum <= 0)
             return null;
 
-        // Skip redundant dispatch if live monitor already matches saved resolution, Hz, and scale
         const liveW = Number(liveMon.width || 0);
         const liveH = Number(liveMon.height || 0);
         const liveHz = Number(liveMon.refreshRate || 0);
         const liveScale = Number(liveMon.scale || 1);
-        if (liveW === w && liveH === h && Math.abs(liveHz - hzNum) < 0.5 && Math.abs(liveScale - scaleVal) < 0.02)
+        const liveTransform = Math.max(0, Math.min(7, Math.round(Number(liveMon.transform || 0))));
+        const liveVrr = (typeof liveMon.vrr === "number")
+            ? Math.max(0, Math.min(2, Math.round(liveMon.vrr)))
+            : (liveMon.vrr ? 1 : 0);
+
+        const transformVal = (saved.transform !== undefined && saved.transform !== null && !isNaN(Number(saved.transform)))
+            ? Math.max(0, Math.min(7, Math.round(Number(saved.transform))))
+            : liveTransform;
+        const vrrVal = (saved.vrr !== undefined && saved.vrr !== null && !isNaN(Number(saved.vrr)))
+            ? Math.max(0, Math.min(2, Math.round(Number(saved.vrr))))
+            : liveVrr;
+
+        if (liveW === w
+            && liveH === h
+            && Math.abs(liveHz - hzNum) < 0.5
+            && Math.abs(liveScale - scaleVal) < 0.02
+            && liveTransform === transformVal
+            && liveVrr === vrrVal)
             return null;
 
         const modeStr = w + "x" + h + "@" + hzNum.toFixed(2);
         const posStr = Math.round(Number(liveMon.x || 0)) + "x" + Math.round(Number(liveMon.y || 0));
-        const transformVal = Math.max(0, Math.min(7, Math.round(Number(liveMon.transform || 0))));
         const curFmt = String(liveMon.currentFormat || "");
         const bitdepthVal = /(2101010|101010)/.test(curFmt) ? 10 : 8;
         const cmStr = String(liveMon.colorManagementPreset || "srgb").trim() || "srgb";
@@ -612,7 +632,6 @@ QtObject {
         const sdrSat = (liveMon.sdrSaturation !== undefined && !isNaN(Number(liveMon.sdrSaturation)))
             ? Math.max(0.0, Math.min(4.0, Math.round(Number(liveMon.sdrSaturation) * 100) / 100))
             : 1.0;
-        const vrrVal = Boolean(liveMon.vrr) ? 1 : 0;
 
         const outEsc = root._escapeLuaString(name);
         const modeEsc = root._escapeLuaString(modeStr);
