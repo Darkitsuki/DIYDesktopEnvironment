@@ -851,6 +851,7 @@ Flickable {
 
         property string text: ""
         property bool highlighted: false
+        property bool emphasized: false
         property bool danger: false
         property bool armed: false
         property bool activeEnabled: true
@@ -868,6 +869,11 @@ Flickable {
             if (pillBtn.armed)
                 return Theme.red;
             if (pillBtn.highlighted) {
+                if (pillBtn.emphasized) {
+                    return (pillBtn.activeEnabled && pillBtnMouse.containsMouse)
+                        ? Qt.rgba(Theme.accent.r, Theme.accent.g, Theme.accent.b, 0.36)
+                        : Qt.rgba(Theme.accent.r, Theme.accent.g, Theme.accent.b, 0.26);
+                }
                 return (pillBtn.activeEnabled && pillBtnMouse.containsMouse)
                     ? Qt.rgba(Theme.accent.r, Theme.accent.g, Theme.accent.b, 0.28)
                     : Qt.rgba(Theme.accent.r, Theme.accent.g, Theme.accent.b, 0.20);
@@ -883,8 +889,8 @@ Flickable {
                     : "transparent";
             }
             return (pillBtn.activeEnabled && pillBtnMouse.containsMouse)
-                ? Qt.rgba(Theme.surface1.r, Theme.surface1.g, Theme.surface1.b, 0.72)
-                : Qt.rgba(Theme.surface1.r, Theme.surface1.g, Theme.surface1.b, 0.48);
+                ? Qt.rgba(Theme.surface2.r, Theme.surface2.g, Theme.surface2.b, 0.72)
+                : Qt.rgba(Theme.surface2.r, Theme.surface2.g, Theme.surface2.b, 0.50);
         }
 
         Behavior on scale { Anim { kind: "spatialFast" } }
@@ -901,7 +907,7 @@ Flickable {
                 if (pillBtn.armed)
                     return Theme.accentForeground;
                 if (pillBtn.highlighted)
-                    return Theme.accent;
+                    return pillBtn.emphasized ? Theme.text : Theme.accent;
                 if (pillBtn.danger)
                     return Theme.red;
                 return (pillBtn.activeEnabled && pillBtnMouse.containsMouse) ? Theme.text : Theme.subtext1;
@@ -1001,8 +1007,8 @@ Flickable {
             scale: btActMouse.pressed ? Theme.pressScale : 1.0
             color: btRow.devData.connected
                 ? (btActMouse.containsMouse
-                    ? Qt.rgba(Theme.surface1.r, Theme.surface1.g, Theme.surface1.b, 0.72)
-                    : Qt.rgba(Theme.surface1.r, Theme.surface1.g, Theme.surface1.b, 0.48))
+                    ? Qt.rgba(Theme.surface2.r, Theme.surface2.g, Theme.surface2.b, 0.72)
+                    : Qt.rgba(Theme.surface2.r, Theme.surface2.g, Theme.surface2.b, 0.50))
                 : (btActMouse.containsMouse ? Qt.rgba(Theme.accent.r, Theme.accent.g, Theme.accent.b, 0.30) : Qt.rgba(Theme.accent.r, Theme.accent.g, Theme.accent.b, 0.20))
             border.width: 0
             border.color: Theme.glassBorder
@@ -1154,8 +1160,8 @@ Flickable {
                 scale: advActMouse.pressed ? Theme.pressScale : 1.0
                 color: btAdvItem.devData.connected
                     ? (advActMouse.containsMouse
-                        ? Qt.rgba(Theme.surface1.r, Theme.surface1.g, Theme.surface1.b, 0.72)
-                        : Qt.rgba(Theme.surface1.r, Theme.surface1.g, Theme.surface1.b, 0.48))
+                        ? Qt.rgba(Theme.surface2.r, Theme.surface2.g, Theme.surface2.b, 0.72)
+                        : Qt.rgba(Theme.surface2.r, Theme.surface2.g, Theme.surface2.b, 0.50))
                     : (advActMouse.containsMouse ? Qt.rgba(Theme.accent.r, Theme.accent.g, Theme.accent.b, 0.30) : Qt.rgba(Theme.accent.r, Theme.accent.g, Theme.accent.b, 0.20))
                 border.width: 0
                 border.color: Theme.glassBorder
@@ -1343,8 +1349,8 @@ Flickable {
                             radius: 8
                             opacity: NetworkService.wifiScanning ? 0.6 : 1.0
                             color: scanMouse.containsMouse
-                                ? Qt.rgba(Theme.surface1.r, Theme.surface1.g, Theme.surface1.b, 0.72)
-                                : Qt.rgba(Theme.surface1.r, Theme.surface1.g, Theme.surface1.b, 0.48)
+                                ? Qt.rgba(Theme.surface2.r, Theme.surface2.g, Theme.surface2.b, 0.72)
+                                : Qt.rgba(Theme.surface2.r, Theme.surface2.g, Theme.surface2.b, 0.50)
                             border.width: 0
                             border.color: Theme.glassBorder
 
@@ -1373,8 +1379,8 @@ Flickable {
                             implicitHeight: 26
                             radius: 8
                             color: nmtuiMouse.containsMouse
-                                ? Qt.rgba(Theme.surface1.r, Theme.surface1.g, Theme.surface1.b, 0.72)
-                                : Qt.rgba(Theme.surface1.r, Theme.surface1.g, Theme.surface1.b, 0.48)
+                                ? Qt.rgba(Theme.surface2.r, Theme.surface2.g, Theme.surface2.b, 0.72)
+                                : Qt.rgba(Theme.surface2.r, Theme.surface2.g, Theme.surface2.b, 0.50)
                             border.width: 0
                             border.color: Theme.glassBorder
 
@@ -1456,6 +1462,7 @@ Flickable {
                                     visible: wifiItem.modelData.inUse
                                     text: "Details & DNS ›"
                                     highlighted: true
+                                    emphasized: true
                                     onClicked: pageRoot.openSub("wifi-details", "Wi-Fi Details & DNS", {})
                                 }
 
@@ -1467,8 +1474,8 @@ Flickable {
                                     scale: wifiActMouse.pressed ? Theme.pressScale : 1.0
                                     color: wifiItem.modelData.inUse
                                         ? (wifiActMouse.containsMouse
-                                            ? Qt.rgba(Theme.surface1.r, Theme.surface1.g, Theme.surface1.b, 0.72)
-                                            : Qt.rgba(Theme.surface1.r, Theme.surface1.g, Theme.surface1.b, 0.48))
+                                            ? Qt.rgba(Theme.surface2.r, Theme.surface2.g, Theme.surface2.b, 0.72)
+                                            : Qt.rgba(Theme.surface2.r, Theme.surface2.g, Theme.surface2.b, 0.50))
                                         : (wifiActMouse.containsMouse ? Qt.rgba(Theme.accent.r, Theme.accent.g, Theme.accent.b, 0.30) : Qt.rgba(Theme.accent.r, Theme.accent.g, Theme.accent.b, 0.20))
                                     border.width: 0
                                     border.color: Theme.glassBorder
@@ -1652,8 +1659,8 @@ Flickable {
                             implicitHeight: 26
                             radius: 8
                             color: hsRefMouse.containsMouse
-                                ? Qt.rgba(Theme.surface1.r, Theme.surface1.g, Theme.surface1.b, 0.72)
-                                : Qt.rgba(Theme.surface1.r, Theme.surface1.g, Theme.surface1.b, 0.48)
+                                ? Qt.rgba(Theme.surface2.r, Theme.surface2.g, Theme.surface2.b, 0.72)
+                                : Qt.rgba(Theme.surface2.r, Theme.surface2.g, Theme.surface2.b, 0.50)
                             border.width: 0
                             border.color: Theme.glassBorder
 
@@ -1731,8 +1738,8 @@ Flickable {
                             radius: 8
                             opacity: NetworkService.btScanning ? 0.6 : 1.0
                             color: btScanMouse.containsMouse
-                                ? Qt.rgba(Theme.surface1.r, Theme.surface1.g, Theme.surface1.b, 0.72)
-                                : Qt.rgba(Theme.surface1.r, Theme.surface1.g, Theme.surface1.b, 0.48)
+                                ? Qt.rgba(Theme.surface2.r, Theme.surface2.g, Theme.surface2.b, 0.72)
+                                : Qt.rgba(Theme.surface2.r, Theme.surface2.g, Theme.surface2.b, 0.50)
                             border.width: 0
                             border.color: NetworkService.btScanning ? Theme.accent : Theme.glassBorder
 
@@ -3572,8 +3579,8 @@ Flickable {
                             implicitHeight: 26
                             radius: 8
                             color: svRefMouse.containsMouse
-                                ? Qt.rgba(Theme.surface1.r, Theme.surface1.g, Theme.surface1.b, 0.72)
-                                : Qt.rgba(Theme.surface1.r, Theme.surface1.g, Theme.surface1.b, 0.48)
+                                ? Qt.rgba(Theme.surface2.r, Theme.surface2.g, Theme.surface2.b, 0.72)
+                                : Qt.rgba(Theme.surface2.r, Theme.surface2.g, Theme.surface2.b, 0.50)
                             border.width: 0
                             border.color: Theme.glassBorder
 
@@ -3940,8 +3947,8 @@ Flickable {
                             implicitHeight: 26
                             radius: 8
                             color: btAdvRefMouse.containsMouse
-                                ? Qt.rgba(Theme.surface1.r, Theme.surface1.g, Theme.surface1.b, 0.72)
-                                : Qt.rgba(Theme.surface1.r, Theme.surface1.g, Theme.surface1.b, 0.48)
+                                ? Qt.rgba(Theme.surface2.r, Theme.surface2.g, Theme.surface2.b, 0.72)
+                                : Qt.rgba(Theme.surface2.r, Theme.surface2.g, Theme.surface2.b, 0.50)
                             border.width: 0
                             border.color: Theme.glassBorder
 
@@ -3974,8 +3981,8 @@ Flickable {
                             radius: 8
                             opacity: NetworkService.btScanning ? 0.6 : 1.0
                             color: btAdvScanMouse.containsMouse
-                                ? Qt.rgba(Theme.surface1.r, Theme.surface1.g, Theme.surface1.b, 0.72)
-                                : Qt.rgba(Theme.surface1.r, Theme.surface1.g, Theme.surface1.b, 0.48)
+                                ? Qt.rgba(Theme.surface2.r, Theme.surface2.g, Theme.surface2.b, 0.72)
+                                : Qt.rgba(Theme.surface2.r, Theme.surface2.g, Theme.surface2.b, 0.50)
                             border.width: 0
                             border.color: NetworkService.btScanning ? Theme.accent : Theme.glassBorder
 
@@ -4104,7 +4111,7 @@ Flickable {
                                     scale: (applyAliasBtn.canApply && applyAliasMouse.pressed) ? Theme.pressScale : 1.0
                                     color: applyAliasBtn.canApply
                                         ? (applyAliasMouse.containsMouse ? Qt.rgba(Theme.accent.r, Theme.accent.g, Theme.accent.b, 0.30) : Qt.rgba(Theme.accent.r, Theme.accent.g, Theme.accent.b, 0.20))
-                                        : Qt.rgba(Theme.surface1.r, Theme.surface1.g, Theme.surface1.b, 0.48)
+                                        : Qt.rgba(Theme.surface2.r, Theme.surface2.g, Theme.surface2.b, 0.50)
                                     border.width: 0
                                     border.color: Theme.glassBorder
 
@@ -4499,8 +4506,8 @@ Flickable {
                                     scale: hsSaveMouse.pressed ? Theme.pressScale : 1.0
                                     color: NetworkService.hotspotActive
                                         ? (hsSaveMouse.containsMouse
-                                            ? Qt.rgba(Theme.surface1.r, Theme.surface1.g, Theme.surface1.b, 0.72)
-                                            : Qt.rgba(Theme.surface1.r, Theme.surface1.g, Theme.surface1.b, 0.48))
+                                            ? Qt.rgba(Theme.surface2.r, Theme.surface2.g, Theme.surface2.b, 0.72)
+                                            : Qt.rgba(Theme.surface2.r, Theme.surface2.g, Theme.surface2.b, 0.50))
                                         : (hsSaveMouse.containsMouse ? Qt.rgba(Theme.accent.r, Theme.accent.g, Theme.accent.b, 0.30) : Qt.rgba(Theme.accent.r, Theme.accent.g, Theme.accent.b, 0.20))
                                     border.width: 0
                                     border.color: hsSaveMouse.containsMouse ? Theme.accent : Theme.glassBorder
@@ -4584,8 +4591,8 @@ Flickable {
                             implicitHeight: 26
                             radius: 8
                             color: hsSubRefMouse.containsMouse
-                                ? Qt.rgba(Theme.surface1.r, Theme.surface1.g, Theme.surface1.b, 0.72)
-                                : Qt.rgba(Theme.surface1.r, Theme.surface1.g, Theme.surface1.b, 0.48)
+                                ? Qt.rgba(Theme.surface2.r, Theme.surface2.g, Theme.surface2.b, 0.72)
+                                : Qt.rgba(Theme.surface2.r, Theme.surface2.g, Theme.surface2.b, 0.50)
                             border.width: 0
                             border.color: Theme.glassBorder
 

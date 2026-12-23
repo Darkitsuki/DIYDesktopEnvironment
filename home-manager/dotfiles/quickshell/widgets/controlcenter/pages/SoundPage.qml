@@ -63,8 +63,8 @@ Flickable {
                     implicitHeight: 26
                     radius: 8
                     color: refMouse.containsMouse
-                        ? Qt.rgba(Theme.surface1.r, Theme.surface1.g, Theme.surface1.b, 0.72)
-                        : Qt.rgba(Theme.surface1.r, Theme.surface1.g, Theme.surface1.b, 0.48)
+                        ? Qt.rgba(Theme.surface2.r, Theme.surface2.g, Theme.surface2.b, 0.72)
+                        : Qt.rgba(Theme.surface2.r, Theme.surface2.g, Theme.surface2.b, 0.50)
                     border.width: 0
                     border.color: Theme.glassBorder
 
@@ -104,8 +104,8 @@ Flickable {
                     color: AudioService.sinkMuted
                         ? Qt.rgba(Theme.red.r, Theme.red.g, Theme.red.b, 0.18)
                         : (sinkMuteMouse.containsMouse
-                            ? Qt.rgba(Theme.surface1.r, Theme.surface1.g, Theme.surface1.b, 0.72)
-                            : Qt.rgba(Theme.surface1.r, Theme.surface1.g, Theme.surface1.b, 0.48))
+                            ? Qt.rgba(Theme.surface2.r, Theme.surface2.g, Theme.surface2.b, 0.72)
+                            : Qt.rgba(Theme.surface2.r, Theme.surface2.g, Theme.surface2.b, 0.50))
                     border.width: 0
                     border.color: AudioService.sinkMuted ? Theme.red : Theme.glassBorder
 
@@ -226,8 +226,8 @@ Flickable {
                     color: AudioService.sourceMuted
                         ? Qt.rgba(Theme.red.r, Theme.red.g, Theme.red.b, 0.18)
                         : (srcMuteMouse.containsMouse
-                            ? Qt.rgba(Theme.surface1.r, Theme.surface1.g, Theme.surface1.b, 0.72)
-                            : Qt.rgba(Theme.surface1.r, Theme.surface1.g, Theme.surface1.b, 0.48))
+                            ? Qt.rgba(Theme.surface2.r, Theme.surface2.g, Theme.surface2.b, 0.72)
+                            : Qt.rgba(Theme.surface2.r, Theme.surface2.g, Theme.surface2.b, 0.50))
                     border.width: 0
                     border.color: AudioService.sourceMuted ? Theme.red : Theme.glassBorder
 
@@ -374,8 +374,8 @@ Flickable {
                         color: streamRow.isMuted
                             ? Qt.rgba(Theme.red.r, Theme.red.g, Theme.red.b, 0.18)
                             : (streamMuteMouse.containsMouse
-                                ? Qt.rgba(Theme.surface1.r, Theme.surface1.g, Theme.surface1.b, 0.72)
-                                : Qt.rgba(Theme.surface1.r, Theme.surface1.g, Theme.surface1.b, 0.48))
+                                ? Qt.rgba(Theme.surface2.r, Theme.surface2.g, Theme.surface2.b, 0.72)
+                                : Qt.rgba(Theme.surface2.r, Theme.surface2.g, Theme.surface2.b, 0.50))
                         border.width: 0
                         border.color: streamRow.isMuted ? Theme.red : Theme.glassBorder
 

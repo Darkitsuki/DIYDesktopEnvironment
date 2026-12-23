@@ -455,8 +455,8 @@ Flickable {
                     opacity: pageRoot.loading ? 0.6 : 1.0
                     scale: refreshMouse.pressed ? Theme.pressScale : 1.0
                     color: refreshMouse.containsMouse
-                        ? Qt.rgba(Theme.surface1.r, Theme.surface1.g, Theme.surface1.b, 0.72)
-                        : Qt.rgba(Theme.surface1.r, Theme.surface1.g, Theme.surface1.b, 0.48)
+                        ? Qt.rgba(Theme.surface2.r, Theme.surface2.g, Theme.surface2.b, 0.72)
+                        : Qt.rgba(Theme.surface2.r, Theme.surface2.g, Theme.surface2.b, 0.50)
                     border.width: 0
                     border.color: refreshMouse.containsMouse ? Theme.accent : Theme.glassBorder
 
@@ -504,8 +504,8 @@ Flickable {
                         color: catPill.active
                             ? Qt.rgba(Theme.accent.r, Theme.accent.g, Theme.accent.b, 0.18)
                             : (catMouse.containsMouse
-                                ? Qt.rgba(Theme.surface1.r, Theme.surface1.g, Theme.surface1.b, 0.72)
-                                : Qt.rgba(Theme.surface1.r, Theme.surface1.g, Theme.surface1.b, 0.48))
+                                ? Qt.rgba(Theme.surface2.r, Theme.surface2.g, Theme.surface2.b, 0.72)
+                                : Qt.rgba(Theme.surface2.r, Theme.surface2.g, Theme.surface2.b, 0.50))
                         border.width: 0
                         border.color: catPill.active
                             ? Theme.accent

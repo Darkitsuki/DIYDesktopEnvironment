@@ -900,8 +900,8 @@ Flickable {
                                     : Qt.rgba(Theme.red.r, Theme.red.g, Theme.red.b, 0.14);
                             }
                             return actMouse.containsMouse
-                                ? Qt.rgba(Theme.surface1.r, Theme.surface1.g, Theme.surface1.b, 0.72)
-                                : Qt.rgba(Theme.surface1.r, Theme.surface1.g, Theme.surface1.b, 0.48);
+                                ? Qt.rgba(Theme.surface2.r, Theme.surface2.g, Theme.surface2.b, 0.72)
+                                : Qt.rgba(Theme.surface2.r, Theme.surface2.g, Theme.surface2.b, 0.50);
                         }
                         border.width: 0
                         border.color: actRow.isArmed
@@ -973,8 +973,8 @@ Flickable {
                             opacity: pageRoot.idleStatusLoading ? 0.6 : 1.0
                             scale: idleRefMouse.pressed ? Theme.pressScale : 1.0
                             color: idleRefMouse.containsMouse
-                                ? Qt.rgba(Theme.surface1.r, Theme.surface1.g, Theme.surface1.b, 0.72)
-                                : Qt.rgba(Theme.surface1.r, Theme.surface1.g, Theme.surface1.b, 0.48)
+                                ? Qt.rgba(Theme.surface2.r, Theme.surface2.g, Theme.surface2.b, 0.72)
+                                : Qt.rgba(Theme.surface2.r, Theme.surface2.g, Theme.surface2.b, 0.50)
                             border.width: 0
                             border.color: idleRefMouse.containsMouse ? Theme.accent : Theme.glassBorder
 
@@ -1018,7 +1018,7 @@ Flickable {
                                     return applyIdleMouse.containsMouse
                                         ? Qt.rgba(Theme.accent.r, Theme.accent.g, Theme.accent.b, 0.30)
                                         : Qt.rgba(Theme.accent.r, Theme.accent.g, Theme.accent.b, 0.20);
-                                return Qt.rgba(Theme.surface1.r, Theme.surface1.g, Theme.surface1.b, 0.48);
+                                return Qt.rgba(Theme.surface2.r, Theme.surface2.g, Theme.surface2.b, 0.50);
                             }
                             border.width: 0
                             border.color: {

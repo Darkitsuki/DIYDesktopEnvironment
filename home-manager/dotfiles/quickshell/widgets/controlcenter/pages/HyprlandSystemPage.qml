@@ -53,8 +53,8 @@ Flickable {
                     implicitHeight: 26
                     radius: 8
                     color: refMouse.containsMouse
-                        ? Qt.rgba(Theme.surface1.r, Theme.surface1.g, Theme.surface1.b, 0.72)
-                        : Qt.rgba(Theme.surface1.r, Theme.surface1.g, Theme.surface1.b, 0.48)
+                        ? Qt.rgba(Theme.surface2.r, Theme.surface2.g, Theme.surface2.b, 0.72)
+                        : Qt.rgba(Theme.surface2.r, Theme.surface2.g, Theme.surface2.b, 0.50)
                     border.width: 0
                     border.color: Theme.glassBorder
 
@@ -165,7 +165,7 @@ Flickable {
                     scale: (StateOverrides.hasOverrides && resetMouse.pressed) ? Theme.pressScale : 1.0
                     color: (StateOverrides.hasOverrides && resetMouse.containsMouse)
                         ? Qt.rgba(Theme.red.r, Theme.red.g, Theme.red.b, 0.24)
-                        : Qt.rgba(Theme.surface1.r, Theme.surface1.g, Theme.surface1.b, 0.48)
+                        : Qt.rgba(Theme.surface2.r, Theme.surface2.g, Theme.surface2.b, 0.50)
                     border.width: 0
                     border.color: (StateOverrides.hasOverrides && resetMouse.containsMouse)
                         ? Theme.red
@@ -235,8 +235,8 @@ Flickable {
                     opacity: ThemeHyprService.rcloneSyncing ? 0.6 : 1.0
                     scale: syncMouse.pressed ? Theme.pressScale : 1.0
                     color: syncMouse.containsMouse
-                        ? Qt.rgba(Theme.surface1.r, Theme.surface1.g, Theme.surface1.b, 0.72)
-                        : Qt.rgba(Theme.surface1.r, Theme.surface1.g, Theme.surface1.b, 0.48)
+                        ? Qt.rgba(Theme.surface2.r, Theme.surface2.g, Theme.surface2.b, 0.72)
+                        : Qt.rgba(Theme.surface2.r, Theme.surface2.g, Theme.surface2.b, 0.50)
                     border.width: 0
                     border.color: syncMouse.containsMouse ? Theme.accent : Theme.glassBorder
 

@@ -546,8 +546,8 @@ Flickable {
                             radius: 7
                             scale: lockBtnMouse.pressed ? Theme.pressScale : 1.0
                             color: lockBtnMouse.containsMouse
-                                ? Qt.rgba(Theme.surface1.r, Theme.surface1.g, Theme.surface1.b, 0.72)
-                                : Qt.rgba(Theme.surface1.r, Theme.surface1.g, Theme.surface1.b, 0.48)
+                                ? Qt.rgba(Theme.surface2.r, Theme.surface2.g, Theme.surface2.b, 0.72)
+                                : Qt.rgba(Theme.surface2.r, Theme.surface2.g, Theme.surface2.b, 0.50)
                             border.width: 0
                             border.color: lockBtnMouse.containsMouse ? Theme.accent : Theme.glassBorder
 
@@ -584,8 +584,8 @@ Flickable {
                             color: pageRoot.hyprReloaded
                                 ? Qt.rgba(Theme.green.r, Theme.green.g, Theme.green.b, 0.18)
                                 : (reloadBtnMouse.containsMouse
-                                    ? Qt.rgba(Theme.surface1.r, Theme.surface1.g, Theme.surface1.b, 0.72)
-                                    : Qt.rgba(Theme.surface1.r, Theme.surface1.g, Theme.surface1.b, 0.48))
+                                    ? Qt.rgba(Theme.surface2.r, Theme.surface2.g, Theme.surface2.b, 0.72)
+                                    : Qt.rgba(Theme.surface2.r, Theme.surface2.g, Theme.surface2.b, 0.50))
                             border.width: 0
                             border.color: pageRoot.hyprReloaded
                                 ? Theme.green

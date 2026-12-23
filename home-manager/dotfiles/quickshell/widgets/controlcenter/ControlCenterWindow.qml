@@ -772,8 +772,8 @@ Scope {
                             color: win.drawerOpen
                                 ? Qt.rgba(Theme.accent.r, Theme.accent.g, Theme.accent.b, 0.20)
                                 : (drawerToggleMouse.containsMouse
-                                    ? Qt.rgba(Theme.surface1.r, Theme.surface1.g, Theme.surface1.b, 0.72)
-                                    : Qt.rgba(Theme.surface1.r, Theme.surface1.g, Theme.surface1.b, 0.48))
+                                    ? Qt.rgba(Theme.surface2.r, Theme.surface2.g, Theme.surface2.b, 0.72)
+                                    : Qt.rgba(Theme.surface2.r, Theme.surface2.g, Theme.surface2.b, 0.50))
                             border.width: 0
 
                             Behavior on scale { Anim { kind: "spatialFast" } }
@@ -809,8 +809,8 @@ Scope {
                             radius: 8
                             scale: subBackMouse.pressed ? Theme.pressScale : 1.0
                             color: subBackMouse.containsMouse
-                                ? Qt.rgba(Theme.surface1.r, Theme.surface1.g, Theme.surface1.b, 0.72)
-                                : Qt.rgba(Theme.surface1.r, Theme.surface1.g, Theme.surface1.b, 0.48)
+                                ? Qt.rgba(Theme.surface2.r, Theme.surface2.g, Theme.surface2.b, 0.72)
+                                : Qt.rgba(Theme.surface2.r, Theme.surface2.g, Theme.surface2.b, 0.50)
                             border.width: 0
 
                             Behavior on scale { Anim { kind: "spatialFast" } }
@@ -902,8 +902,8 @@ Scope {
                             radius: 14
                             scale: closeMouse.pressed ? Theme.pressScale : 1.0
                             color: closeMouse.containsMouse
-                                ? Qt.rgba(Theme.surface1.r, Theme.surface1.g, Theme.surface1.b, 0.72)
-                                : Qt.rgba(Theme.surface1.r, Theme.surface1.g, Theme.surface1.b, 0.48)
+                                ? Qt.rgba(Theme.surface2.r, Theme.surface2.g, Theme.surface2.b, 0.72)
+                                : Qt.rgba(Theme.surface2.r, Theme.surface2.g, Theme.surface2.b, 0.50)
                             border.width: 0
 
                             Behavior on scale { Anim { kind: "spatialFast" } }

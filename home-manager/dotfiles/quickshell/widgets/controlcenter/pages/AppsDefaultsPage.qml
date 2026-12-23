@@ -530,8 +530,8 @@ Flickable {
                             opacity: pageRoot.defaultsLoading ? 0.6 : 1.0
                             scale: defRefMouse.pressed ? Theme.pressScale : 1.0
                             color: defRefMouse.containsMouse
-                                ? Qt.rgba(Theme.surface1.r, Theme.surface1.g, Theme.surface1.b, 0.72)
-                                : Qt.rgba(Theme.surface1.r, Theme.surface1.g, Theme.surface1.b, 0.48)
+                                ? Qt.rgba(Theme.surface2.r, Theme.surface2.g, Theme.surface2.b, 0.72)
+                                : Qt.rgba(Theme.surface2.r, Theme.surface2.g, Theme.surface2.b, 0.50)
                             border.width: 0
                             border.color: defRefMouse.containsMouse ? Theme.accent : Theme.glassBorder
 
@@ -603,8 +603,8 @@ Flickable {
                                     color: roleDelegate.isExpanded
                                         ? Qt.rgba(Theme.accent.r, Theme.accent.g, Theme.accent.b, 0.18)
                                         : (changeMouse.containsMouse
-                                            ? Qt.rgba(Theme.surface1.r, Theme.surface1.g, Theme.surface1.b, 0.72)
-                                            : Qt.rgba(Theme.surface1.r, Theme.surface1.g, Theme.surface1.b, 0.48))
+                                            ? Qt.rgba(Theme.surface2.r, Theme.surface2.g, Theme.surface2.b, 0.72)
+                                            : Qt.rgba(Theme.surface2.r, Theme.surface2.g, Theme.surface2.b, 0.50))
                                     border.width: 0
                                     border.color: (roleDelegate.isExpanded || changeMouse.containsMouse)
                                         ? Theme.accent
@@ -765,8 +765,8 @@ Flickable {
                             opacity: pageRoot.updatesChecking ? 0.6 : 1.0
                             scale: chkBtnMouse.pressed ? Theme.pressScale : 1.0
                             color: chkBtnMouse.containsMouse
-                                ? Qt.rgba(Theme.surface1.r, Theme.surface1.g, Theme.surface1.b, 0.72)
-                                : Qt.rgba(Theme.surface1.r, Theme.surface1.g, Theme.surface1.b, 0.48)
+                                ? Qt.rgba(Theme.surface2.r, Theme.surface2.g, Theme.surface2.b, 0.72)
+                                : Qt.rgba(Theme.surface2.r, Theme.surface2.g, Theme.surface2.b, 0.50)
                             border.width: 0
                             border.color: chkBtnMouse.containsMouse ? Theme.accent : Theme.glassBorder
 
