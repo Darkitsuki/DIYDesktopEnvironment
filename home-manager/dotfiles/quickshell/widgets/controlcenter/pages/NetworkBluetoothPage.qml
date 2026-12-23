@@ -27,7 +27,7 @@ Flickable {
     // Level-2 Saved Wi-Fi filter
     property string savedWifiFilter: ""
 
-    // Level-2 Custom DNS & IPv4 state
+    // Level-2 Custom DNS, IPv4 & IPv6 state
     property string dnsMode: "auto"
     property string dnsDraft: ""
     property string dnsValidationError: ""
@@ -35,12 +35,26 @@ Flickable {
     property string ipv4AddressDraft: ""
     property string ipv4GatewayDraft: ""
     property string ipv4ValidationError: ""
+    property string ipv6ModeDraft: "auto"
+    property string ipv6AddressDraft: ""
+    property string ipv6GatewayDraft: ""
+    property string ipv6ValidationError: ""
+    property string ipv6DnsMode: "auto"
+    property string ipv6DnsDraft: ""
+    property string ipv6DnsValidationError: ""
     readonly property var dnsPresets: [
         { id: "auto", label: "Auto (DHCP)", servers: "", ignoreAuto: false },
         { id: "cloudflare", label: "Cloudflare 1.1.1.1", servers: "1.1.1.1, 1.0.0.1", ignoreAuto: true },
         { id: "google", label: "Google 8.8.8.8", servers: "8.8.8.8, 8.8.4.4", ignoreAuto: true },
         { id: "quad9", label: "Quad9 9.9.9.9", servers: "9.9.9.9, 149.112.112.112", ignoreAuto: true },
         { id: "custom", label: "Custom", servers: "", ignoreAuto: true }
+    ]
+    readonly property var ipv6DnsPresets: [
+        { id: "auto", label: "Auto", servers: "" },
+        { id: "cloudflare", label: "Cloudflare", servers: "2606:4700:4700::1111, 2606:4700:4700::1001" },
+        { id: "google", label: "Google", servers: "2001:4860:4860::8888, 2001:4860:4860::8844" },
+        { id: "quad9", label: "Quad9", servers: "2620:fe::fe, 2620:fe::9" },
+        { id: "custom", label: "Custom", servers: "" }
     ]
 
     // Level-2 Hotspot Settings form state (ephemeral; passphrase cleared on exit)
@@ -70,8 +84,51 @@ Flickable {
     // Copy capability & feedback
     property bool hasWlCopy: false
     property bool ipCopied: false
+    property bool ip6Copied: false
     property bool pskCopied: false
     property string copiedClientIp: ""
+
+    readonly property int sameSsidApCount: (NetworkService.activeWifiSameSsidAps
+        && typeof NetworkService.activeWifiSameSsidAps.length === "number")
+        ? NetworkService.activeWifiSameSsidAps.length
+        : 0
+
+    readonly property bool has5GhzAp: {
+        const list = NetworkService.activeWifiSameSsidAps;
+        if (!list || typeof list.length !== "number")
+            return false;
+        for (let i = 0; i < list.length; i++) {
+            if (list[i] && list[i].bandLabel === "5 GHz")
+                return true;
+        }
+        return false;
+    }
+
+    readonly property bool has24GhzAp: {
+        const list = NetworkService.activeWifiSameSsidAps;
+        if (!list || typeof list.length !== "number")
+            return false;
+        for (let i = 0; i < list.length; i++) {
+            if (list[i] && list[i].bandLabel === "2.4 GHz")
+                return true;
+        }
+        return false;
+    }
+
+    readonly property bool has6GhzAp: {
+        const list = NetworkService.activeWifiSameSsidAps;
+        if (!list || typeof list.length !== "number")
+            return false;
+        for (let i = 0; i < list.length; i++) {
+            if (list[i] && list[i].bandLabel === "6 GHz")
+                return true;
+        }
+        return false;
+    }
+
+    readonly property bool hasMultiBandAps: (pageRoot.has5GhzAp && pageRoot.has24GhzAp)
+        || (pageRoot.has5GhzAp && pageRoot.has6GhzAp)
+        || (pageRoot.has24GhzAp && pageRoot.has6GhzAp)
 
     readonly property var visibleWifiNetworks: {
         const list = NetworkService.wifiNetworks || [];
@@ -134,6 +191,8 @@ Flickable {
             NetworkService.refreshActiveWifiDetails();
             pageRoot.syncDnsFromDetails();
             pageRoot.syncIpv4FromDetails();
+            pageRoot.syncIpv6FromDetails();
+            pageRoot.syncIpv6DnsFromDetails();
         } else if (pageRoot.activeSubPage === "hotspot-config") {
             pageRoot.enterHotspotConfig();
         } else if (pageRoot.activeSubPage === "bluetooth-advanced") {
@@ -152,6 +211,9 @@ Flickable {
             NetworkService.clearWifiPassword();
             pageRoot.dnsValidationError = "";
             pageRoot.ipv4ValidationError = "";
+            pageRoot.ipv6ValidationError = "";
+            pageRoot.ipv6DnsValidationError = "";
+            NetworkService.wifiBandNotice = "";
         }
         if (pageRoot.activeSubPage !== "hotspot-config") {
             NetworkService.clearHotspotPassword();
@@ -171,6 +233,8 @@ Flickable {
             NetworkService.refreshActiveWifiDetails();
             pageRoot.syncDnsFromDetails();
             pageRoot.syncIpv4FromDetails();
+            pageRoot.syncIpv6FromDetails();
+            pageRoot.syncIpv6DnsFromDetails();
         } else if (pageRoot.activeSubPage === "saved-wifi") {
             NetworkService.refreshSavedWifi();
         } else if (pageRoot.activeSubPage === "hotspot-config") {
@@ -185,6 +249,8 @@ Flickable {
         function onWifiActiveDetailsChanged() {
             pageRoot.syncDnsFromDetails();
             pageRoot.syncIpv4FromDetails();
+            pageRoot.syncIpv6FromDetails();
+            pageRoot.syncIpv6DnsFromDetails();
         }
         function onNetConnectionChanged() {
             NetworkService.clearWifiPassword();
@@ -439,6 +505,115 @@ Flickable {
         );
     }
 
+    function syncIpv6FromDetails(): void {
+        const m = String(NetworkService.activeWifiIpv6Method || "auto").toLowerCase();
+        if (m === "manual")
+            pageRoot.ipv6ModeDraft = "manual";
+        else if (m === "disabled" || m === "ignore")
+            pageRoot.ipv6ModeDraft = "disabled";
+        else
+            pageRoot.ipv6ModeDraft = "auto";
+
+        if (pageRoot.ipv6ModeDraft === "manual") {
+            const addrList = String(NetworkService.activeWifiIpv6ManualAddr || "").split(",");
+            pageRoot.ipv6AddressDraft = addrList.length > 0 ? addrList[0].trim() : "";
+            pageRoot.ipv6GatewayDraft = String(NetworkService.activeWifiIpv6ManualGw || "").trim();
+        } else {
+            pageRoot.ipv6AddressDraft = String(NetworkService.activeWifiIpv6Address || "").trim();
+            pageRoot.ipv6GatewayDraft = String(NetworkService.activeWifiIpv6Gateway || "").trim();
+        }
+    }
+
+    function syncIpv6DnsFromDetails(): void {
+        const raw = String(NetworkService.activeWifiIpv6ConfigDns || "").trim();
+        const ignoreAuto = Boolean(NetworkService.activeWifiIpv6IgnoreAutoDns);
+        if (!ignoreAuto && raw.length === 0) {
+            pageRoot.ipv6DnsMode = "auto";
+            pageRoot.ipv6DnsDraft = "";
+            return;
+        }
+        const norm = raw.toLowerCase().replace(/\s+/g, "").replace(/,+/g, ",");
+        pageRoot.ipv6DnsDraft = raw;
+        if (norm === "2606:4700:4700::1111,2606:4700:4700::1001" || norm === "2606:4700:4700::1111")
+            pageRoot.ipv6DnsMode = "cloudflare";
+        else if (norm === "2001:4860:4860::8888,2001:4860:4860::8844" || norm === "2001:4860:4860::8888")
+            pageRoot.ipv6DnsMode = "google";
+        else if (norm === "2620:fe::fe,2620:fe::9" || norm === "2620:fe::fe")
+            pageRoot.ipv6DnsMode = "quad9";
+        else
+            pageRoot.ipv6DnsMode = "custom";
+    }
+
+    function applyIpv6Mode(mode: string): void {
+        if (NetworkService.netType !== "wifi" || NetworkService.netConnection.length === 0)
+            return;
+        const cleanMode = String(mode || "").trim().toLowerCase();
+        pageRoot.ipv6ValidationError = "";
+        pageRoot.ipv6ModeDraft = cleanMode;
+        if (cleanMode === "auto" || cleanMode === "disabled") {
+            if (NetworkService.activeWifiIpv6Method !== cleanMode) {
+                NetworkService.setWifiIpv6Config(pageRoot.activeWifiTargetId(), cleanMode, "", "");
+            }
+        } else if (cleanMode === "manual") {
+            if (pageRoot.ipv6AddressDraft.trim().length === 0)
+                pageRoot.ipv6AddressDraft = NetworkService.activeWifiIpv6ManualAddr || NetworkService.activeWifiIpv6Address || "";
+            if (pageRoot.ipv6GatewayDraft.trim().length === 0)
+                pageRoot.ipv6GatewayDraft = NetworkService.activeWifiIpv6ManualGw || NetworkService.activeWifiIpv6Gateway || "";
+        }
+    }
+
+    function applyManualIpv6(): void {
+        if (NetworkService.netType !== "wifi" || NetworkService.netConnection.length === 0)
+            return;
+        const cidr = pageRoot.ipv6AddressDraft.trim();
+        const gw = pageRoot.ipv6GatewayDraft.trim();
+        if (!NetworkService.isValidIpv6Cidr(cidr)) {
+            pageRoot.ipv6ValidationError = "Enter a valid IPv6/CIDR address (e.g. 2001:db8::10/64).";
+            return;
+        }
+        if (gw.length > 0 && !NetworkService.isValidIpv6(gw)) {
+            pageRoot.ipv6ValidationError = "Enter a valid IPv6 gateway address (e.g. 2001:db8::1).";
+            return;
+        }
+        pageRoot.ipv6ValidationError = "";
+        NetworkService.setWifiIpv6Config(pageRoot.activeWifiTargetId(), "manual", cidr, gw);
+    }
+
+    function applyIpv6DnsPreset(preset: var): void {
+        if (!preset || NetworkService.netType !== "wifi" || NetworkService.netConnection.length === 0)
+            return;
+        pageRoot.ipv6DnsValidationError = "";
+        pageRoot.ipv6DnsMode = preset.id;
+        if (preset.id === "custom") {
+            if (pageRoot.ipv6DnsDraft.trim().length === 0 && NetworkService.activeWifiIpv6Dns.length > 0)
+                pageRoot.ipv6DnsDraft = NetworkService.activeWifiIpv6Dns;
+            return;
+        }
+        pageRoot.ipv6DnsDraft = preset.servers;
+        NetworkService.setWifiIpv6Dns(pageRoot.activeWifiTargetId(), preset.servers);
+    }
+
+    function applyCustomIpv6Dns(): void {
+        if (NetworkService.netType !== "wifi" || NetworkService.netConnection.length === 0)
+            return;
+        const tokens = pageRoot.ipv6DnsDraft.trim().split(/[,\s]+/).filter(function(t) { return t.length > 0; });
+        if (tokens.length === 0) {
+            pageRoot.ipv6DnsValidationError = "";
+            pageRoot.ipv6DnsMode = "auto";
+            NetworkService.setWifiIpv6Dns(pageRoot.activeWifiTargetId(), "");
+            return;
+        }
+        for (let i = 0; i < tokens.length; i++) {
+            if (!NetworkService.isValidIpv6(tokens[i])) {
+                pageRoot.ipv6DnsValidationError = "Invalid IPv6 address: " + tokens[i];
+                return;
+            }
+        }
+        pageRoot.ipv6DnsValidationError = "";
+        pageRoot.ipv6DnsMode = "custom";
+        NetworkService.setWifiIpv6Dns(pageRoot.activeWifiTargetId(), tokens.join(","));
+    }
+
     function copyIpAddress(ip): void {
         const clean = (ip || "").trim();
         if (!pageRoot.hasWlCopy || clean.length === 0)
@@ -446,6 +621,15 @@ Flickable {
         Quickshell.execDetached(["wl-copy", "--", clean]);
         pageRoot.ipCopied = true;
         ipCopiedTimer.restart();
+    }
+
+    function copyIpv6Address(ip: string): void {
+        const clean = String(ip || "").trim();
+        if (!pageRoot.hasWlCopy || clean.length === 0)
+            return;
+        Quickshell.execDetached(["wl-copy", "--", clean]);
+        pageRoot.ip6Copied = true;
+        ip6CopiedTimer.restart();
     }
 
     function copyWifiPassword(): void {
@@ -536,6 +720,13 @@ Flickable {
         interval: 2000
         repeat: false
         onTriggered: pageRoot.ipCopied = false
+    }
+
+    Timer {
+        id: ip6CopiedTimer
+        interval: 2000
+        repeat: false
+        onTriggered: pageRoot.ip6Copied = false
     }
 
     Timer {
@@ -656,9 +847,9 @@ Flickable {
             color: Theme.subtext0
         }
 
-        Item { Layout.fillWidth: true }
-
         Text {
+            Layout.fillWidth: true
+            horizontalAlignment: Text.AlignRight
             elide: Text.ElideRight
             text: kvRoot.value.length > 0 ? kvRoot.value : "—"
             font.family: Theme.fontFamily
@@ -1592,6 +1783,30 @@ Flickable {
                         }
                     }
 
+                    PrefRow {
+                        visible: NetworkService.netType === "wifi" && NetworkService.netConnection.length > 0
+                        showDivider: true
+                        icon: "󰖟"
+                        iconColor: NetworkService.activeWifiIpv6Address.length > 0 ? Theme.accent : Theme.subtext0
+                        title: "IPv6 Address"
+                        subtitle: {
+                            if (NetworkService.wifiDetailsLoading)
+                                return "Loading...";
+                            if (NetworkService.activeWifiIpv6Method === "disabled")
+                                return "Disabled";
+                            if (NetworkService.activeWifiIpv6Address.length > 0)
+                                return NetworkService.activeWifiIpv6Address;
+                            return "Not assigned";
+                        }
+
+                        CompactPillBtn {
+                            visible: pageRoot.hasWlCopy && NetworkService.activeWifiIpv6AddressClean.length > 0
+                            text: pageRoot.ip6Copied ? "󰄬 Copied" : "Copy"
+                            highlighted: pageRoot.ip6Copied
+                            onClicked: pageRoot.copyIpv6Address(NetworkService.activeWifiIpv6AddressClean)
+                        }
+                    }
+
                     Rectangle {
                         visible: NetworkService.netType === "wifi" && NetworkService.netConnection.length > 0
                         Layout.fillWidth: true
@@ -1624,6 +1839,18 @@ Flickable {
                             DetailKvRow {
                                 label: "Current DNS"
                                 value: NetworkService.wifiActiveDetails.dns
+                            }
+
+                            DetailKvRow {
+                                visible: NetworkService.activeWifiIpv6Gateway.length > 0
+                                label: "IPv6 Gateway"
+                                value: NetworkService.activeWifiIpv6Gateway
+                            }
+
+                            DetailKvRow {
+                                visible: NetworkService.activeWifiIpv6Dns.length > 0
+                                label: "IPv6 DNS"
+                                value: NetworkService.activeWifiIpv6Dns
                             }
 
                             DetailKvRow {
@@ -1779,6 +2006,328 @@ Flickable {
                             armed: pageRoot.armedForgetWifi === NetworkService.netConnection
                             activeEnabled: !NetworkService.wifiBusy && NetworkService.netConnection.length > 0
                             onClicked: pageRoot.armOrForgetWifi(NetworkService.netConnection)
+                        }
+                    }
+                }
+
+                // Wi-Fi Band Lock, Soft Band Preference & Same-SSID AP Steering
+                PrefGroup {
+                    visible: NetworkService.netType === "wifi" && NetworkService.netConnection.length > 0
+                    title: "Wi-Fi Band & Steering"
+                    description: "Lock a frequency band or softly steer between access points sharing this SSID."
+
+                    headerAction: [
+                        Rectangle {
+                            implicitWidth: apScanLbl.implicitWidth + 18
+                            implicitHeight: 26
+                            radius: 8
+                            opacity: NetworkService.wifiDetailsLoading ? 0.6 : 1.0
+                            color: apScanMouse.containsMouse ? Theme.surfaceHover : Theme.surfaceElevated
+                            border.width: Theme.borderWidth
+                            border.color: Theme.glassBorder
+
+                            Text {
+                                id: apScanLbl
+                                anchors.centerIn: parent
+                                text: NetworkService.wifiDetailsLoading ? "Scanning..." : "󰑐 Rescan APs"
+                                font.family: Theme.fontFamily
+                                font.pixelSize: Theme.fontSizeXs
+                                color: Theme.subtext1
+                            }
+
+                            MouseArea {
+                                id: apScanMouse
+                                anchors.fill: parent
+                                enabled: !NetworkService.wifiDetailsLoading && !NetworkService.wifiBusy
+                                hoverEnabled: true
+                                cursorShape: enabled ? Qt.PointingHandCursor : Qt.ArrowCursor
+                                onClicked: NetworkService.rescanActiveWifiDetails()
+                            }
+                        }
+                    ]
+
+                    PrefRow {
+                        stackOnCompact: true
+                        icon: "󰖩"
+                        iconColor: NetworkService.activeWifiBand.length > 0 ? Theme.accent : Theme.subtext1
+                        title: "Band Lock"
+                        subtitle: {
+                            if (NetworkService.activeWifiBand === "a")
+                                return "Locked to 5 GHz only (restricts roaming to 5 GHz)";
+                            if (NetworkService.activeWifiBand === "bg")
+                                return "Locked to 2.4 GHz only (restricts roaming to 2.4 GHz)";
+                            return "Auto (all bands allowed); locking restricts roaming to one band only";
+                        }
+
+                        CompactPillBtn {
+                            text: "Auto"
+                            highlighted: NetworkService.activeWifiBand === ""
+                            activeEnabled: !NetworkService.wifiBusy
+                            onClicked: NetworkService.setWifiBandLock(pageRoot.activeWifiTargetId(), "")
+                        }
+
+                        CompactPillBtn {
+                            text: "Lock 5 GHz"
+                            highlighted: NetworkService.activeWifiBand === "a"
+                            activeEnabled: !NetworkService.wifiBusy
+                            onClicked: NetworkService.setWifiBandLock(pageRoot.activeWifiTargetId(), "a")
+                        }
+
+                        CompactPillBtn {
+                            text: "Lock 2.4 GHz"
+                            highlighted: NetworkService.activeWifiBand === "bg"
+                            activeEnabled: !NetworkService.wifiBusy
+                            onClicked: NetworkService.setWifiBandLock(pageRoot.activeWifiTargetId(), "bg")
+                        }
+                    }
+
+                    PrefRow {
+                        showDivider: true
+                        stackOnCompact: true
+                        icon: "󰒢"
+                        iconColor: Theme.subtext1
+                        title: "Prefer Band (Soft Switch)"
+                        subtitle: pageRoot.hasMultiBandAps
+                            ? "Switch to the strongest AP on a band without hard-locking the profile"
+                            : "Connect to the strongest detected AP on a band (allows fallback roaming)"
+
+                        CompactPillBtn {
+                            text: "Prefer 5 GHz"
+                            activeEnabled: !NetworkService.wifiBusy && pageRoot.has5GhzAp
+                            onClicked: NetworkService.preferWifiBand(pageRoot.activeWifiTargetId(), "5 GHz")
+                        }
+
+                        CompactPillBtn {
+                            text: "Prefer 2.4 GHz"
+                            activeEnabled: !NetworkService.wifiBusy && pageRoot.has24GhzAp
+                            onClicked: NetworkService.preferWifiBand(pageRoot.activeWifiTargetId(), "2.4 GHz")
+                        }
+                    }
+
+                    Rectangle {
+                        visible: NetworkService.wifiBandNotice.length > 0
+                        Layout.fillWidth: true
+                        implicitHeight: bandNoticeRow.implicitHeight + 16
+                        color: "transparent"
+
+                        Rectangle {
+                            anchors.top: parent.top
+                            anchors.left: parent.left
+                            anchors.right: parent.right
+                            height: 1
+                            color: Theme.glassBorder
+                        }
+
+                        RowLayout {
+                            id: bandNoticeRow
+                            anchors.left: parent.left
+                            anchors.right: parent.right
+                            anchors.verticalCenter: parent.verticalCenter
+                            anchors.leftMargin: 16
+                            anchors.rightMargin: 14
+                            spacing: Theme.spaceSm
+
+                            Text {
+                                Layout.fillWidth: true
+                                wrapMode: Text.WordWrap
+                                text: NetworkService.wifiBandNotice
+                                font.family: Theme.fontFamilySans
+                                font.pixelSize: Theme.fontSizeXs
+                                color: Theme.accent
+                            }
+
+                            Text {
+                                text: "✕"
+                                font.family: Theme.fontFamilySans
+                                font.pixelSize: Theme.fontSizeXs
+                                color: Theme.subtext0
+
+                                MouseArea {
+                                    anchors.fill: parent
+                                    cursorShape: Qt.PointingHandCursor
+                                    onClicked: NetworkService.wifiBandNotice = ""
+                                }
+                            }
+                        }
+                    }
+
+                    Rectangle {
+                        visible: pageRoot.sameSsidApCount > 1 || NetworkService.activeWifiPinnedBssid.length > 0
+                        Layout.fillWidth: true
+                        implicitHeight: apListCol.implicitHeight + 24
+                        color: "transparent"
+
+                        Rectangle {
+                            anchors.top: parent.top
+                            anchors.left: parent.left
+                            anchors.right: parent.right
+                            height: 1
+                            color: Theme.glassBorder
+                        }
+
+                        ColumnLayout {
+                            id: apListCol
+                            anchors.left: parent.left
+                            anchors.right: parent.right
+                            anchors.top: parent.top
+                            anchors.leftMargin: 16
+                            anchors.rightMargin: 16
+                            anchors.topMargin: 12
+                            spacing: 8
+
+                            RowLayout {
+                                Layout.fillWidth: true
+                                spacing: Theme.spaceSm
+
+                                Text {
+                                    text: "Detected APs for this SSID (" + pageRoot.sameSsidApCount + ")"
+                                    font.family: Theme.fontFamilySans
+                                    font.pixelSize: Theme.fontSizeXs
+                                    font.weight: Font.DemiBold
+                                    color: Theme.subtext1
+                                }
+
+                                Item { Layout.fillWidth: true }
+
+                                CompactPillBtn {
+                                    visible: NetworkService.activeWifiPinnedBssid.length > 0
+                                    text: "Unpin " + NetworkService.activeWifiPinnedBssid
+                                    highlighted: true
+                                    activeEnabled: !NetworkService.wifiBusy
+                                    onClicked: NetworkService.setWifiPinnedBssid(pageRoot.activeWifiTargetId(), "")
+                                }
+                            }
+
+                            Repeater {
+                                model: NetworkService.activeWifiSameSsidAps
+
+                                delegate: Rectangle {
+                                    id: apItem
+                                    required property var modelData
+                                    readonly property bool isPinned: NetworkService.activeWifiPinnedBssid.length > 0
+                                        && NetworkService.activeWifiPinnedBssid === String(apItem.modelData.bssid || "").toUpperCase()
+
+                                    Layout.fillWidth: true
+                                    implicitHeight: apRowLayout.implicitHeight + 14
+                                    radius: 8
+                                    color: apItem.modelData.inUse
+                                        ? Qt.rgba(Theme.accent.r, Theme.accent.g, Theme.accent.b, 0.10)
+                                        : Theme.surfaceElevated
+                                    border.width: Theme.borderWidth
+                                    border.color: apItem.modelData.inUse
+                                        ? Qt.rgba(Theme.accent.r, Theme.accent.g, Theme.accent.b, 0.45)
+                                        : Theme.glassBorder
+
+                                    RowLayout {
+                                        id: apRowLayout
+                                        anchors.left: parent.left
+                                        anchors.right: parent.right
+                                        anchors.verticalCenter: parent.verticalCenter
+                                        anchors.leftMargin: 10
+                                        anchors.rightMargin: 10
+                                        spacing: Theme.spaceSm
+
+                                        Rectangle {
+                                            visible: String(apItem.modelData.bandLabel || "").length > 0
+                                            implicitWidth: apBandLbl.implicitWidth + 10
+                                            implicitHeight: 20
+                                            radius: Theme.radiusPill
+                                            color: apItem.modelData.bandLabel === "5 GHz" || apItem.modelData.bandLabel === "6 GHz"
+                                                ? Qt.rgba(Theme.accent.r, Theme.accent.g, Theme.accent.b, 0.18)
+                                                : Theme.surfaceHover
+                                            border.width: Theme.borderWidth
+                                            border.color: apItem.modelData.bandLabel === "5 GHz" || apItem.modelData.bandLabel === "6 GHz"
+                                                ? Qt.rgba(Theme.accent.r, Theme.accent.g, Theme.accent.b, 0.45)
+                                                : Theme.glassBorder
+
+                                            Text {
+                                                id: apBandLbl
+                                                anchors.centerIn: parent
+                                                text: String(apItem.modelData.bandLabel || "")
+                                                font.family: Theme.fontFamilySans
+                                                font.pixelSize: Theme.fontSizeXs
+                                                font.weight: Font.DemiBold
+                                                color: apItem.modelData.bandLabel === "5 GHz" || apItem.modelData.bandLabel === "6 GHz"
+                                                    ? Theme.accent
+                                                    : Theme.subtext1
+                                            }
+                                        }
+
+                                        ColumnLayout {
+                                            Layout.fillWidth: true
+                                            spacing: 1
+
+                                            RowLayout {
+                                                Layout.fillWidth: true
+                                                spacing: 6
+
+                                                Text {
+                                                    elide: Text.ElideRight
+                                                    text: String(apItem.modelData.bssid || "")
+                                                    font.family: Theme.fontFamily
+                                                    font.pixelSize: Theme.fontSizeXs
+                                                    font.weight: Font.Medium
+                                                    color: Theme.text
+                                                }
+
+                                                Rectangle {
+                                                    visible: Boolean(apItem.modelData.inUse)
+                                                    implicitWidth: apActBadgeLbl.implicitWidth + 10
+                                                    implicitHeight: 18
+                                                    radius: Theme.radiusPill
+                                                    color: Qt.rgba(Theme.green.r, Theme.green.g, Theme.green.b, 0.16)
+                                                    border.width: Theme.borderWidth
+                                                    border.color: Qt.rgba(Theme.green.r, Theme.green.g, Theme.green.b, 0.5)
+
+                                                    Text {
+                                                        id: apActBadgeLbl
+                                                        anchors.centerIn: parent
+                                                        text: "Active"
+                                                        font.family: Theme.fontFamilySans
+                                                        font.pixelSize: 10
+                                                        font.weight: Font.DemiBold
+                                                        color: Theme.green
+                                                    }
+                                                }
+                                            }
+
+                                            Text {
+                                                Layout.fillWidth: true
+                                                elide: Text.ElideRight
+                                                text: {
+                                                    const parts = [];
+                                                    if (apItem.modelData.channel > 0)
+                                                        parts.push("Ch " + apItem.modelData.channel);
+                                                    if (String(apItem.modelData.freq || "").length > 0)
+                                                        parts.push(String(apItem.modelData.freq));
+                                                    return parts.join(" · ");
+                                                }
+                                                font.family: Theme.fontFamilySans
+                                                font.pixelSize: Theme.fontSizeXs
+                                                color: Theme.subtext0
+                                            }
+                                        }
+
+                                        Text {
+                                            text: apItem.modelData.signal + "%"
+                                            font.family: Theme.fontFamily
+                                            font.pixelSize: Theme.fontSizeXs
+                                            font.weight: Font.DemiBold
+                                            color: apItem.modelData.signal >= 60 ? Theme.green : (apItem.modelData.signal >= 35 ? Theme.subtext1 : Theme.subtext0)
+                                        }
+
+                                        CompactPillBtn {
+                                            text: apItem.isPinned ? "Unpin" : "Pin"
+                                            highlighted: apItem.isPinned
+                                            activeEnabled: !NetworkService.wifiBusy
+                                            onClicked: NetworkService.setWifiPinnedBssid(
+                                                pageRoot.activeWifiTargetId(),
+                                                apItem.isPinned ? "" : String(apItem.modelData.bssid || "")
+                                            )
+                                        }
+                                    }
+                                }
+                            }
                         }
                     }
                 }
@@ -2202,46 +2751,375 @@ Flickable {
                     }
                 }
 
-                // IPv6 & MAC Privacy
+                // IPv6 Configuration & IPv6 DNS
                 PrefGroup {
                     visible: NetworkService.netType === "wifi" && NetworkService.netConnection.length > 0
-                    title: "IPv6 & MAC Privacy"
-                    description: "IPv6 stack mode and per-profile wireless MAC randomization."
+                    title: "IPv6 Configuration"
+                    description: "Configure IPv6 addressing mode and dedicated IPv6 DNS resolvers."
 
                     PrefRow {
                         stackOnCompact: true
                         icon: "󰖟"
-                        iconColor: Theme.subtext1
-                        title: "IPv6 Mode"
-                        subtitle: NetworkService.wifiActiveDetails.ipv6Method === "disabled"
-                            ? "Disabled on this Wi-Fi profile"
-                            : "Automatic (SLAAC / DHCPv6)"
+                        iconColor: NetworkService.activeWifiIpv6Method === "disabled" ? Theme.subtext0 : Theme.accent
+                        title: "IPv6 Method"
+                        subtitle: {
+                            if (NetworkService.activeWifiIpv6Method === "disabled")
+                                return "Disabled on this Wi-Fi profile";
+                            if (NetworkService.activeWifiIpv6Method === "manual") {
+                                return "Manual (Static)" + (NetworkService.activeWifiIpv6ManualAddr.length > 0
+                                    ? (" · " + NetworkService.activeWifiIpv6ManualAddr)
+                                    : "");
+                            }
+                            return "Automatic (SLAAC / DHCPv6)";
+                        }
 
                         CompactPillBtn {
                             text: "Auto"
-                            highlighted: NetworkService.wifiActiveDetails.ipv6Method !== "disabled"
+                            highlighted: pageRoot.ipv6ModeDraft === "auto"
                             activeEnabled: !NetworkService.wifiBusy
-                            onClicked: NetworkService.setWifiIpv6Method(
-                                pageRoot.activeWifiTargetId(),
-                                NetworkService.netDevice,
-                                "auto"
-                            )
+                            onClicked: pageRoot.applyIpv6Mode("auto")
+                        }
+
+                        CompactPillBtn {
+                            text: "Manual (Static)"
+                            highlighted: pageRoot.ipv6ModeDraft === "manual"
+                            activeEnabled: !NetworkService.wifiBusy
+                            onClicked: pageRoot.applyIpv6Mode("manual")
                         }
 
                         CompactPillBtn {
                             text: "Disabled"
-                            highlighted: NetworkService.wifiActiveDetails.ipv6Method === "disabled"
+                            highlighted: pageRoot.ipv6ModeDraft === "disabled"
                             activeEnabled: !NetworkService.wifiBusy
-                            onClicked: NetworkService.setWifiIpv6Method(
-                                pageRoot.activeWifiTargetId(),
-                                NetworkService.netDevice,
-                                "disabled"
-                            )
+                            onClicked: pageRoot.applyIpv6Mode("disabled")
+                        }
+                    }
+
+                    Rectangle {
+                        visible: pageRoot.ipv6ModeDraft === "manual"
+                        Layout.fillWidth: true
+                        implicitHeight: ipv6FormCol.implicitHeight + 24
+                        color: "transparent"
+
+                        Rectangle {
+                            anchors.top: parent.top
+                            anchors.left: parent.left
+                            anchors.right: parent.right
+                            height: 1
+                            color: Theme.glassBorder
+                        }
+
+                        ColumnLayout {
+                            id: ipv6FormCol
+                            anchors.left: parent.left
+                            anchors.right: parent.right
+                            anchors.top: parent.top
+                            anchors.leftMargin: 16
+                            anchors.rightMargin: 16
+                            anchors.topMargin: 12
+                            spacing: 10
+
+                            Text {
+                                text: "IPv6 Address (CIDR)"
+                                font.family: Theme.fontFamilySans
+                                font.pixelSize: Theme.fontSizeXs
+                                font.weight: Font.DemiBold
+                                color: Theme.subtext1
+                            }
+
+                            Rectangle {
+                                Layout.fillWidth: true
+                                implicitHeight: 34
+                                radius: 8
+                                color: Theme.surfaceElevated
+                                border.width: Theme.borderWidth
+                                border.color: ipv6AddrInput.activeFocus ? Theme.accent : Theme.glassBorder
+
+                                TextInput {
+                                    id: ipv6AddrInput
+                                    anchors.fill: parent
+                                    anchors.leftMargin: 10
+                                    anchors.rightMargin: 10
+                                    verticalAlignment: Text.AlignVCenter
+                                    color: Theme.text
+                                    selectionColor: Theme.accent
+                                    font.family: Theme.fontFamily
+                                    font.pixelSize: Theme.fontSizeSm
+                                    clip: true
+                                    text: pageRoot.ipv6AddressDraft
+                                    onTextEdited: {
+                                        pageRoot.ipv6AddressDraft = ipv6AddrInput.text;
+                                        pageRoot.ipv6ValidationError = "";
+                                    }
+                                    Keys.onReturnPressed: pageRoot.applyManualIpv6()
+
+                                    Text {
+                                        anchors.verticalCenter: parent.verticalCenter
+                                        visible: ipv6AddrInput.text.length === 0
+                                        text: "e.g. 2001:db8::10/64"
+                                        font.family: Theme.fontFamilySans
+                                        font.pixelSize: Theme.fontSizeSm
+                                        color: Theme.overlay1
+                                    }
+                                }
+                            }
+
+                            Text {
+                                text: "IPv6 Gateway (optional)"
+                                font.family: Theme.fontFamilySans
+                                font.pixelSize: Theme.fontSizeXs
+                                font.weight: Font.DemiBold
+                                color: Theme.subtext1
+                            }
+
+                            RowLayout {
+                                Layout.fillWidth: true
+                                spacing: Theme.spaceSm
+
+                                Rectangle {
+                                    Layout.fillWidth: true
+                                    implicitHeight: 34
+                                    radius: 8
+                                    color: Theme.surfaceElevated
+                                    border.width: Theme.borderWidth
+                                    border.color: ipv6GwInput.activeFocus ? Theme.accent : Theme.glassBorder
+
+                                    TextInput {
+                                        id: ipv6GwInput
+                                        anchors.fill: parent
+                                        anchors.leftMargin: 10
+                                        anchors.rightMargin: 10
+                                        verticalAlignment: Text.AlignVCenter
+                                        color: Theme.text
+                                        selectionColor: Theme.accent
+                                        font.family: Theme.fontFamily
+                                        font.pixelSize: Theme.fontSizeSm
+                                        clip: true
+                                        text: pageRoot.ipv6GatewayDraft
+                                        onTextEdited: {
+                                            pageRoot.ipv6GatewayDraft = ipv6GwInput.text;
+                                            pageRoot.ipv6ValidationError = "";
+                                        }
+                                        Keys.onReturnPressed: pageRoot.applyManualIpv6()
+
+                                        Text {
+                                            anchors.verticalCenter: parent.verticalCenter
+                                            visible: ipv6GwInput.text.length === 0
+                                            text: "e.g. 2001:db8::1"
+                                            font.family: Theme.fontFamilySans
+                                            font.pixelSize: Theme.fontSizeSm
+                                            color: Theme.overlay1
+                                        }
+                                    }
+                                }
+
+                                Rectangle {
+                                    implicitWidth: applyIpv6Lbl.implicitWidth + 20
+                                    implicitHeight: 34
+                                    radius: 8
+                                    opacity: NetworkService.wifiBusy ? 0.6 : 1.0
+                                    scale: applyIpv6Mouse.pressed ? Theme.pressScale : 1.0
+                                    color: applyIpv6Mouse.containsMouse ? Theme.accentActive : Theme.accent
+
+                                    Behavior on scale { Anim { kind: "spatialFast" } }
+                                    Behavior on color { CAnim { kind: "effectsFast" } }
+
+                                    Text {
+                                        id: applyIpv6Lbl
+                                        anchors.centerIn: parent
+                                        text: NetworkService.wifiBusy ? "Applying..." : "Apply IPv6"
+                                        font.family: Theme.fontFamilySans
+                                        font.pixelSize: Theme.fontSizeSm
+                                        font.weight: Font.DemiBold
+                                        color: Theme.accentForeground
+                                    }
+
+                                    MouseArea {
+                                        id: applyIpv6Mouse
+                                        anchors.fill: parent
+                                        enabled: !NetworkService.wifiBusy
+                                        hoverEnabled: true
+                                        cursorShape: Qt.PointingHandCursor
+                                        onClicked: pageRoot.applyManualIpv6()
+                                    }
+                                }
+                            }
+
+                            Text {
+                                visible: pageRoot.ipv6ValidationError.length > 0
+                                Layout.fillWidth: true
+                                wrapMode: Text.WordWrap
+                                text: pageRoot.ipv6ValidationError
+                                font.family: Theme.fontFamilySans
+                                font.pixelSize: Theme.fontSizeXs
+                                color: Theme.red
+                            }
                         }
                     }
 
                     PrefRow {
+                        visible: pageRoot.ipv6ModeDraft !== "disabled" && NetworkService.activeWifiIpv6Method !== "disabled"
                         showDivider: true
+                        icon: "󰇖"
+                        iconColor: Theme.accent
+                        title: "IPv6 DNS"
+                        subtitle: NetworkService.activeWifiIpv6IgnoreAutoDns && NetworkService.activeWifiIpv6ConfigDns.length > 0
+                            ? ("Custom · " + NetworkService.activeWifiIpv6ConfigDns)
+                            : ("Auto" + (NetworkService.activeWifiIpv6Dns.length > 0 ? (" · " + NetworkService.activeWifiIpv6Dns) : " (Router / DHCPv6)"))
+                    }
+
+                    Rectangle {
+                        visible: pageRoot.ipv6ModeDraft !== "disabled" && NetworkService.activeWifiIpv6Method !== "disabled"
+                        Layout.fillWidth: true
+                        implicitHeight: ipv6DnsCol.implicitHeight + 24
+                        color: "transparent"
+
+                        Rectangle {
+                            anchors.top: parent.top
+                            anchors.left: parent.left
+                            anchors.right: parent.right
+                            height: 1
+                            color: Theme.glassBorder
+                        }
+
+                        ColumnLayout {
+                            id: ipv6DnsCol
+                            anchors.left: parent.left
+                            anchors.right: parent.right
+                            anchors.top: parent.top
+                            anchors.leftMargin: 16
+                            anchors.rightMargin: 16
+                            anchors.topMargin: 12
+                            spacing: 12
+
+                            Text {
+                                text: "IPv6 DNS Presets"
+                                font.family: Theme.fontFamilySans
+                                font.pixelSize: Theme.fontSizeXs
+                                font.weight: Font.DemiBold
+                                color: Theme.subtext1
+                            }
+
+                            Flow {
+                                Layout.fillWidth: true
+                                spacing: 6
+
+                                Repeater {
+                                    model: pageRoot.ipv6DnsPresets
+
+                                    delegate: CompactPillBtn {
+                                        id: ipv6DnsPresetBtn
+                                        required property var modelData
+                                        text: ipv6DnsPresetBtn.modelData.label
+                                        highlighted: pageRoot.ipv6DnsMode === ipv6DnsPresetBtn.modelData.id
+                                        activeEnabled: !NetworkService.wifiBusy
+                                        onClicked: pageRoot.applyIpv6DnsPreset(ipv6DnsPresetBtn.modelData)
+                                    }
+                                }
+                            }
+
+                            Text {
+                                text: "Custom IPv6 DNS Servers (comma or space separated)"
+                                font.family: Theme.fontFamilySans
+                                font.pixelSize: Theme.fontSizeXs
+                                font.weight: Font.DemiBold
+                                color: Theme.subtext1
+                            }
+
+                            RowLayout {
+                                Layout.fillWidth: true
+                                spacing: Theme.spaceSm
+
+                                Rectangle {
+                                    Layout.fillWidth: true
+                                    implicitHeight: 34
+                                    radius: 8
+                                    color: Theme.surfaceElevated
+                                    border.width: Theme.borderWidth
+                                    border.color: ipv6DnsField.activeFocus ? Theme.accent : Theme.glassBorder
+
+                                    TextInput {
+                                        id: ipv6DnsField
+                                        anchors.fill: parent
+                                        anchors.leftMargin: 10
+                                        anchors.rightMargin: 10
+                                        verticalAlignment: Text.AlignVCenter
+                                        color: Theme.text
+                                        selectionColor: Theme.accent
+                                        font.family: Theme.fontFamily
+                                        font.pixelSize: Theme.fontSizeSm
+                                        clip: true
+                                        text: pageRoot.ipv6DnsDraft
+                                        onTextEdited: {
+                                            pageRoot.ipv6DnsDraft = ipv6DnsField.text;
+                                            pageRoot.ipv6DnsMode = ipv6DnsField.text.trim().length > 0 ? "custom" : "auto";
+                                            pageRoot.ipv6DnsValidationError = "";
+                                        }
+                                        Keys.onReturnPressed: pageRoot.applyCustomIpv6Dns()
+
+                                        Text {
+                                            anchors.verticalCenter: parent.verticalCenter
+                                            visible: ipv6DnsField.text.length === 0
+                                            text: "e.g. 2606:4700:4700::1111, 2606:4700:4700::1001"
+                                            font.family: Theme.fontFamilySans
+                                            font.pixelSize: Theme.fontSizeSm
+                                            color: Theme.overlay1
+                                        }
+                                    }
+                                }
+
+                                Rectangle {
+                                    implicitWidth: applyIpv6DnsLbl.implicitWidth + 20
+                                    implicitHeight: 34
+                                    radius: 8
+                                    opacity: NetworkService.wifiBusy ? 0.6 : 1.0
+                                    scale: applyIpv6DnsMouse.pressed ? Theme.pressScale : 1.0
+                                    color: applyIpv6DnsMouse.containsMouse ? Theme.accentActive : Theme.accent
+
+                                    Behavior on scale { Anim { kind: "spatialFast" } }
+                                    Behavior on color { CAnim { kind: "effectsFast" } }
+
+                                    Text {
+                                        id: applyIpv6DnsLbl
+                                        anchors.centerIn: parent
+                                        text: NetworkService.wifiBusy ? "Applying..." : "Apply IPv6 DNS"
+                                        font.family: Theme.fontFamilySans
+                                        font.pixelSize: Theme.fontSizeSm
+                                        font.weight: Font.DemiBold
+                                        color: Theme.accentForeground
+                                    }
+
+                                    MouseArea {
+                                        id: applyIpv6DnsMouse
+                                        anchors.fill: parent
+                                        enabled: !NetworkService.wifiBusy
+                                        hoverEnabled: true
+                                        cursorShape: Qt.PointingHandCursor
+                                        onClicked: pageRoot.applyCustomIpv6Dns()
+                                    }
+                                }
+                            }
+
+                            Text {
+                                visible: pageRoot.ipv6DnsValidationError.length > 0
+                                Layout.fillWidth: true
+                                wrapMode: Text.WordWrap
+                                text: pageRoot.ipv6DnsValidationError
+                                font.family: Theme.fontFamilySans
+                                font.pixelSize: Theme.fontSizeXs
+                                color: Theme.red
+                            }
+                        }
+                    }
+                }
+
+                // MAC Privacy
+                PrefGroup {
+                    visible: NetworkService.netType === "wifi" && NetworkService.netConnection.length > 0
+                    title: "MAC Privacy"
+                    description: "Per-profile wireless MAC randomization policy."
+
+                    PrefRow {
                         stackOnCompact: true
                         icon: "󰒃"
                         iconColor: Theme.subtext1

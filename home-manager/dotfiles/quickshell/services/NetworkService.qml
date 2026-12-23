@@ -57,6 +57,19 @@ QtObject {
         clonedMac: "preserve",
         keyMgmt: ""
     })
+    property string activeWifiIpv6Address: ""
+    property string activeWifiIpv6AddressClean: ""
+    property string activeWifiIpv6Gateway: ""
+    property string activeWifiIpv6Dns: ""
+    property string activeWifiIpv6Method: "auto"
+    property string activeWifiIpv6ManualAddr: ""
+    property string activeWifiIpv6ManualGw: ""
+    property string activeWifiIpv6ConfigDns: ""
+    property bool activeWifiIpv6IgnoreAutoDns: false
+    property string activeWifiBand: ""
+    property string activeWifiPinnedBssid: ""
+    property var activeWifiSameSsidAps: []
+    property string wifiBandNotice: ""
     property bool savedWifiLoading: false
     property var savedWifiConnections: []
 
@@ -104,12 +117,15 @@ QtObject {
 
     // Hoisted helper state for Process callbacks (Qt6 qmllint safe)
     property string _wifiActionLabel: ""
+    property var _wifiActionQueue: []
+    property var _wifiActionFallbackCmd: null
     property string _wifiActionErrBuf: ""
     property bool _wifiActionErrDone: false
     property bool _wifiActionExited: false
     property int _wifiActionExitCode: -1
     property string _wifiDetailDevice: ""
     property string _wifiDetailConn: ""
+    property bool _wifiDetailRescanPending: false
     property bool _wifiDetailDevStreamDone: false
     property bool _wifiDetailDevExited: false
     property bool _wifiDetailLinkStreamDone: false
@@ -122,6 +138,17 @@ QtObject {
     property string _tmpDetailDns: ""
     property string _tmpDetailProfileDns: ""
     property bool _tmpDetailIgnoreAutoDns: false
+    property string _tmpDetailIp6: ""
+    property string _tmpDetailIp6Gateway: ""
+    property string _tmpDetailIp6Dns: ""
+    property string _tmpDetailIpv6Addresses: ""
+    property string _tmpDetailIpv6Gateway: ""
+    property string _tmpDetailIpv6ConfigDns: ""
+    property bool _tmpDetailIpv6IgnoreAutoDns: false
+    property string _tmpDetailSsid: ""
+    property string _tmpDetailBand: ""
+    property string _tmpDetailPinnedBssid: ""
+    property var _tmpScannedAps: []
     property string _tmpDetailMac: ""
     property string _tmpDetailFreq: ""
     property string _tmpDetailRate: ""
@@ -177,10 +204,91 @@ QtObject {
         return /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(String(val || "").trim());
     }
 
-    function _startWifiAction(label, cmd): void {
-        root.wifiBusy = true;
-        root.wifiError = "";
-        root._wifiActionLabel = label;
+    function isValidIpv6(addr: string): bool {
+        const s = String(addr || "").trim();
+        if (s.length === 0 || s.length > 39)
+            return false;
+        if (/[^0-9a-fA-F:]/.test(s))
+            return false;
+        if (s.indexOf(":::") !== -1)
+            return false;
+        const dblIdx = s.indexOf("::");
+        if (dblIdx !== -1) {
+            if (s.indexOf("::", dblIdx + 2) !== -1)
+                return false;
+            const leftStr = s.slice(0, dblIdx);
+            const rightStr = s.slice(dblIdx + 2);
+            const left = leftStr.length > 0 ? leftStr.split(":") : [];
+            const right = rightStr.length > 0 ? rightStr.split(":") : [];
+            if (left.length + right.length >= 8)
+                return false;
+            for (let i = 0; i < left.length; i++) {
+                if (!/^[0-9a-fA-F]{1,4}$/.test(left[i]))
+                    return false;
+            }
+            for (let j = 0; j < right.length; j++) {
+                if (!/^[0-9a-fA-F]{1,4}$/.test(right[j]))
+                    return false;
+            }
+            return true;
+        }
+        const groups = s.split(":");
+        if (groups.length !== 8)
+            return false;
+        for (let k = 0; k < groups.length; k++) {
+            if (!/^[0-9a-fA-F]{1,4}$/.test(groups[k]))
+                return false;
+        }
+        return true;
+    }
+
+    function isValidIpv6Cidr(raw: string): bool {
+        const s = String(raw || "").trim();
+        const parts = s.split("/");
+        if (parts.length !== 2)
+            return false;
+        if (!root.isValidIpv6(parts[0]))
+            return false;
+        if (!/^\d{1,3}$/.test(parts[1]))
+            return false;
+        const prefix = parseInt(parts[1], 10);
+        return !isNaN(prefix) && prefix >= 0 && prefix <= 128;
+    }
+
+    function isValidMacAddress(mac: string): bool {
+        return /^([0-9A-Fa-f]{2}:){5}[0-9A-Fa-f]{2}$/.test(String(mac || "").trim());
+    }
+
+    function _bandLabelFromFreqMhz(freqMhz: int): string {
+        if (freqMhz >= 5925 && freqMhz <= 7125)
+            return "6 GHz";
+        if (freqMhz >= 4900 && freqMhz < 5925)
+            return "5 GHz";
+        if (freqMhz >= 2400 && freqMhz < 2500)
+            return "2.4 GHz";
+        return "";
+    }
+
+    function _bandRank(bandLabel: string): int {
+        if (bandLabel === "6 GHz")
+            return 3;
+        if (bandLabel === "5 GHz")
+            return 2;
+        if (bandLabel === "2.4 GHz")
+            return 1;
+        return 0;
+    }
+
+    function _bandMatchesLock(bandLabel: string, lockCode: string): bool {
+        if (lockCode === "a")
+            return bandLabel === "5 GHz";
+        if (lockCode === "bg")
+            return bandLabel === "2.4 GHz";
+        return true;
+    }
+
+    function _launchWifiActionStep(cmd: var, fallbackCmd: var): void {
+        root._wifiActionFallbackCmd = fallbackCmd || null;
         root._wifiActionErrBuf = "";
         root._wifiActionErrDone = false;
         root._wifiActionExited = false;
@@ -189,16 +297,46 @@ QtObject {
         root.wifiActionProc.running = true;
     }
 
+    function _startWifiActionQueue(label: string, steps: var): void {
+        if (!steps || typeof steps.length !== "number" || steps.length === 0)
+            return;
+        root.wifiBusy = true;
+        root.wifiError = "";
+        root._wifiActionLabel = label;
+        const first = steps[0];
+        root._wifiActionQueue = steps.slice(1);
+        root._launchWifiActionStep(first.cmd, first.fallbackCmd || null);
+    }
+
+    function _startWifiAction(label, cmd): void {
+        root._startWifiActionQueue(label, [{ cmd: cmd, fallbackCmd: null }]);
+    }
+
     function _maybeFinishWifiAction(): void {
         if (!root._wifiActionErrDone || !root._wifiActionExited)
             return;
         const code = root._wifiActionExitCode;
         const errText = (root._wifiActionErrBuf || "").trim();
         const label = root._wifiActionLabel;
+        const fallbackCmd = root._wifiActionFallbackCmd;
         root._wifiActionErrBuf = "";
         root._wifiActionErrDone = false;
         root._wifiActionExited = false;
         root._wifiActionExitCode = -1;
+
+        if (code !== 0 && fallbackCmd !== null) {
+            root._launchWifiActionStep(fallbackCmd, null);
+            return;
+        }
+        if (code === 0 && root._wifiActionQueue.length > 0) {
+            const nextStep = root._wifiActionQueue[0];
+            root._wifiActionQueue = root._wifiActionQueue.slice(1);
+            root._launchWifiActionStep(nextStep.cmd, nextStep.fallbackCmd || null);
+            return;
+        }
+
+        root._wifiActionQueue = [];
+        root._wifiActionFallbackCmd = null;
         root.wifiBusy = false;
 
         if (code !== 0) {
@@ -206,6 +344,7 @@ QtObject {
             root.wifiError = firstLine.length > 0
                 ? firstLine
                 : ((label.length > 0 ? label : "Wi-Fi operation") + " failed.");
+            root.wifiBandNotice = "";
         } else {
             root.wifiError = "";
         }
@@ -278,8 +417,14 @@ QtObject {
         root.wifiListProc.running = true;
     }
 
-    function refreshActiveWifiDetails() {
+    function rescanActiveWifiDetails(): void {
+        root._wifiDetailRescanPending = true;
+        root.refreshActiveWifiDetails();
+    }
+
+    function refreshActiveWifiDetails(): void {
         if (root.netType !== "wifi" || root.netDevice.length === 0 || root.netConnection.length === 0) {
+            root._wifiDetailRescanPending = false;
             root.wifiActiveDetails = {
                 uuid: "",
                 device: "",
@@ -303,11 +448,27 @@ QtObject {
                 clonedMac: "preserve",
                 keyMgmt: ""
             };
+            root.activeWifiIpv6Address = "";
+            root.activeWifiIpv6AddressClean = "";
+            root.activeWifiIpv6Gateway = "";
+            root.activeWifiIpv6Dns = "";
+            root.activeWifiIpv6Method = "auto";
+            root.activeWifiIpv6ManualAddr = "";
+            root.activeWifiIpv6ManualGw = "";
+            root.activeWifiIpv6ConfigDns = "";
+            root.activeWifiIpv6IgnoreAutoDns = false;
+            root.activeWifiBand = "";
+            root.activeWifiPinnedBssid = "";
+            root.activeWifiSameSsidAps = [];
+            root.wifiBandNotice = "";
             root.wifiDetailsLoading = false;
             return;
         }
         if (root.wifiDetailDevProc.running || root.wifiDetailLinkProc.running || root.wifiDetailConProc.running)
             return;
+
+        const rescanFlag = root._wifiDetailRescanPending ? "yes" : "no";
+        root._wifiDetailRescanPending = false;
 
         root.wifiDetailsLoading = true;
         root._wifiDetailDevice = root.netDevice;
@@ -324,6 +485,17 @@ QtObject {
         root._tmpDetailDns = "";
         root._tmpDetailProfileDns = "";
         root._tmpDetailIgnoreAutoDns = false;
+        root._tmpDetailIp6 = "";
+        root._tmpDetailIp6Gateway = "";
+        root._tmpDetailIp6Dns = "";
+        root._tmpDetailIpv6Addresses = "";
+        root._tmpDetailIpv6Gateway = "";
+        root._tmpDetailIpv6ConfigDns = "";
+        root._tmpDetailIpv6IgnoreAutoDns = false;
+        root._tmpDetailSsid = "";
+        root._tmpDetailBand = "";
+        root._tmpDetailPinnedBssid = "";
+        root._tmpScannedAps = [];
         root._tmpDetailMac = "";
         root._tmpDetailFreq = "";
         root._tmpDetailRate = "";
@@ -339,25 +511,28 @@ QtObject {
 
         root.wifiDetailDevProc.command = [
             "nmcli", "-t", "-f",
-            "GENERAL.DEVICE,GENERAL.HWADDR,IP4.ADDRESS,IP4.GATEWAY,IP4.DNS",
+            "GENERAL.DEVICE,GENERAL.HWADDR,IP4.ADDRESS,IP4.GATEWAY,IP4.DNS,IP6.ADDRESS,IP6.GATEWAY,IP6.DNS",
             "device", "show", root._wifiDetailDevice
         ];
         root.wifiDetailLinkProc.command = [
-            "nmcli", "-t", "-f", "ACTIVE,FREQ,RATE",
-            "device", "wifi", "list", "--rescan", "no"
+            "nmcli", "-t", "-f", "ACTIVE,IN-USE,SSID,BSSID,FREQ,CHAN,SIGNAL,RATE",
+            "device", "wifi", "list", "--rescan", rescanFlag
         ];
+        const conSelector = root._isUuid(root._wifiDetailConn)
+            ? ["uuid", root._wifiDetailConn]
+            : ["id", root._wifiDetailConn];
         root.wifiDetailConProc.command = [
-            "nmcli", "-g",
-            "connection.uuid,connection.autoconnect,connection.autoconnect-priority,connection.metered,ipv4.method,ipv4.addresses,ipv4.gateway,ipv4.dns,ipv4.ignore-auto-dns,ipv6.method,802-11-wireless.cloned-mac-address,802-11-wireless-security.key-mgmt",
-            "connection", "show", root._wifiDetailConn
-        ];
+            "nmcli", "-t", "-f",
+            "connection.uuid,connection.autoconnect,connection.autoconnect-priority,connection.metered,ipv4.method,ipv4.addresses,ipv4.gateway,ipv4.dns,ipv4.ignore-auto-dns,ipv6.method,ipv6.addresses,ipv6.gateway,ipv6.dns,ipv6.ignore-auto-dns,802-11-wireless.ssid,802-11-wireless.band,802-11-wireless.bssid,802-11-wireless.cloned-mac-address,802-11-wireless-security.key-mgmt",
+            "connection", "show"
+        ].concat(conSelector);
 
         root.wifiDetailDevProc.running = true;
         root.wifiDetailLinkProc.running = true;
         root.wifiDetailConProc.running = true;
     }
 
-    function _commitWifiDetailsIfReady() {
+    function _commitWifiDetailsIfReady(): void {
         if (!root._wifiDetailDevStreamDone || !root._wifiDetailDevExited
             || !root._wifiDetailLinkStreamDone || !root._wifiDetailLinkExited
             || !root._wifiDetailConStreamDone || !root._wifiDetailConExited)
@@ -365,6 +540,52 @@ QtObject {
         const rawIp = root._tmpDetailIp4;
         const slashIdx = rawIp.indexOf("/");
         const cleanIp = slashIdx > 0 ? rawIp.slice(0, slashIdx) : rawIp;
+
+        const rawIp6 = root._tmpDetailIp6;
+        const slash6Idx = rawIp6.indexOf("/");
+        const cleanIp6 = slash6Idx > 0 ? rawIp6.slice(0, slash6Idx) : rawIp6;
+
+        const activeSsid = root._tmpDetailSsid.length > 0 ? root._tmpDetailSsid : root._wifiDetailConn;
+        const scanned = root._tmpScannedAps || [];
+        const sameAps = [];
+        for (let i = 0; i < scanned.length; i++) {
+            const ap = scanned[i];
+            if (ap && ap.ssid === activeSsid) {
+                sameAps.push({
+                    bssid: ap.bssid,
+                    freq: ap.freq,
+                    freqMhz: ap.freqMhz,
+                    bandLabel: ap.bandLabel,
+                    channel: ap.channel,
+                    signal: ap.signal,
+                    inUse: ap.inUse
+                });
+            }
+        }
+        sameAps.sort(function(a, b) {
+            const br = root._bandRank(b.bandLabel) - root._bandRank(a.bandLabel);
+            if (br !== 0)
+                return br;
+            if (b.signal !== a.signal)
+                return b.signal - a.signal;
+            if (a.inUse !== b.inUse)
+                return a.inUse ? -1 : 1;
+            return a.bssid.localeCompare(b.bssid);
+        });
+
+        root.activeWifiIpv6Address = rawIp6;
+        root.activeWifiIpv6AddressClean = cleanIp6;
+        root.activeWifiIpv6Gateway = root._tmpDetailIp6Gateway;
+        root.activeWifiIpv6Dns = root._tmpDetailIp6Dns;
+        root.activeWifiIpv6Method = root._tmpDetailIpv6Method;
+        root.activeWifiIpv6ManualAddr = root._tmpDetailIpv6Addresses;
+        root.activeWifiIpv6ManualGw = root._tmpDetailIpv6Gateway;
+        root.activeWifiIpv6ConfigDns = root._tmpDetailIpv6ConfigDns;
+        root.activeWifiIpv6IgnoreAutoDns = root._tmpDetailIpv6IgnoreAutoDns;
+        root.activeWifiBand = root._tmpDetailBand;
+        root.activeWifiPinnedBssid = root._tmpDetailPinnedBssid;
+        root.activeWifiSameSsidAps = sameAps;
+
         root.wifiActiveDetails = {
             uuid: root._tmpDetailUuid,
             device: root._wifiDetailDevice,
@@ -536,34 +757,214 @@ QtObject {
         ]);
     }
 
-    function setWifiIpv6Method(conUuidOrName, deviceName, method): void {
-        const target = String(conUuidOrName || "").trim();
-        const cleanDev = String(deviceName || root.netDevice || "").trim();
+    function setWifiIpv6Config(profileName: string, method: string, cidr: string, gateway: string): void {
+        const target = String(profileName || "").trim();
         const cleanMethod = String(method || "").trim().toLowerCase();
         if (target.length === 0
-            || (cleanMethod !== "auto" && cleanMethod !== "disabled")
+            || (cleanMethod !== "auto" && cleanMethod !== "manual" && cleanMethod !== "disabled")
             || root.wifiBusy || root.wifiActionProc.running)
             return;
-        const isUuid = root._isUuid(target) ? "1" : "0";
 
-        root._startWifiAction("IPv6 mode update", [
-            "sh",
-            "-c",
-            "is_uuid=\"$1\"; target=\"$2\"; method=\"$3\"; dev=\"$4\"; " +
-            "if [ \"$is_uuid\" = \"1\" ]; then " +
-            "  nmcli connection modify uuid \"$target\" ipv6.method \"$method\" || exit $?; " +
-            "  if [ -n \"$dev\" ]; then nmcli device reapply \"$dev\" >/dev/null 2>&1 || nmcli connection up uuid \"$target\" >/dev/null 2>&1; " +
-            "  else nmcli connection up uuid \"$target\" >/dev/null 2>&1; fi; " +
-            "else " +
-            "  nmcli connection modify \"$target\" ipv6.method \"$method\" || exit $?; " +
-            "  if [ -n \"$dev\" ]; then nmcli device reapply \"$dev\" >/dev/null 2>&1 || nmcli connection up \"$target\" >/dev/null 2>&1; " +
-            "  else nmcli connection up \"$target\" >/dev/null 2>&1; fi; " +
-            "fi",
-            "--",
-            isUuid,
-            target,
-            cleanMethod,
-            cleanDev
+        const selector = root._isUuid(target) ? ["uuid", target] : ["id", target];
+        let modifyArgs = [];
+        if (cleanMethod === "manual") {
+            const cleanCidr = String(cidr || "").trim();
+            const cleanGw = String(gateway || "").trim();
+            if (!root.isValidIpv6Cidr(cleanCidr)) {
+                root.wifiError = "Enter a valid IPv6/CIDR address (e.g. 2001:db8::10/64).";
+                return;
+            }
+            if (cleanGw.length > 0 && !root.isValidIpv6(cleanGw)) {
+                root.wifiError = "Enter a valid IPv6 gateway address.";
+                return;
+            }
+            modifyArgs = [
+                "ipv6.method", "manual",
+                "ipv6.addresses", cleanCidr,
+                "ipv6.gateway", cleanGw
+            ];
+        } else if (cleanMethod === "disabled") {
+            modifyArgs = [
+                "ipv6.method", "disabled",
+                "ipv6.addresses", "",
+                "ipv6.gateway", "",
+                "ipv6.dns", "",
+                "ipv6.ignore-auto-dns", "no"
+            ];
+        } else {
+            modifyArgs = [
+                "ipv6.method", "auto",
+                "ipv6.addresses", "",
+                "ipv6.gateway", ""
+            ];
+        }
+
+        const modifyCmd = ["nmcli", "connection", "modify"].concat(selector).concat(modifyArgs);
+        const upCmd = ["nmcli", "connection", "up"].concat(selector);
+        const applyStep = root.netDevice.length > 0
+            ? { cmd: ["nmcli", "device", "reapply", root.netDevice], fallbackCmd: upCmd }
+            : { cmd: upCmd, fallbackCmd: null };
+
+        root._startWifiActionQueue("IPv6 configuration update", [
+            { cmd: modifyCmd, fallbackCmd: null },
+            applyStep
+        ]);
+    }
+
+    function setWifiIpv6Method(conUuidOrName, deviceName, method): void {
+        root.setWifiIpv6Config(String(conUuidOrName || ""), String(method || ""), "", "");
+    }
+
+    function setWifiIpv6Dns(profileName: string, serversCsv: string): void {
+        const target = String(profileName || "").trim();
+        if (target.length === 0 || root.wifiBusy || root.wifiActionProc.running)
+            return;
+
+        const selector = root._isUuid(target) ? ["uuid", target] : ["id", target];
+        const raw = String(serversCsv || "").trim();
+        const tokens = raw.length > 0
+            ? raw.split(/[,\s]+/).filter(function(t) { return t.length > 0; })
+            : [];
+
+        let modifyArgs = [];
+        if (tokens.length === 0) {
+            modifyArgs = ["ipv6.dns", "", "ipv6.ignore-auto-dns", "no"];
+        } else {
+            const unique = [];
+            for (let i = 0; i < tokens.length; i++) {
+                const tok = tokens[i];
+                if (!root.isValidIpv6(tok)) {
+                    root.wifiError = "Invalid IPv6 DNS server: " + tok;
+                    return;
+                }
+                if (unique.indexOf(tok) === -1)
+                    unique.push(tok);
+            }
+            modifyArgs = ["ipv6.dns", unique.join(","), "ipv6.ignore-auto-dns", "yes"];
+        }
+
+        const modifyCmd = ["nmcli", "connection", "modify"].concat(selector).concat(modifyArgs);
+        const upCmd = ["nmcli", "connection", "up"].concat(selector);
+        const applyStep = root.netDevice.length > 0
+            ? { cmd: ["nmcli", "device", "reapply", root.netDevice], fallbackCmd: upCmd }
+            : { cmd: upCmd, fallbackCmd: null };
+
+        root._startWifiActionQueue("IPv6 DNS update", [
+            { cmd: modifyCmd, fallbackCmd: null },
+            applyStep
+        ]);
+    }
+
+    function setWifiBandLock(profileName: string, band: string): void {
+        const target = String(profileName || "").trim();
+        const cleanBand = String(band || "").trim().toLowerCase();
+        if (target.length === 0
+            || (cleanBand !== "" && cleanBand !== "a" && cleanBand !== "bg")
+            || root.wifiBusy || root.wifiActionProc.running)
+            return;
+
+        const selector = root._isUuid(target) ? ["uuid", target] : ["id", target];
+        const modifyArgs = ["802-11-wireless.band", cleanBand];
+
+        if (cleanBand.length > 0 && root.activeWifiPinnedBssid.length > 0) {
+            let pinnedBand = "";
+            const aps = root.activeWifiSameSsidAps || [];
+            for (let i = 0; i < aps.length; i++) {
+                if (aps[i] && String(aps[i].bssid || "").toUpperCase() === root.activeWifiPinnedBssid) {
+                    pinnedBand = String(aps[i].bandLabel || "");
+                    break;
+                }
+            }
+            if (pinnedBand.length === 0 || !root._bandMatchesLock(pinnedBand, cleanBand)) {
+                modifyArgs.push("802-11-wireless.bssid");
+                modifyArgs.push("");
+            }
+        }
+
+        root.wifiBandNotice = "";
+        const modifyCmd = ["nmcli", "connection", "modify"].concat(selector).concat(modifyArgs);
+        const upCmd = ["nmcli", "connection", "up"].concat(selector);
+
+        root._startWifiActionQueue("Wi-Fi band lock update", [
+            { cmd: modifyCmd, fallbackCmd: null },
+            { cmd: upCmd, fallbackCmd: null }
+        ]);
+    }
+
+    function preferWifiBand(profileName: string, targetBand: string): void {
+        const target = String(profileName || "").trim();
+        const wantedBand = String(targetBand || "").trim();
+        if (target.length === 0
+            || (wantedBand !== "5 GHz" && wantedBand !== "2.4 GHz" && wantedBand !== "6 GHz")
+            || root.wifiBusy || root.wifiActionProc.running)
+            return;
+
+        const aps = root.activeWifiSameSsidAps || [];
+        let bestAp = null;
+        for (let i = 0; i < aps.length; i++) {
+            const ap = aps[i];
+            if (ap && ap.bandLabel === wantedBand) {
+                if (!bestAp || ap.signal > bestAp.signal)
+                    bestAp = ap;
+            }
+        }
+
+        if (!bestAp || !root.isValidMacAddress(bestAp.bssid)) {
+            root.wifiBandNotice = "No " + wantedBand + " access point is currently detected for this SSID. Try Rescan APs.";
+            return;
+        }
+
+        const selector = root._isUuid(target) ? ["uuid", target] : ["id", target];
+        const modifyCmd = ["nmcli", "connection", "modify"].concat(selector).concat([
+            "802-11-wireless.band", "",
+            "802-11-wireless.bssid", ""
+        ]);
+        const upCmd = root.netDevice.length > 0
+            ? ["nmcli", "connection", "up"].concat(selector).concat(["ifname", root.netDevice, "ap", bestAp.bssid])
+            : ["nmcli", "connection", "up"].concat(selector).concat(["ap", bestAp.bssid]);
+
+        root.wifiBandNotice = "Switching to " + wantedBand + " (" + bestAp.bssid + " · " + bestAp.signal + "%)...";
+        root._startWifiActionQueue("Wi-Fi band preference switch", [
+            { cmd: modifyCmd, fallbackCmd: null },
+            { cmd: upCmd, fallbackCmd: null }
+        ]);
+    }
+
+    function setWifiPinnedBssid(profileName: string, bssid: string): void {
+        const target = String(profileName || "").trim();
+        const cleanBssid = String(bssid || "").trim().toUpperCase();
+        if (target.length === 0 || root.wifiBusy || root.wifiActionProc.running)
+            return;
+        if (cleanBssid.length > 0 && !root.isValidMacAddress(cleanBssid)) {
+            root.wifiError = "Invalid BSSID format (expected XX:XX:XX:XX:XX:XX).";
+            return;
+        }
+
+        const selector = root._isUuid(target) ? ["uuid", target] : ["id", target];
+        const modifyArgs = ["802-11-wireless.bssid", cleanBssid];
+
+        if (cleanBssid.length > 0 && root.activeWifiBand.length > 0) {
+            let apBand = "";
+            const aps = root.activeWifiSameSsidAps || [];
+            for (let i = 0; i < aps.length; i++) {
+                if (aps[i] && String(aps[i].bssid || "").toUpperCase() === cleanBssid) {
+                    apBand = String(aps[i].bandLabel || "");
+                    break;
+                }
+            }
+            if (apBand.length > 0 && !root._bandMatchesLock(apBand, root.activeWifiBand)) {
+                modifyArgs.push("802-11-wireless.band");
+                modifyArgs.push("");
+            }
+        }
+
+        root.wifiBandNotice = "";
+        const modifyCmd = ["nmcli", "connection", "modify"].concat(selector).concat(modifyArgs);
+        const upCmd = ["nmcli", "connection", "up"].concat(selector);
+
+        root._startWifiActionQueue(cleanBssid.length > 0 ? "Pin Wi-Fi BSSID" : "Unpin Wi-Fi BSSID", [
+            { cmd: modifyCmd, fallbackCmd: null },
+            { cmd: upCmd, fallbackCmd: null }
         ]);
     }
 
@@ -1547,14 +1948,15 @@ QtObject {
             id: wifiDetailDevOut
             onStreamFinished: {
                 const lines = wifiDetailDevOut.text.split("\n");
-                const dnsList = [];
+                const dns4List = [];
+                const dns6List = [];
                 for (let i = 0; i < lines.length; i++) {
                     const line = lines[i].trim();
                     const colon = line.indexOf(":");
                     if (colon <= 0)
                         continue;
                     const key = line.slice(0, colon).trim();
-                    const val = line.slice(colon + 1).trim();
+                    const val = line.slice(colon + 1).trim().replace(/\\:/g, ":");
                     if (val.length === 0)
                         continue;
                     if (key === "GENERAL.HWADDR")
@@ -1563,10 +1965,17 @@ QtObject {
                         root._tmpDetailIp4 = val;
                     else if (key === "IP4.GATEWAY" && root._tmpDetailGateway.length === 0)
                         root._tmpDetailGateway = val;
-                    else if (key.indexOf("IP4.DNS") === 0 && dnsList.indexOf(val) === -1)
-                        dnsList.push(val);
+                    else if (key.indexOf("IP4.DNS") === 0 && dns4List.indexOf(val) === -1)
+                        dns4List.push(val);
+                    else if (key.indexOf("IP6.ADDRESS") === 0 && root._tmpDetailIp6.length === 0)
+                        root._tmpDetailIp6 = val;
+                    else if (key === "IP6.GATEWAY" && root._tmpDetailIp6Gateway.length === 0)
+                        root._tmpDetailIp6Gateway = val;
+                    else if (key.indexOf("IP6.DNS") === 0 && dns6List.indexOf(val) === -1)
+                        dns6List.push(val);
                 }
-                root._tmpDetailDns = dnsList.join(", ");
+                root._tmpDetailDns = dns4List.join(", ");
+                root._tmpDetailIp6Dns = dns6List.join(", ");
                 root._wifiDetailDevStreamDone = true;
                 root._commitWifiDetailsIfReady();
             }
@@ -1582,17 +1991,52 @@ QtObject {
             id: wifiDetailLinkOut
             onStreamFinished: {
                 const lines = wifiDetailLinkOut.text.split("\n");
+                const byBssid = {};
+                const apList = [];
                 for (let i = 0; i < lines.length; i++) {
-                    const line = lines[i].trim();
-                    if (line.indexOf("yes:") !== 0)
+                    const raw = lines[i];
+                    if (!raw || raw.trim().length === 0)
                         continue;
-                    const parts = root._splitNmcliEscaped(line);
-                    if (parts.length >= 2)
-                        root._tmpDetailFreq = parts[1].trim();
-                    if (parts.length >= 3)
-                        root._tmpDetailRate = parts[2].trim();
-                    break;
+                    const parts = root._splitNmcliEscaped(raw);
+                    if (parts.length < 8)
+                        continue;
+                    const activeStr = parts[0].trim().toLowerCase();
+                    const inUseStr = parts[1].trim();
+                    const inUse = (activeStr === "yes" || inUseStr === "*");
+                    const ssid = parts[2].trim();
+                    const bssid = parts[3].trim().toUpperCase();
+                    const freq = parts[4].trim();
+                    const chan = parseInt(parts[5].trim(), 10) || 0;
+                    const sig = Math.max(0, Math.min(100, parseInt(parts[6].trim(), 10) || 0));
+                    const rate = parts.slice(7).join(":").trim();
+
+                    if (inUse && root._tmpDetailFreq.length === 0) {
+                        root._tmpDetailFreq = freq;
+                        root._tmpDetailRate = rate;
+                    }
+                    if (ssid.length === 0 || !root.isValidMacAddress(bssid))
+                        continue;
+
+                    const freqMhz = parseInt(freq, 10) || 0;
+                    const bandLabel = root._bandLabelFromFreqMhz(freqMhz);
+                    const prev = byBssid[bssid];
+                    if (!prev || (inUse && !prev.inUse) || (inUse === prev.inUse && sig > prev.signal)) {
+                        byBssid[bssid] = {
+                            ssid: ssid,
+                            bssid: bssid,
+                            freq: freq,
+                            freqMhz: freqMhz,
+                            bandLabel: bandLabel,
+                            channel: chan,
+                            signal: sig,
+                            inUse: inUse
+                        };
+                    }
                 }
+                const keys = Object.keys(byBssid);
+                for (let k = 0; k < keys.length; k++)
+                    apList.push(byBssid[keys[k]]);
+                root._tmpScannedAps = apList;
                 root._wifiDetailLinkStreamDone = true;
                 root._commitWifiDetailsIfReady();
             }
@@ -1608,43 +2052,67 @@ QtObject {
             id: wifiDetailConOut
             onStreamFinished: {
                 const lines = wifiDetailConOut.text.replace(/\r/g, "").split("\n");
-                if (lines.length >= 1)
-                    root._tmpDetailUuid = lines[0].trim();
-                if (lines.length >= 2)
-                    root._tmpDetailAutoconnect = lines[1].trim().toLowerCase() === "yes";
-                if (lines.length >= 3)
-                    root._tmpDetailAutoconnectPriority = parseInt(lines[2].trim(), 10) || 0;
-                if (lines.length >= 4) {
-                    const m = lines[3].trim().toLowerCase();
-                    root._tmpDetailMetered = (m === "yes" || m === "guess-yes");
+                for (let i = 0; i < lines.length; i++) {
+                    const line = lines[i];
+                    const colon = line.indexOf(":");
+                    if (colon <= 0)
+                        continue;
+                    const key = line.slice(0, colon).trim();
+                    const val = line.slice(colon + 1).trim().replace(/\\:/g, ":");
+                    if (key === "connection.uuid") {
+                        root._tmpDetailUuid = val;
+                    } else if (key === "connection.autoconnect") {
+                        root._tmpDetailAutoconnect = val.toLowerCase() === "yes";
+                    } else if (key === "connection.autoconnect-priority") {
+                        root._tmpDetailAutoconnectPriority = parseInt(val, 10) || 0;
+                    } else if (key === "connection.metered") {
+                        const m = val.toLowerCase();
+                        root._tmpDetailMetered = (m === "yes" || m === "guess-yes");
+                    } else if (key === "ipv4.method") {
+                        root._tmpDetailIpv4Method = (val.toLowerCase() === "manual") ? "manual" : "auto";
+                    } else if (key === "ipv4.addresses") {
+                        root._tmpDetailIpv4Addresses = val;
+                    } else if (key === "ipv4.gateway") {
+                        root._tmpDetailIpv4Gateway = val;
+                    } else if (key === "ipv4.dns") {
+                        root._tmpDetailProfileDns = val;
+                    } else if (key === "ipv4.ignore-auto-dns") {
+                        root._tmpDetailIgnoreAutoDns = val.toLowerCase() === "yes";
+                    } else if (key === "ipv6.method") {
+                        const m6 = val.toLowerCase();
+                        if (m6 === "disabled" || m6 === "ignore")
+                            root._tmpDetailIpv6Method = "disabled";
+                        else if (m6 === "manual")
+                            root._tmpDetailIpv6Method = "manual";
+                        else
+                            root._tmpDetailIpv6Method = m6.length > 0 ? m6 : "auto";
+                    } else if (key === "ipv6.addresses") {
+                        root._tmpDetailIpv6Addresses = val;
+                    } else if (key === "ipv6.gateway") {
+                        root._tmpDetailIpv6Gateway = val;
+                    } else if (key === "ipv6.dns") {
+                        root._tmpDetailIpv6ConfigDns = val;
+                    } else if (key === "ipv6.ignore-auto-dns") {
+                        root._tmpDetailIpv6IgnoreAutoDns = val.toLowerCase() === "yes";
+                    } else if (key === "802-11-wireless.ssid") {
+                        root._tmpDetailSsid = val;
+                    } else if (key === "802-11-wireless.band") {
+                        const b = val.toLowerCase();
+                        root._tmpDetailBand = (b === "a" || b === "bg") ? b : "";
+                    } else if (key === "802-11-wireless.bssid") {
+                        root._tmpDetailPinnedBssid = val.toUpperCase();
+                    } else if (key === "802-11-wireless.cloned-mac-address") {
+                        const cm = val.toLowerCase();
+                        if (cm === "random")
+                            root._tmpDetailClonedMac = "random";
+                        else if (cm === "stable")
+                            root._tmpDetailClonedMac = "stable";
+                        else
+                            root._tmpDetailClonedMac = "preserve";
+                    } else if (key === "802-11-wireless-security.key-mgmt") {
+                        root._tmpDetailKeyMgmt = val.toLowerCase();
+                    }
                 }
-                if (lines.length >= 5) {
-                    const m4 = lines[4].trim().toLowerCase();
-                    root._tmpDetailIpv4Method = (m4 === "manual") ? "manual" : "auto";
-                }
-                if (lines.length >= 6)
-                    root._tmpDetailIpv4Addresses = lines[5].trim();
-                if (lines.length >= 7)
-                    root._tmpDetailIpv4Gateway = lines[6].trim();
-                if (lines.length >= 8)
-                    root._tmpDetailProfileDns = lines[7].trim();
-                if (lines.length >= 9)
-                    root._tmpDetailIgnoreAutoDns = lines[8].trim().toLowerCase() === "yes";
-                if (lines.length >= 10) {
-                    const m6 = lines[9].trim().toLowerCase();
-                    root._tmpDetailIpv6Method = (m6 === "disabled" || m6 === "ignore") ? "disabled" : "auto";
-                }
-                if (lines.length >= 11) {
-                    const cm = lines[10].trim().toLowerCase();
-                    if (cm === "random")
-                        root._tmpDetailClonedMac = "random";
-                    else if (cm === "stable")
-                        root._tmpDetailClonedMac = "stable";
-                    else
-                        root._tmpDetailClonedMac = "preserve";
-                }
-                if (lines.length >= 12)
-                    root._tmpDetailKeyMgmt = lines[11].trim().toLowerCase();
                 root._wifiDetailConStreamDone = true;
                 root._commitWifiDetailsIfReady();
             }
