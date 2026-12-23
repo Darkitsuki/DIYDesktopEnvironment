@@ -543,9 +543,11 @@ Flickable {
                         Rectangle {
                             implicitWidth: lockBtnLbl.implicitWidth + 18
                             implicitHeight: 28
-                            radius: Theme.radiusSm
+                            radius: 7
                             scale: lockBtnMouse.pressed ? Theme.pressScale : 1.0
-                            color: lockBtnMouse.containsMouse ? Theme.surfaceHover : Theme.surfaceElevated
+                            color: lockBtnMouse.containsMouse
+                                ? Qt.rgba(Theme.surface1.r, Theme.surface1.g, Theme.surface1.b, 0.72)
+                                : Qt.rgba(Theme.surface1.r, Theme.surface1.g, Theme.surface1.b, 0.48)
                             border.width: 0
                             border.color: lockBtnMouse.containsMouse ? Theme.accent : Theme.glassBorder
 
@@ -577,11 +579,13 @@ Flickable {
                         Rectangle {
                             implicitWidth: reloadBtnLbl.implicitWidth + 18
                             implicitHeight: 28
-                            radius: Theme.radiusSm
+                            radius: 7
                             scale: reloadBtnMouse.pressed ? Theme.pressScale : 1.0
                             color: pageRoot.hyprReloaded
                                 ? Qt.rgba(Theme.green.r, Theme.green.g, Theme.green.b, 0.18)
-                                : (reloadBtnMouse.containsMouse ? Theme.surfaceHover : Theme.surfaceElevated)
+                                : (reloadBtnMouse.containsMouse
+                                    ? Qt.rgba(Theme.surface1.r, Theme.surface1.g, Theme.surface1.b, 0.72)
+                                    : Qt.rgba(Theme.surface1.r, Theme.surface1.g, Theme.surface1.b, 0.48))
                             border.width: 0
                             border.color: pageRoot.hyprReloaded
                                 ? Theme.green

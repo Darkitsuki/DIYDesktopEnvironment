@@ -891,9 +891,18 @@ Flickable {
                         implicitHeight: 30
                         radius: 8
                         scale: actMouse.pressed ? Theme.pressScale : 1.0
-                        color: actRow.isArmed
-                            ? Theme.red
-                            : (actMouse.containsMouse ? Theme.surfaceHover : Theme.surfaceElevated)
+                        color: {
+                            if (actRow.isArmed)
+                                return Theme.red;
+                            if (actRow.modelData.danger) {
+                                return actMouse.containsMouse
+                                    ? Qt.rgba(Theme.red.r, Theme.red.g, Theme.red.b, 0.24)
+                                    : Qt.rgba(Theme.red.r, Theme.red.g, Theme.red.b, 0.14);
+                            }
+                            return actMouse.containsMouse
+                                ? Qt.rgba(Theme.surface1.r, Theme.surface1.g, Theme.surface1.b, 0.72)
+                                : Qt.rgba(Theme.surface1.r, Theme.surface1.g, Theme.surface1.b, 0.48);
+                        }
                         border.width: 0
                         border.color: actRow.isArmed
                             ? Theme.red
@@ -963,7 +972,9 @@ Flickable {
                             radius: 8
                             opacity: pageRoot.idleStatusLoading ? 0.6 : 1.0
                             scale: idleRefMouse.pressed ? Theme.pressScale : 1.0
-                            color: idleRefMouse.containsMouse ? Theme.surfaceHover : Theme.surfaceElevated
+                            color: idleRefMouse.containsMouse
+                                ? Qt.rgba(Theme.surface1.r, Theme.surface1.g, Theme.surface1.b, 0.72)
+                                : Qt.rgba(Theme.surface1.r, Theme.surface1.g, Theme.surface1.b, 0.48)
                             border.width: 0
                             border.color: idleRefMouse.containsMouse ? Theme.accent : Theme.glassBorder
 
@@ -976,7 +987,7 @@ Flickable {
                                 text: "󰑐"
                                 font.family: Theme.fontFamily
                                 font.pixelSize: Theme.fontSizeSm
-                                color: Theme.subtext1
+                                color: idleRefMouse.containsMouse ? Theme.text : Theme.subtext1
                             }
 
                             MouseArea {
@@ -1007,7 +1018,7 @@ Flickable {
                                     return applyIdleMouse.containsMouse
                                         ? Qt.rgba(Theme.accent.r, Theme.accent.g, Theme.accent.b, 0.30)
                                         : Qt.rgba(Theme.accent.r, Theme.accent.g, Theme.accent.b, 0.20);
-                                return Theme.surfaceElevated;
+                                return Qt.rgba(Theme.surface1.r, Theme.surface1.g, Theme.surface1.b, 0.48);
                             }
                             border.width: 0
                             border.color: {

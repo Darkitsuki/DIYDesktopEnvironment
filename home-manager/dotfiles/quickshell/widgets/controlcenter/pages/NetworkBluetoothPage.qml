@@ -883,8 +883,8 @@ Flickable {
                     : "transparent";
             }
             return (pillBtn.activeEnabled && pillBtnMouse.containsMouse)
-                ? Qt.rgba(Theme.surface1.r, Theme.surface1.g, Theme.surface1.b, 0.68)
-                : Qt.rgba(Theme.surface1.r, Theme.surface1.g, Theme.surface1.b, 0.45);
+                ? Qt.rgba(Theme.surface1.r, Theme.surface1.g, Theme.surface1.b, 0.72)
+                : Qt.rgba(Theme.surface1.r, Theme.surface1.g, Theme.surface1.b, 0.48);
         }
 
         Behavior on scale { Anim { kind: "spatialFast" } }
@@ -1000,12 +1000,15 @@ Flickable {
             opacity: NetworkService.btBusy ? 0.6 : 1.0
             scale: btActMouse.pressed ? Theme.pressScale : 1.0
             color: btRow.devData.connected
-                ? Theme.surfaceElevated
+                ? (btActMouse.containsMouse
+                    ? Qt.rgba(Theme.surface1.r, Theme.surface1.g, Theme.surface1.b, 0.72)
+                    : Qt.rgba(Theme.surface1.r, Theme.surface1.g, Theme.surface1.b, 0.48))
                 : (btActMouse.containsMouse ? Qt.rgba(Theme.accent.r, Theme.accent.g, Theme.accent.b, 0.30) : Qt.rgba(Theme.accent.r, Theme.accent.g, Theme.accent.b, 0.20))
             border.width: 0
             border.color: Theme.glassBorder
 
             Behavior on scale { Anim { kind: "spatialFast" } }
+            Behavior on color { CAnim { kind: "effectsFast" } }
 
             Text {
                 id: btActLbl
@@ -1150,12 +1153,15 @@ Flickable {
                 opacity: NetworkService.btBusy ? 0.6 : 1.0
                 scale: advActMouse.pressed ? Theme.pressScale : 1.0
                 color: btAdvItem.devData.connected
-                    ? Theme.surfaceElevated
+                    ? (advActMouse.containsMouse
+                        ? Qt.rgba(Theme.surface1.r, Theme.surface1.g, Theme.surface1.b, 0.72)
+                        : Qt.rgba(Theme.surface1.r, Theme.surface1.g, Theme.surface1.b, 0.48))
                     : (advActMouse.containsMouse ? Qt.rgba(Theme.accent.r, Theme.accent.g, Theme.accent.b, 0.30) : Qt.rgba(Theme.accent.r, Theme.accent.g, Theme.accent.b, 0.20))
                 border.width: 0
                 border.color: Theme.glassBorder
 
                 Behavior on scale { Anim { kind: "spatialFast" } }
+                Behavior on color { CAnim { kind: "effectsFast" } }
 
                 Text {
                     id: advActLbl
@@ -1336,9 +1342,13 @@ Flickable {
                             implicitHeight: 26
                             radius: 8
                             opacity: NetworkService.wifiScanning ? 0.6 : 1.0
-                            color: scanMouse.containsMouse ? Theme.surfaceHover : Theme.surfaceElevated
+                            color: scanMouse.containsMouse
+                                ? Qt.rgba(Theme.surface1.r, Theme.surface1.g, Theme.surface1.b, 0.72)
+                                : Qt.rgba(Theme.surface1.r, Theme.surface1.g, Theme.surface1.b, 0.48)
                             border.width: 0
                             border.color: Theme.glassBorder
+
+                            Behavior on color { CAnim { kind: "effectsFast" } }
 
                             Text {
                                 id: scanLbl
@@ -1346,7 +1356,7 @@ Flickable {
                                 text: NetworkService.wifiScanning ? "Scanning..." : "󰑐 Scan"
                                 font.family: Theme.fontFamily
                                 font.pixelSize: Theme.fontSizeXs
-                                color: Theme.subtext1
+                                color: scanMouse.containsMouse ? Theme.text : Theme.subtext1
                             }
 
                             MouseArea {
@@ -1362,9 +1372,13 @@ Flickable {
                             implicitWidth: nmtuiLbl.implicitWidth + 18
                             implicitHeight: 26
                             radius: 8
-                            color: nmtuiMouse.containsMouse ? Theme.surfaceHover : Theme.surfaceElevated
+                            color: nmtuiMouse.containsMouse
+                                ? Qt.rgba(Theme.surface1.r, Theme.surface1.g, Theme.surface1.b, 0.72)
+                                : Qt.rgba(Theme.surface1.r, Theme.surface1.g, Theme.surface1.b, 0.48)
                             border.width: 0
                             border.color: Theme.glassBorder
+
+                            Behavior on color { CAnim { kind: "effectsFast" } }
 
                             Text {
                                 id: nmtuiLbl
@@ -1372,7 +1386,7 @@ Flickable {
                                 text: "nmtui"
                                 font.family: Theme.fontFamily
                                 font.pixelSize: Theme.fontSizeXs
-                                color: Theme.subtext1
+                                color: nmtuiMouse.containsMouse ? Theme.text : Theme.subtext1
                             }
 
                             MouseArea {
@@ -1452,7 +1466,9 @@ Flickable {
                                     opacity: NetworkService.wifiBusy ? 0.6 : 1.0
                                     scale: wifiActMouse.pressed ? Theme.pressScale : 1.0
                                     color: wifiItem.modelData.inUse
-                                        ? Theme.surfaceElevated
+                                        ? (wifiActMouse.containsMouse
+                                            ? Qt.rgba(Theme.surface1.r, Theme.surface1.g, Theme.surface1.b, 0.72)
+                                            : Qt.rgba(Theme.surface1.r, Theme.surface1.g, Theme.surface1.b, 0.48))
                                         : (wifiActMouse.containsMouse ? Qt.rgba(Theme.accent.r, Theme.accent.g, Theme.accent.b, 0.30) : Qt.rgba(Theme.accent.r, Theme.accent.g, Theme.accent.b, 0.20))
                                     border.width: 0
                                     border.color: Theme.glassBorder
@@ -1635,9 +1651,13 @@ Flickable {
                             implicitWidth: hsRefLbl.implicitWidth + 18
                             implicitHeight: 26
                             radius: 8
-                            color: hsRefMouse.containsMouse ? Theme.surfaceHover : Theme.surfaceElevated
+                            color: hsRefMouse.containsMouse
+                                ? Qt.rgba(Theme.surface1.r, Theme.surface1.g, Theme.surface1.b, 0.72)
+                                : Qt.rgba(Theme.surface1.r, Theme.surface1.g, Theme.surface1.b, 0.48)
                             border.width: 0
                             border.color: Theme.glassBorder
+
+                            Behavior on color { CAnim { kind: "effectsFast" } }
 
                             Text {
                                 id: hsRefLbl
@@ -1645,7 +1665,7 @@ Flickable {
                                 text: "󰑐 Refresh"
                                 font.family: Theme.fontFamily
                                 font.pixelSize: Theme.fontSizeXs
-                                color: Theme.subtext1
+                                color: hsRefMouse.containsMouse ? Theme.text : Theme.subtext1
                             }
 
                             MouseArea {
@@ -1710,9 +1730,13 @@ Flickable {
                             implicitHeight: 26
                             radius: 8
                             opacity: NetworkService.btScanning ? 0.6 : 1.0
-                            color: btScanMouse.containsMouse ? Theme.surfaceHover : Theme.surfaceElevated
+                            color: btScanMouse.containsMouse
+                                ? Qt.rgba(Theme.surface1.r, Theme.surface1.g, Theme.surface1.b, 0.72)
+                                : Qt.rgba(Theme.surface1.r, Theme.surface1.g, Theme.surface1.b, 0.48)
                             border.width: 0
                             border.color: NetworkService.btScanning ? Theme.accent : Theme.glassBorder
+
+                            Behavior on color { CAnim { kind: "effectsFast" } }
 
                             Text {
                                 id: btScanLbl
@@ -1720,7 +1744,7 @@ Flickable {
                                 text: NetworkService.btScanning ? "Scanning (10s)..." : "󰂰 Scan"
                                 font.family: Theme.fontFamily
                                 font.pixelSize: Theme.fontSizeXs
-                                color: NetworkService.btScanning ? Theme.accent : Theme.subtext1
+                                color: NetworkService.btScanning ? Theme.accent : (btScanMouse.containsMouse ? Theme.text : Theme.subtext1)
                             }
 
                             MouseArea {
@@ -3547,9 +3571,13 @@ Flickable {
                             implicitWidth: svRefLbl.implicitWidth + 18
                             implicitHeight: 26
                             radius: 8
-                            color: svRefMouse.containsMouse ? Theme.surfaceHover : Theme.surfaceElevated
+                            color: svRefMouse.containsMouse
+                                ? Qt.rgba(Theme.surface1.r, Theme.surface1.g, Theme.surface1.b, 0.72)
+                                : Qt.rgba(Theme.surface1.r, Theme.surface1.g, Theme.surface1.b, 0.48)
                             border.width: 0
                             border.color: Theme.glassBorder
+
+                            Behavior on color { CAnim { kind: "effectsFast" } }
 
                             Text {
                                 id: svRefLbl
@@ -3557,7 +3585,7 @@ Flickable {
                                 text: "󰑐 Refresh"
                                 font.family: Theme.fontFamily
                                 font.pixelSize: Theme.fontSizeXs
-                                color: Theme.subtext1
+                                color: svRefMouse.containsMouse ? Theme.text : Theme.subtext1
                             }
 
                             MouseArea {
@@ -3911,9 +3939,13 @@ Flickable {
                             implicitWidth: btAdvRefLbl.implicitWidth + 16
                             implicitHeight: 26
                             radius: 8
-                            color: btAdvRefMouse.containsMouse ? Theme.surfaceHover : Theme.surfaceElevated
+                            color: btAdvRefMouse.containsMouse
+                                ? Qt.rgba(Theme.surface1.r, Theme.surface1.g, Theme.surface1.b, 0.72)
+                                : Qt.rgba(Theme.surface1.r, Theme.surface1.g, Theme.surface1.b, 0.48)
                             border.width: 0
                             border.color: Theme.glassBorder
+
+                            Behavior on color { CAnim { kind: "effectsFast" } }
 
                             Text {
                                 id: btAdvRefLbl
@@ -3921,7 +3953,7 @@ Flickable {
                                 text: "󰑐"
                                 font.family: Theme.fontFamily
                                 font.pixelSize: Theme.fontSizeSm
-                                color: Theme.subtext1
+                                color: btAdvRefMouse.containsMouse ? Theme.text : Theme.subtext1
                             }
 
                             MouseArea {
@@ -3941,9 +3973,13 @@ Flickable {
                             implicitHeight: 26
                             radius: 8
                             opacity: NetworkService.btScanning ? 0.6 : 1.0
-                            color: btAdvScanMouse.containsMouse ? Theme.surfaceHover : Theme.surfaceElevated
+                            color: btAdvScanMouse.containsMouse
+                                ? Qt.rgba(Theme.surface1.r, Theme.surface1.g, Theme.surface1.b, 0.72)
+                                : Qt.rgba(Theme.surface1.r, Theme.surface1.g, Theme.surface1.b, 0.48)
                             border.width: 0
                             border.color: NetworkService.btScanning ? Theme.accent : Theme.glassBorder
+
+                            Behavior on color { CAnim { kind: "effectsFast" } }
 
                             Text {
                                 id: btAdvScanLbl
@@ -3951,7 +3987,7 @@ Flickable {
                                 text: NetworkService.btScanning ? "Scanning (10s)..." : "󰂰 Scan"
                                 font.family: Theme.fontFamily
                                 font.pixelSize: Theme.fontSizeXs
-                                color: NetworkService.btScanning ? Theme.accent : Theme.subtext1
+                                color: NetworkService.btScanning ? Theme.accent : (btAdvScanMouse.containsMouse ? Theme.text : Theme.subtext1)
                             }
 
                             MouseArea {
@@ -4068,7 +4104,7 @@ Flickable {
                                     scale: (applyAliasBtn.canApply && applyAliasMouse.pressed) ? Theme.pressScale : 1.0
                                     color: applyAliasBtn.canApply
                                         ? (applyAliasMouse.containsMouse ? Qt.rgba(Theme.accent.r, Theme.accent.g, Theme.accent.b, 0.30) : Qt.rgba(Theme.accent.r, Theme.accent.g, Theme.accent.b, 0.20))
-                                        : Theme.surfaceElevated
+                                        : Qt.rgba(Theme.surface1.r, Theme.surface1.g, Theme.surface1.b, 0.48)
                                     border.width: 0
                                     border.color: Theme.glassBorder
 
@@ -4082,7 +4118,7 @@ Flickable {
                                         font.family: Theme.fontFamilySans
                                         font.pixelSize: Theme.fontSizeSm
                                         font.weight: Font.DemiBold
-                                        color: applyAliasBtn.canApply ? Theme.accentForeground : Theme.subtext1
+                                        color: applyAliasBtn.canApply ? Theme.accent : Theme.subtext1
                                     }
 
                                     MouseArea {
@@ -4462,7 +4498,9 @@ Flickable {
                                     opacity: NetworkService.hotspotSaving ? 0.6 : 1.0
                                     scale: hsSaveMouse.pressed ? Theme.pressScale : 1.0
                                     color: NetworkService.hotspotActive
-                                        ? (hsSaveMouse.containsMouse ? Theme.surfaceHover : Theme.surfaceElevated)
+                                        ? (hsSaveMouse.containsMouse
+                                            ? Qt.rgba(Theme.surface1.r, Theme.surface1.g, Theme.surface1.b, 0.72)
+                                            : Qt.rgba(Theme.surface1.r, Theme.surface1.g, Theme.surface1.b, 0.48))
                                         : (hsSaveMouse.containsMouse ? Qt.rgba(Theme.accent.r, Theme.accent.g, Theme.accent.b, 0.30) : Qt.rgba(Theme.accent.r, Theme.accent.g, Theme.accent.b, 0.20))
                                     border.width: 0
                                     border.color: hsSaveMouse.containsMouse ? Theme.accent : Theme.glassBorder
@@ -4545,9 +4583,13 @@ Flickable {
                             implicitWidth: hsSubRefLbl.implicitWidth + 18
                             implicitHeight: 26
                             radius: 8
-                            color: hsSubRefMouse.containsMouse ? Theme.surfaceHover : Theme.surfaceElevated
+                            color: hsSubRefMouse.containsMouse
+                                ? Qt.rgba(Theme.surface1.r, Theme.surface1.g, Theme.surface1.b, 0.72)
+                                : Qt.rgba(Theme.surface1.r, Theme.surface1.g, Theme.surface1.b, 0.48)
                             border.width: 0
                             border.color: Theme.glassBorder
+
+                            Behavior on color { CAnim { kind: "effectsFast" } }
 
                             Text {
                                 id: hsSubRefLbl
@@ -4555,7 +4597,7 @@ Flickable {
                                 text: "󰑐 Refresh"
                                 font.family: Theme.fontFamily
                                 font.pixelSize: Theme.fontSizeXs
-                                color: Theme.subtext1
+                                color: hsSubRefMouse.containsMouse ? Theme.text : Theme.subtext1
                             }
 
                             MouseArea {

@@ -52,9 +52,13 @@ Flickable {
                     implicitWidth: refLbl.implicitWidth + 18
                     implicitHeight: 26
                     radius: 8
-                    color: refMouse.containsMouse ? Theme.surfaceHover : Theme.surfaceElevated
+                    color: refMouse.containsMouse
+                        ? Qt.rgba(Theme.surface1.r, Theme.surface1.g, Theme.surface1.b, 0.72)
+                        : Qt.rgba(Theme.surface1.r, Theme.surface1.g, Theme.surface1.b, 0.48)
                     border.width: 0
                     border.color: Theme.glassBorder
+
+                    Behavior on color { CAnim { kind: "effectsFast" } }
 
                     Text {
                         id: refLbl
@@ -62,7 +66,7 @@ Flickable {
                         text: "󰑐 Refresh"
                         font.family: Theme.fontFamily
                         font.pixelSize: Theme.fontSizeXs
-                        color: Theme.subtext1
+                        color: refMouse.containsMouse ? Theme.text : Theme.subtext1
                     }
 
                     MouseArea {
@@ -160,8 +164,8 @@ Flickable {
                     opacity: StateOverrides.hasOverrides ? 1.0 : 0.45
                     scale: (StateOverrides.hasOverrides && resetMouse.pressed) ? Theme.pressScale : 1.0
                     color: (StateOverrides.hasOverrides && resetMouse.containsMouse)
-                        ? Qt.rgba(Theme.red.r, Theme.red.g, Theme.red.b, 0.18)
-                        : Theme.surfaceElevated
+                        ? Qt.rgba(Theme.red.r, Theme.red.g, Theme.red.b, 0.24)
+                        : Qt.rgba(Theme.surface1.r, Theme.surface1.g, Theme.surface1.b, 0.48)
                     border.width: 0
                     border.color: (StateOverrides.hasOverrides && resetMouse.containsMouse)
                         ? Theme.red
@@ -230,11 +234,14 @@ Flickable {
                     radius: 8
                     opacity: ThemeHyprService.rcloneSyncing ? 0.6 : 1.0
                     scale: syncMouse.pressed ? Theme.pressScale : 1.0
-                    color: syncMouse.containsMouse ? Theme.surfaceHover : Theme.surfaceElevated
+                    color: syncMouse.containsMouse
+                        ? Qt.rgba(Theme.surface1.r, Theme.surface1.g, Theme.surface1.b, 0.72)
+                        : Qt.rgba(Theme.surface1.r, Theme.surface1.g, Theme.surface1.b, 0.48)
                     border.width: 0
                     border.color: syncMouse.containsMouse ? Theme.accent : Theme.glassBorder
 
                     Behavior on scale { Anim { kind: "spatialFast" } }
+                    Behavior on color { CAnim { kind: "effectsFast" } }
 
                     Text {
                         id: syncBtnText

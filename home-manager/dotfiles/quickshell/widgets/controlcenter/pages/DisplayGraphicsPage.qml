@@ -188,11 +188,11 @@ Flickable {
                     Rectangle {
                         implicitWidth: revertLbl.implicitWidth + 18
                         implicitHeight: 26
-                        radius: Theme.radiusSm
+                        radius: 7
                         scale: revertMouse.pressed ? Theme.pressScale : 1.0
                         color: revertMouse.containsMouse
-                            ? Qt.rgba(Theme.red.r, Theme.red.g, Theme.red.b, 0.22)
-                            : Theme.surfaceElevated
+                            ? Qt.rgba(Theme.red.r, Theme.red.g, Theme.red.b, 0.24)
+                            : Qt.rgba(Theme.red.r, Theme.red.g, Theme.red.b, 0.14)
                         border.width: 0
                         border.color: revertMouse.containsMouse ? Theme.red : Theme.glassBorder
 
@@ -206,7 +206,7 @@ Flickable {
                             font.family: Theme.fontFamilySans
                             font.pixelSize: Theme.fontSizeXs
                             font.weight: Font.Medium
-                            color: revertMouse.containsMouse ? Theme.red : Theme.text
+                            color: Theme.red
                         }
 
                         MouseArea {
@@ -247,9 +247,13 @@ Flickable {
                             implicitWidth: monRefLbl.implicitWidth + 18
                             implicitHeight: 26
                             radius: 8
-                            color: monRefMouse.containsMouse ? Theme.surfaceHover : Theme.surfaceElevated
+                            color: monRefMouse.containsMouse
+                                ? Qt.rgba(Theme.surface1.r, Theme.surface1.g, Theme.surface1.b, 0.72)
+                                : Qt.rgba(Theme.surface1.r, Theme.surface1.g, Theme.surface1.b, 0.48)
                             border.width: 0
                             border.color: Theme.glassBorder
+
+                            Behavior on color { CAnim { kind: "effectsFast" } }
 
                             Text {
                                 id: monRefLbl
@@ -257,7 +261,7 @@ Flickable {
                                 text: "󰑐 Refresh"
                                 font.family: Theme.fontFamily
                                 font.pixelSize: Theme.fontSizeXs
-                                color: Theme.subtext1
+                                color: monRefMouse.containsMouse ? Theme.text : Theme.subtext1
                             }
 
                             MouseArea {
@@ -316,7 +320,9 @@ Flickable {
                                 implicitHeight: 28
                                 radius: 8
                                 scale: cfgBtnMouse.pressed ? Theme.pressScale : 1.0
-                                color: cfgBtnMouse.containsMouse ? Theme.surfaceHover : Theme.surfaceElevated
+                                color: cfgBtnMouse.containsMouse
+                                    ? Qt.rgba(Theme.surface1.r, Theme.surface1.g, Theme.surface1.b, 0.72)
+                                    : Qt.rgba(Theme.surface1.r, Theme.surface1.g, Theme.surface1.b, 0.48)
                                 border.width: 0
                                 border.color: cfgBtnMouse.containsMouse ? Theme.accent : Theme.glassBorder
 
@@ -487,16 +493,20 @@ Flickable {
                             implicitHeight: 28
                             radius: 8
                             opacity: DisplayService.ddcBusy ? 0.6 : 1.0
-                            color: ddcRefMouse.containsMouse ? Theme.surfaceHover : Theme.surfaceElevated
+                            color: ddcRefMouse.containsMouse
+                                ? Qt.rgba(Theme.surface1.r, Theme.surface1.g, Theme.surface1.b, 0.72)
+                                : Qt.rgba(Theme.surface1.r, Theme.surface1.g, Theme.surface1.b, 0.48)
                             border.width: 0
                             border.color: Theme.glassBorder
+
+                            Behavior on color { CAnim { kind: "effectsFast" } }
 
                             Text {
                                 anchors.centerIn: parent
                                 text: "󰑐"
                                 font.family: Theme.fontFamily
                                 font.pixelSize: Theme.fontSizeSm
-                                color: Theme.subtext1
+                                color: ddcRefMouse.containsMouse ? Theme.text : Theme.subtext1
                             }
 
                             MouseArea {

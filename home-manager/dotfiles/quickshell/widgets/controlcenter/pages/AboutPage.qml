@@ -564,7 +564,9 @@ Flickable {
                     scale: copyMouse.pressed ? Theme.pressScale : 1.0
                     color: pageRoot.copied
                         ? Qt.rgba(Theme.green.r, Theme.green.g, Theme.green.b, 0.18)
-                        : (copyMouse.containsMouse ? Theme.surfaceHover : Theme.surfaceElevated)
+                        : (copyMouse.containsMouse
+                            ? Qt.rgba(Theme.surface1.r, Theme.surface1.g, Theme.surface1.b, 0.72)
+                            : Qt.rgba(Theme.surface1.r, Theme.surface1.g, Theme.surface1.b, 0.48))
                     border.width: 0
                     border.color: pageRoot.copied
                         ? Theme.green
@@ -600,7 +602,9 @@ Flickable {
                     radius: 8
                     opacity: pageRoot.loading ? 0.6 : 1.0
                     scale: refreshMouse.pressed ? Theme.pressScale : 1.0
-                    color: refreshMouse.containsMouse ? Theme.surfaceHover : Theme.surfaceElevated
+                    color: refreshMouse.containsMouse
+                        ? Qt.rgba(Theme.surface1.r, Theme.surface1.g, Theme.surface1.b, 0.72)
+                        : Qt.rgba(Theme.surface1.r, Theme.surface1.g, Theme.surface1.b, 0.48)
                     border.width: 0
                     border.color: refreshMouse.containsMouse ? Theme.accent : Theme.glassBorder
 
@@ -614,7 +618,7 @@ Flickable {
                         text: "󰑐 Refresh"
                         font.family: Theme.fontFamily
                         font.pixelSize: Theme.fontSizeXs
-                        color: Theme.subtext1
+                        color: refreshMouse.containsMouse ? Theme.text : Theme.subtext1
                     }
 
                     MouseArea {

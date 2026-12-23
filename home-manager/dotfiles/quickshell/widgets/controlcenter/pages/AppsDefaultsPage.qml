@@ -529,7 +529,9 @@ Flickable {
                             radius: 8
                             opacity: pageRoot.defaultsLoading ? 0.6 : 1.0
                             scale: defRefMouse.pressed ? Theme.pressScale : 1.0
-                            color: defRefMouse.containsMouse ? Theme.surfaceHover : Theme.surfaceElevated
+                            color: defRefMouse.containsMouse
+                                ? Qt.rgba(Theme.surface1.r, Theme.surface1.g, Theme.surface1.b, 0.72)
+                                : Qt.rgba(Theme.surface1.r, Theme.surface1.g, Theme.surface1.b, 0.48)
                             border.width: 0
                             border.color: defRefMouse.containsMouse ? Theme.accent : Theme.glassBorder
 
@@ -543,7 +545,7 @@ Flickable {
                                 text: "󰑐 Refresh"
                                 font.family: Theme.fontFamily
                                 font.pixelSize: Theme.fontSizeXs
-                                color: Theme.subtext1
+                                color: defRefMouse.containsMouse ? Theme.text : Theme.subtext1
                             }
 
                             MouseArea {
@@ -600,7 +602,9 @@ Flickable {
                                     scale: changeMouse.pressed ? Theme.pressScale : 1.0
                                     color: roleDelegate.isExpanded
                                         ? Qt.rgba(Theme.accent.r, Theme.accent.g, Theme.accent.b, 0.18)
-                                        : (changeMouse.containsMouse ? Theme.surfaceHover : Theme.surfaceElevated)
+                                        : (changeMouse.containsMouse
+                                            ? Qt.rgba(Theme.surface1.r, Theme.surface1.g, Theme.surface1.b, 0.72)
+                                            : Qt.rgba(Theme.surface1.r, Theme.surface1.g, Theme.surface1.b, 0.48))
                                     border.width: 0
                                     border.color: (roleDelegate.isExpanded || changeMouse.containsMouse)
                                         ? Theme.accent
@@ -620,14 +624,18 @@ Flickable {
                                             font.family: Theme.fontFamilySans
                                             font.pixelSize: Theme.fontSizeXs
                                             font.weight: Font.Medium
-                                            color: roleDelegate.isExpanded ? Theme.accent : Theme.subtext1
+                                            color: roleDelegate.isExpanded
+                                                ? Theme.accent
+                                                : (changeMouse.containsMouse ? Theme.text : Theme.subtext1)
                                         }
 
                                         Text {
                                             text: roleDelegate.isExpanded ? "▴" : "▾"
                                             font.family: Theme.fontFamilySans
                                             font.pixelSize: Theme.fontSizeXs
-                                            color: roleDelegate.isExpanded ? Theme.accent : Theme.subtext0
+                                            color: roleDelegate.isExpanded
+                                                ? Theme.accent
+                                                : (changeMouse.containsMouse ? Theme.text : Theme.subtext0)
                                         }
                                     }
 
@@ -756,7 +764,9 @@ Flickable {
                             radius: 8
                             opacity: pageRoot.updatesChecking ? 0.6 : 1.0
                             scale: chkBtnMouse.pressed ? Theme.pressScale : 1.0
-                            color: chkBtnMouse.containsMouse ? Theme.surfaceHover : Theme.surfaceElevated
+                            color: chkBtnMouse.containsMouse
+                                ? Qt.rgba(Theme.surface1.r, Theme.surface1.g, Theme.surface1.b, 0.72)
+                                : Qt.rgba(Theme.surface1.r, Theme.surface1.g, Theme.surface1.b, 0.48)
                             border.width: 0
                             border.color: chkBtnMouse.containsMouse ? Theme.accent : Theme.glassBorder
 
@@ -770,7 +780,7 @@ Flickable {
                                 text: pageRoot.updatesChecking ? "Checking..." : "󰑐 Check Updates"
                                 font.family: Theme.fontFamily
                                 font.pixelSize: Theme.fontSizeXs
-                                color: Theme.subtext1
+                                color: chkBtnMouse.containsMouse ? Theme.text : Theme.subtext1
                             }
 
                             MouseArea {

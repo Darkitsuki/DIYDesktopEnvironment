@@ -430,7 +430,7 @@ Flickable {
                     implicitWidth: countText.implicitWidth + 18
                     implicitHeight: 36
                     radius: 10
-                    color: Theme.surfaceTranslucent
+                    color: Qt.rgba(Theme.surface1.r, Theme.surface1.g, Theme.surface1.b, 0.42)
                     border.width: 0
                     border.color: Theme.glassBorder
 
@@ -451,10 +451,12 @@ Flickable {
                 Rectangle {
                     implicitWidth: refreshLbl.implicitWidth + 20
                     implicitHeight: 36
-                    radius: 10
+                    radius: 8
                     opacity: pageRoot.loading ? 0.6 : 1.0
                     scale: refreshMouse.pressed ? Theme.pressScale : 1.0
-                    color: refreshMouse.containsMouse ? Theme.surfaceHover : Theme.surfaceElevated
+                    color: refreshMouse.containsMouse
+                        ? Qt.rgba(Theme.surface1.r, Theme.surface1.g, Theme.surface1.b, 0.72)
+                        : Qt.rgba(Theme.surface1.r, Theme.surface1.g, Theme.surface1.b, 0.48)
                     border.width: 0
                     border.color: refreshMouse.containsMouse ? Theme.accent : Theme.glassBorder
 
@@ -468,7 +470,7 @@ Flickable {
                         text: "󰑐 Refresh"
                         font.family: Theme.fontFamily
                         font.pixelSize: Theme.fontSizeXs
-                        color: Theme.subtext1
+                        color: refreshMouse.containsMouse ? Theme.text : Theme.subtext1
                     }
 
                     MouseArea {
@@ -501,7 +503,9 @@ Flickable {
                         scale: catMouse.pressed ? Theme.pressScale : 1.0
                         color: catPill.active
                             ? Qt.rgba(Theme.accent.r, Theme.accent.g, Theme.accent.b, 0.18)
-                            : (catMouse.containsMouse ? Theme.surfaceHover : Theme.surfaceElevated)
+                            : (catMouse.containsMouse
+                                ? Qt.rgba(Theme.surface1.r, Theme.surface1.g, Theme.surface1.b, 0.72)
+                                : Qt.rgba(Theme.surface1.r, Theme.surface1.g, Theme.surface1.b, 0.48))
                         border.width: 0
                         border.color: catPill.active
                             ? Theme.accent
@@ -518,7 +522,7 @@ Flickable {
                             font.family: Theme.fontFamilySans
                             font.pixelSize: 12
                             font.weight: catPill.active ? Font.DemiBold : Font.Normal
-                            color: catPill.active ? Theme.accent : Theme.subtext1
+                            color: catPill.active ? Theme.accent : (catMouse.containsMouse ? Theme.text : Theme.subtext1)
                         }
 
                         MouseArea {
@@ -572,7 +576,7 @@ Flickable {
                                     implicitWidth: keycapText.implicitWidth + 14
                                     implicitHeight: 24
                                     radius: 6
-                                    color: Theme.surfaceElevated
+                                    color: Qt.rgba(Theme.surface1.r, Theme.surface1.g, Theme.surface1.b, 0.42)
                                     border.width: 0
                                     border.color: Theme.glassBorder
 

@@ -674,7 +674,9 @@ Flickable {
                     radius: 8
                     opacity: pageRoot.loading ? 0.6 : 1.0
                     scale: refreshMouse.pressed ? Theme.pressScale : 1.0
-                    color: refreshMouse.containsMouse ? Theme.surfaceHover : Theme.surfaceElevated
+                    color: refreshMouse.containsMouse
+                        ? Qt.rgba(Theme.surface1.r, Theme.surface1.g, Theme.surface1.b, 0.72)
+                        : Qt.rgba(Theme.surface1.r, Theme.surface1.g, Theme.surface1.b, 0.48)
                     border.width: 0
                     border.color: refreshMouse.containsMouse ? Theme.accent : Theme.glassBorder
 
@@ -688,7 +690,7 @@ Flickable {
                         text: pageRoot.loading ? "Refreshing..." : "󰑐 Refresh"
                         font.family: Theme.fontFamily
                         font.pixelSize: Theme.fontSizeXs
-                        color: Theme.subtext1
+                        color: refreshMouse.containsMouse ? Theme.text : Theme.subtext1
                     }
 
                     MouseArea {
@@ -712,7 +714,7 @@ Flickable {
                     implicitWidth: layoutBadgeText.implicitWidth + 16
                     implicitHeight: 24
                     radius: Theme.radiusPill
-                    color: Theme.surfaceElevated
+                    color: Qt.rgba(Theme.surface1.r, Theme.surface1.g, Theme.surface1.b, 0.42)
                     border.width: 0
                     border.color: Theme.glassBorder
 
@@ -733,7 +735,9 @@ Flickable {
                     implicitHeight: 28
                     radius: 8
                     scale: switchMouse.pressed ? Theme.pressScale : 1.0
-                    color: switchMouse.containsMouse ? Theme.surfaceHover : Theme.surfaceElevated
+                    color: switchMouse.containsMouse
+                        ? Qt.rgba(Theme.surface1.r, Theme.surface1.g, Theme.surface1.b, 0.72)
+                        : Qt.rgba(Theme.surface1.r, Theme.surface1.g, Theme.surface1.b, 0.48)
                     border.width: 0
                     border.color: switchMouse.containsMouse ? Theme.accent : Theme.glassBorder
 
@@ -1087,7 +1091,7 @@ Flickable {
                         radius: Theme.radiusPill
                         color: devRow.modelData.isPrimary
                             ? Qt.rgba(Theme.accent.r, Theme.accent.g, Theme.accent.b, 0.14)
-                            : Theme.surfaceElevated
+                            : Qt.rgba(Theme.surface1.r, Theme.surface1.g, Theme.surface1.b, 0.42)
                         border.width: 0
                         border.color: devRow.modelData.isPrimary
                             ? Qt.rgba(Theme.accent.r, Theme.accent.g, Theme.accent.b, 0.45)
@@ -1174,8 +1178,8 @@ Flickable {
                             opacity: resetAllRulesBtn.canReset ? 1.0 : 0.45
                             scale: (resetAllRulesBtn.canReset && resetAllRulesMouse.pressed) ? Theme.pressScale : 1.0
                             color: (resetAllRulesBtn.canReset && resetAllRulesMouse.containsMouse)
-                                ? Theme.surfaceHover
-                                : Theme.surfaceElevated
+                                ? Qt.rgba(Theme.surface1.r, Theme.surface1.g, Theme.surface1.b, 0.72)
+                                : Qt.rgba(Theme.surface1.r, Theme.surface1.g, Theme.surface1.b, 0.48)
                             border.width: 0
                             border.color: (resetAllRulesBtn.canReset && resetAllRulesMouse.containsMouse)
                                 ? Theme.accent
@@ -1233,7 +1237,9 @@ Flickable {
                                 implicitHeight: 26
                                 radius: 8
                                 scale: resetRuleMouse.pressed ? Theme.pressScale : 1.0
-                                color: resetRuleMouse.containsMouse ? Theme.surfaceHover : Theme.surfaceElevated
+                                color: resetRuleMouse.containsMouse
+                                    ? Qt.rgba(Theme.surface1.r, Theme.surface1.g, Theme.surface1.b, 0.72)
+                                    : Qt.rgba(Theme.surface1.r, Theme.surface1.g, Theme.surface1.b, 0.48)
                                 border.width: 0
                                 border.color: resetRuleMouse.containsMouse ? Theme.accent : Theme.glassBorder
 
@@ -1247,7 +1253,7 @@ Flickable {
                                     font.family: Theme.fontFamilySans
                                     font.pixelSize: Theme.fontSizeXs
                                     font.weight: Font.Medium
-                                    color: Theme.subtext1
+                                    color: resetRuleMouse.containsMouse ? Theme.text : Theme.subtext1
                                 }
 
                                 MouseArea {
@@ -1315,7 +1321,7 @@ Flickable {
                             implicitWidth: gtkRefPillLbl.implicitWidth + 14
                             implicitHeight: 22
                             radius: Theme.radiusPill
-                            color: Theme.surfaceElevated
+                            color: Qt.rgba(Theme.surface1.r, Theme.surface1.g, Theme.surface1.b, 0.42)
                             border.width: 0
                             border.color: Theme.glassBorder
 
