@@ -36,14 +36,23 @@ Flickable {
     property bool touchpadTapToClick: true
     property bool touchpadDisableWhileTyping: true
     property real touchpadScrollFactor: 0.5
+    property real touchpadSensitivity: 0.5
+    property string touchpadAccelProfile: "flat"
 
     // Connected devices summary
     property var connectedDevices: []
+    property var detectedTouchpads: []
+    readonly property bool hasTouchpadDevice: pageRoot.detectedTouchpads.length > 0
 
     readonly property var accelOptions: [
         { id: "default", label: "Default", luaVal: "adaptive", kwVal: "" },
         { id: "adaptive", label: "Adaptive", luaVal: "adaptive", kwVal: "adaptive" },
         { id: "flat", label: "Flat", luaVal: "flat", kwVal: "flat" }
+    ]
+
+    readonly property var touchpadAccelOptions: [
+        { id: "flat", label: "Flat" },
+        { id: "adaptive", label: "Adaptive" }
     ]
 
     readonly property bool hasMultipleLayouts: {
@@ -71,7 +80,44 @@ Flickable {
     clip: true
     boundsBehavior: Flickable.StopAtBounds
 
-    Component.onCompleted: pageRoot.refreshAll()
+    Component.onCompleted: {
+        pageRoot.syncTouchpadOverridesFromState();
+        pageRoot.refreshAll();
+    }
+
+    Connections {
+        target: StateOverrides
+        function onLoadedChanged() {
+            pageRoot.syncTouchpadOverridesFromState();
+        }
+        function onDataChanged() {
+            pageRoot.syncTouchpadOverridesFromState();
+        }
+        function onOverridesReset() {
+            pageRoot.syncTouchpadOverridesFromState();
+            pageRoot.refreshOptions();
+        }
+    }
+
+    function syncTouchpadOverridesFromState(): void {
+        const inp = (StateOverrides.data && StateOverrides.data.input && typeof StateOverrides.data.input === "object")
+            ? StateOverrides.data.input
+            : null;
+        if (inp && inp["touchpad.sensitivity"] !== undefined) {
+            const num = Number(inp["touchpad.sensitivity"]);
+            if (!isNaN(num))
+                pageRoot.touchpadSensitivity = Math.max(-1.0, Math.min(1.0, Math.round(num * 10) / 10));
+        } else {
+            pageRoot.touchpadSensitivity = 0.5;
+        }
+
+        if (inp && typeof inp["touchpad.accel_profile"] === "string") {
+            const p = inp["touchpad.accel_profile"].trim().toLowerCase();
+            pageRoot.touchpadAccelProfile = (p === "adaptive") ? "adaptive" : "flat";
+        } else {
+            pageRoot.touchpadAccelProfile = "flat";
+        }
+    }
 
     function refreshAll(): void {
         pageRoot.refreshOptions();
@@ -190,6 +236,7 @@ Flickable {
             }
 
             const mice = Array.isArray(data.mice) ? data.mice : [];
+            const tpNames = [];
             for (let i = 0; i < mice.length; i++) {
                 const m = mice[i];
                 if (!m || !m.name)
@@ -199,6 +246,8 @@ Flickable {
                 const isTouchpad = lower.indexOf("touchpad") !== -1
                     || lower.indexOf("trackpad") !== -1
                     || lower.indexOf("glidepoint") !== -1;
+                if (isTouchpad)
+                    tpNames.push(name);
                 primaryList.push({
                     name: name,
                     typeLabel: isTouchpad ? "Touchpad" : "Mouse",
@@ -210,8 +259,10 @@ Flickable {
 
             pageRoot.primaryKeyboardName = foundPrimaryKb;
             pageRoot.activeKeymap = foundKeymap;
+            pageRoot.detectedTouchpads = tpNames;
             pageRoot.connectedDevices = primaryList.concat(secondaryList);
         } catch (e) {
+            pageRoot.detectedTouchpads = [];
             pageRoot.connectedDevices = [];
         }
     }
@@ -324,17 +375,38 @@ Flickable {
         );
     }
 
+    function setTouchpadSensitivity(val): void {
+        const num = Number(val);
+        if (isNaN(num))
+            return;
+        const clamped = Math.max(-1.0, Math.min(1.0, Math.round(num * 10) / 10));
+        pageRoot.touchpadSensitivity = clamped;
+        StateOverrides.setTouchpadSensitivity(clamped);
+    }
+
+    function setTouchpadAccelProfile(opt): void {
+        if (!opt || !opt.id)
+            return;
+        const p = String(opt.id).trim().toLowerCase();
+        if (p !== "flat" && p !== "adaptive")
+            return;
+        pageRoot.touchpadAccelProfile = p;
+        StateOverrides.setTouchpadAccelProfile(p);
+    }
+
     function setTouchpadScrollFactor(val): void {
         const num = Number(val);
         if (isNaN(num))
             return;
         const clamped = Math.max(0.1, Math.min(2.0, Math.round(num * 10) / 10));
+        const fixed = clamped.toFixed(1);
         pageRoot.touchpadScrollFactor = clamped;
         StateOverrides.setInput("touchpad.scroll_factor", clamped);
         pageRoot.applyInputOption(
-            "hl.config({ input = { touchpad = { scroll_factor = " + clamped.toFixed(1) + " } } })",
+            "hl.config({ input = { touchpad = { scroll_factor = " + fixed + " } } }); " +
+            "pcall(function() require(\"scroll-sync\").set_base_touchpad(" + fixed + ") end)",
             "input:touchpad:scroll_factor",
-            clamped.toFixed(1)
+            fixed
         );
     }
 
@@ -794,9 +866,82 @@ Flickable {
             }
 
             PrefRow {
+                visible: pageRoot.hasTouchpadDevice
+                showDivider: true
+                title: "Pointer Speed"
+                subtitle: "Per-device touchpad sensitivity from -1.0 to 1.0"
+
+                PrefStepper {
+                    enabled: !pageRoot.writing
+                    value: pageRoot.touchpadSensitivity
+                    from: -1.0
+                    to: 1.0
+                    step: 0.1
+                    decimals: 1
+                    onValueModified: function(newVal) { pageRoot.setTouchpadSensitivity(newVal); }
+                }
+            }
+
+            PrefRow {
+                visible: pageRoot.hasTouchpadDevice
+                showDivider: true
+                stackOnCompact: true
+                title: "Acceleration Profile"
+                subtitle: "Per-device touchpad pointer acceleration curve"
+
+                Row {
+                    spacing: 6
+
+                    Repeater {
+                        model: pageRoot.touchpadAccelOptions
+
+                        delegate: Rectangle {
+                            id: tpAccelPill
+                            required property var modelData
+                            readonly property bool selected: pageRoot.touchpadAccelProfile === tpAccelPill.modelData.id
+
+                            implicitWidth: tpAccelLbl.implicitWidth + 18
+                            implicitHeight: 28
+                            radius: Theme.radiusPill
+                            opacity: pageRoot.writing ? 0.6 : 1.0
+                            scale: tpAccelMouse.pressed ? Theme.pressScale : 1.0
+                            color: tpAccelPill.selected
+                                ? Qt.rgba(Theme.accent.r, Theme.accent.g, Theme.accent.b, 0.18)
+                                : (tpAccelMouse.containsMouse ? Theme.surfaceHover : Theme.surfaceElevated)
+                            border.width: Theme.borderWidth
+                            border.color: tpAccelPill.selected ? Theme.accent : Theme.glassBorder
+
+                            Behavior on scale { Anim { kind: "spatialFast" } }
+                            Behavior on color { CAnim { kind: "effectsFast" } }
+                            Behavior on border.color { CAnim { kind: "effectsFast" } }
+
+                            Text {
+                                id: tpAccelLbl
+                                anchors.centerIn: parent
+                                text: tpAccelPill.modelData.label
+                                font.family: Theme.fontFamilySans
+                                font.pixelSize: Theme.fontSizeSm
+                                font.weight: tpAccelPill.selected ? Font.DemiBold : Font.Normal
+                                color: tpAccelPill.selected ? Theme.accent : Theme.subtext1
+                            }
+
+                            MouseArea {
+                                id: tpAccelMouse
+                                anchors.fill: parent
+                                enabled: !pageRoot.writing
+                                hoverEnabled: true
+                                cursorShape: Qt.PointingHandCursor
+                                onClicked: pageRoot.setTouchpadAccelProfile(tpAccelPill.modelData)
+                            }
+                        }
+                    }
+                }
+            }
+
+            PrefRow {
                 showDivider: true
                 title: "Scroll Factor"
-                subtitle: "Touchpad scroll speed multiplier (input:touchpad:scroll_factor)"
+                subtitle: "Touchpad scroll speed multiplier & scroll-sync scaling (input:touchpad:scroll_factor)"
 
                 PrefStepper {
                     enabled: !pageRoot.writing

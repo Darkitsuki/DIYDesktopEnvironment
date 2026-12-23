@@ -327,14 +327,6 @@ hl.gesture({
     action = "workspace"
 })
 
--- Optional per-device config (Razer DeathAdder V2 X HyperSpeed; no-op when disconnected)
--- Discover device names with `hyprctl devices` or override in ~/.config/hypr/machine-local.lua
--- See https://wiki.hypr.land/Configuring/Advanced-and-Cool/Devices/ for more
-hl.device({
-    name = "razer-razer-deathadder-v2-x-hyperspeed-mouse",
-    sensitivity = 0,
-})
-
 -- Centralized touchpad & wheel scroll synchronization
 require("scroll-sync").apply({
     touchpad_device = "syna32cc:00-06cb:ce7d-touchpad",

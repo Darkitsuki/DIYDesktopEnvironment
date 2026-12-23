@@ -4,6 +4,8 @@
 
 local M = {}
 
+local active_rules = {}
+
 local CLASS_RATIOS = {
     {
         name = "scroll-sync-chromium",
@@ -22,6 +24,44 @@ local CLASS_RATIOS = {
     },
 }
 
+function M.set_base_touchpad(base_tp)
+    local raw = tonumber(base_tp) or 0.5
+    if raw < 0.1 then
+        raw = 0.1
+    elseif raw > 2.0 then
+        raw = 2.0
+    end
+    local val = tonumber(string.format("%.1f", raw)) or 0.5
+
+    hl.config({
+        input = {
+            touchpad = {
+                scroll_factor = val,
+            },
+        },
+    })
+
+    for _, handle in ipairs(active_rules) do
+        pcall(function()
+            handle:set_enabled(false)
+        end)
+    end
+    active_rules = {}
+
+    -- GTK/Qt apps inherit val directly at ratio 1.00.
+    for _, rule in ipairs(CLASS_RATIOS) do
+        local handle = hl.window_rule({
+            name = rule.name,
+            match = { class = rule.class },
+            scroll_touchpad = tonumber(string.format("%.2f", val * rule.ratio)),
+            enabled = true,
+        })
+        if handle then
+            active_rules[#active_rules + 1] = handle
+        end
+    end
+end
+
 function M.apply(cfg)
     cfg = cfg or {}
 
@@ -37,7 +77,6 @@ function M.apply(cfg)
             scroll_factor = base_mouse,
             touchpad = {
                 natural_scroll = natural_scroll,
-                scroll_factor = base_tp,
             },
         },
     })
@@ -50,14 +89,7 @@ function M.apply(cfg)
         })
     end
 
-    -- GTK/Qt apps inherit base_tp directly at ratio 1.00.
-    for _, rule in ipairs(CLASS_RATIOS) do
-        hl.window_rule({
-            name = rule.name,
-            match = { class = rule.class },
-            scroll_touchpad = tonumber(string.format("%.2f", base_tp * rule.ratio)),
-        })
-    end
+    M.set_base_touchpad(base_tp)
 end
 
 return M

@@ -24,6 +24,7 @@ QtObject {
 
     property bool _startupRequested: false
     property bool _appliedHyprInput: false
+    property bool _appliedTouchpadDevice: false
     property bool _appliedProfile: false
     property bool _appliedFanBoost: false
     property bool _appliedNightLight: false
@@ -42,6 +43,24 @@ QtObject {
     property string _hyprOutBuffer: ""
     property bool _hyprStreamDone: false
     property bool _hyprExited: false
+
+    property string _devQueryBuffer: ""
+    property bool _devQueryStreamDone: false
+    property bool _devQueryExited: false
+    property int _devQueryExitCode: -1
+    property bool _tpDeviceApplyQueued: false
+
+    property string _tpApplyFallbackBatch: ""
+    property bool _tpApplyUsedFallback: false
+    property string _tpApplyOutBuffer: ""
+    property bool _tpApplyStreamDone: false
+    property bool _tpApplyExited: false
+
+    property string _scrollApplyFallbackKw: ""
+    property bool _scrollApplyUsedFallback: false
+    property string _scrollApplyOutBuffer: ""
+    property bool _scrollApplyStreamDone: false
+    property bool _scrollApplyExited: false
 
     property string _monQueryBuffer: ""
     property bool _monQueryStreamDone: false
@@ -244,6 +263,45 @@ QtObject {
         };
         root._recount();
         root._saveNow();
+    }
+
+    function setTouchpadSensitivity(val): void {
+        const num = Number(val);
+        if (isNaN(num))
+            return;
+        const clamped = Math.max(-1.0, Math.min(1.0, Math.round(num * 10) / 10));
+        root.setInput("touchpad.sensitivity", clamped);
+        root._applyTouchpadDeviceOverrides();
+    }
+
+    function setTouchpadAccelProfile(profile): void {
+        const p = String(profile || "").trim().toLowerCase();
+        if (p !== "flat" && p !== "adaptive")
+            return;
+        root.setInput("touchpad.accel_profile", p);
+        root._applyTouchpadDeviceOverrides();
+    }
+
+    function setTouchpadScrollFactor(val): void {
+        const num = Number(val);
+        if (isNaN(num))
+            return;
+        const clamped = Math.max(0.1, Math.min(2.0, Math.round(num * 10) / 10));
+        const fixed = clamped.toFixed(1);
+        root.setInput("touchpad.scroll_factor", clamped);
+        if (root.scrollSyncApplyProc.running)
+            return;
+        root._scrollApplyFallbackKw = fixed;
+        root._scrollApplyUsedFallback = false;
+        root._scrollApplyOutBuffer = "";
+        root._scrollApplyStreamDone = false;
+        root._scrollApplyExited = false;
+        root.scrollSyncApplyProc.command = [
+            "hyprctl", "eval",
+            "hl.config({ input = { touchpad = { scroll_factor = " + fixed + " } } }); " +
+            "pcall(function() require(\"scroll-sync\").set_base_touchpad(" + fixed + ") end)"
+        ];
+        root.scrollSyncApplyProc.running = true;
     }
 
     function setPower(key, value): void {
@@ -472,6 +530,7 @@ QtObject {
         const inputFields = [];
         const touchpadFields = [];
         const kwBatch = [];
+        let scrollSyncVal = "";
 
         if (h.gaps_in !== undefined) {
             const v = Math.max(0, Math.min(24, Math.round(Number(h.gaps_in))));
@@ -563,6 +622,7 @@ QtObject {
                 const v = Math.max(0.1, Math.min(2.0, Math.round(num * 10) / 10)).toFixed(1);
                 touchpadFields.push("scroll_factor = " + v);
                 kwBatch.push("keyword input:touchpad:scroll_factor " + v);
+                scrollSyncVal = v;
             }
         }
 
@@ -579,11 +639,17 @@ QtObject {
         if (inputFields.length > 0)
             topSections.push("input = { " + inputFields.join(", ") + " }");
 
-        if (topSections.length === 0)
+        if (topSections.length === 0 && scrollSyncVal.length === 0)
             return { luaExpr: "", batchStr: "" };
 
+        const luaParts = [];
+        if (topSections.length > 0)
+            luaParts.push("hl.config({ " + topSections.join(", ") + " })");
+        if (scrollSyncVal.length > 0)
+            luaParts.push("pcall(function() require(\"scroll-sync\").set_base_touchpad(" + scrollSyncVal + ") end)");
+
         return {
-            luaExpr: "hl.config({ " + topSections.join(", ") + " })",
+            luaExpr: luaParts.join("; "),
             batchStr: kwBatch.join(";")
         };
     }
@@ -732,6 +798,144 @@ QtObject {
         } catch (e) {}
     }
 
+    function _isTouchpadName(name): bool {
+        const lower = String(name || "").trim().toLowerCase();
+        return lower.indexOf("touchpad") !== -1
+            || lower.indexOf("trackpad") !== -1
+            || lower.indexOf("glidepoint") !== -1;
+    }
+
+    function _applyTouchpadDeviceOverrides(): void {
+        const inp = (root.data && root.data.input && typeof root.data.input === "object")
+            ? root.data.input
+            : null;
+        if (!inp || (inp["touchpad.sensitivity"] === undefined && inp["touchpad.accel_profile"] === undefined))
+            return;
+        if (root.devQueryProc.running || root.touchpadApplyProc.running) {
+            root._tpDeviceApplyQueued = true;
+            return;
+        }
+        root._tpDeviceApplyQueued = false;
+        root._devQueryBuffer = "";
+        root._devQueryStreamDone = false;
+        root._devQueryExited = false;
+        root._devQueryExitCode = -1;
+        root.devQueryProc.running = true;
+    }
+
+    function _maybeFinishDeviceQuery(): void {
+        if (!root._devQueryStreamDone || !root._devQueryExited)
+            return;
+        const exitCode = root._devQueryExitCode;
+        const rawText = root._devQueryBuffer;
+        root._devQueryBuffer = "";
+        root._devQueryStreamDone = false;
+        root._devQueryExited = false;
+        root._devQueryExitCode = -1;
+
+        if (exitCode !== 0)
+            return;
+        const inp = (root.data && root.data.input && typeof root.data.input === "object")
+            ? root.data.input
+            : null;
+        if (!inp)
+            return;
+
+        let hasSens = false;
+        let sensStr = "";
+        if (inp["touchpad.sensitivity"] !== undefined) {
+            const num = Number(inp["touchpad.sensitivity"]);
+            if (!isNaN(num)) {
+                hasSens = true;
+                sensStr = Math.max(-1.0, Math.min(1.0, Math.round(num * 10) / 10)).toFixed(1);
+            }
+        }
+        let hasAccel = false;
+        let accelStr = "";
+        if (inp["touchpad.accel_profile"] !== undefined) {
+            const p = String(inp["touchpad.accel_profile"]).trim().toLowerCase();
+            if (p === "flat" || p === "adaptive") {
+                hasAccel = true;
+                accelStr = p;
+            }
+        }
+        if (!hasSens && !hasAccel)
+            return;
+
+        try {
+            const parsed = JSON.parse((rawText || "{}").trim());
+            const mice = Array.isArray(parsed.mice) ? parsed.mice : [];
+            const luaCalls = [];
+            const kwBatch = [];
+            for (let i = 0; i < mice.length; i++) {
+                const m = mice[i];
+                if (!m || !m.name)
+                    continue;
+                const devName = String(m.name).trim();
+                if (!root._isTouchpadName(devName))
+                    continue;
+
+                const fields = ['name = "' + root._escapeLuaString(devName) + '"'];
+                if (hasSens) {
+                    fields.push("sensitivity = " + sensStr);
+                    kwBatch.push("keyword device[" + devName + "]:sensitivity " + sensStr);
+                }
+                if (hasAccel) {
+                    fields.push('accel_profile = "' + root._escapeLuaString(accelStr) + '"');
+                    kwBatch.push("keyword device[" + devName + "]:accel_profile " + accelStr);
+                }
+                luaCalls.push("hl.device({ " + fields.join(", ") + " })");
+            }
+
+            if (luaCalls.length > 0 && !root.touchpadApplyProc.running) {
+                root._tpApplyFallbackBatch = kwBatch.join(";");
+                root._tpApplyUsedFallback = false;
+                root._tpApplyOutBuffer = "";
+                root._tpApplyStreamDone = false;
+                root._tpApplyExited = false;
+                root.touchpadApplyProc.command = ["hyprctl", "eval", luaCalls.join("; ")];
+                root.touchpadApplyProc.running = true;
+            }
+        } catch (e) {}
+    }
+
+    function _maybeFinishTouchpadApply(): void {
+        if (!root._tpApplyStreamDone || !root._tpApplyExited)
+            return;
+        const outText = (root._tpApplyOutBuffer || "").trim().toLowerCase();
+        root._tpApplyOutBuffer = "";
+        root._tpApplyStreamDone = false;
+        root._tpApplyExited = false;
+
+        if (!root._tpApplyUsedFallback
+            && outText.indexOf("unknown request") !== -1
+            && root._tpApplyFallbackBatch.length > 0) {
+            root._tpApplyUsedFallback = true;
+            root.touchpadApplyProc.command = ["hyprctl", "--batch", root._tpApplyFallbackBatch];
+            root.touchpadApplyProc.running = true;
+            return;
+        }
+        if (root._tpDeviceApplyQueued)
+            root._applyTouchpadDeviceOverrides();
+    }
+
+    function _maybeFinishScrollSyncApply(): void {
+        if (!root._scrollApplyStreamDone || !root._scrollApplyExited)
+            return;
+        const outText = (root._scrollApplyOutBuffer || "").trim().toLowerCase();
+        root._scrollApplyOutBuffer = "";
+        root._scrollApplyStreamDone = false;
+        root._scrollApplyExited = false;
+
+        if (!root._scrollApplyUsedFallback
+            && outText.indexOf("unknown request") !== -1
+            && root._scrollApplyFallbackKw.length > 0) {
+            root._scrollApplyUsedFallback = true;
+            root.scrollSyncApplyProc.command = ["hyprctl", "keyword", "input:touchpad:scroll_factor", root._scrollApplyFallbackKw];
+            root.scrollSyncApplyProc.running = true;
+        }
+    }
+
     function _maybeFinishHyprApply(): void {
         if (!root._hyprStreamDone || !root._hyprExited)
             return;
@@ -781,6 +985,11 @@ QtObject {
                 root.hyprApplyProc.command = ["hyprctl", "eval", cmds.luaExpr];
                 root.hyprApplyProc.running = true;
             }
+        }
+
+        if (!root._appliedTouchpadDevice) {
+            root._appliedTouchpadDevice = true;
+            root._applyTouchpadDeviceOverrides();
         }
 
         if (!root._appliedMonitors) {
@@ -889,6 +1098,7 @@ QtObject {
         repeat: false
         onTriggered: {
             root._appliedHyprInput = false;
+            root._appliedTouchpadDevice = false;
             root._appliedMonitors = false;
             if (root.loaded)
                 root._applyLoadedOverrides();
@@ -962,6 +1172,53 @@ QtObject {
         onExited: {
             root._monApplyExited = true;
             root._maybeFinishMonitorApply();
+        }
+    }
+
+    readonly property Process devQueryProc: Process {
+        command: ["hyprctl", "devices", "-j"]
+        stdout: StdioCollector {
+            id: devQueryOut
+            onStreamFinished: {
+                root._devQueryBuffer = devQueryOut.text;
+                root._devQueryStreamDone = true;
+                root._maybeFinishDeviceQuery();
+            }
+        }
+        onExited: function(exitCode) {
+            root._devQueryExitCode = exitCode;
+            root._devQueryExited = true;
+            root._maybeFinishDeviceQuery();
+        }
+    }
+
+    readonly property Process touchpadApplyProc: Process {
+        stdout: StdioCollector {
+            id: tpApplyOut
+            onStreamFinished: {
+                root._tpApplyOutBuffer = tpApplyOut.text;
+                root._tpApplyStreamDone = true;
+                root._maybeFinishTouchpadApply();
+            }
+        }
+        onExited: {
+            root._tpApplyExited = true;
+            root._maybeFinishTouchpadApply();
+        }
+    }
+
+    readonly property Process scrollSyncApplyProc: Process {
+        stdout: StdioCollector {
+            id: scrollApplyOut
+            onStreamFinished: {
+                root._scrollApplyOutBuffer = scrollApplyOut.text;
+                root._scrollApplyStreamDone = true;
+                root._maybeFinishScrollSyncApply();
+            }
+        }
+        onExited: {
+            root._scrollApplyExited = true;
+            root._maybeFinishScrollSyncApply();
         }
     }
 
