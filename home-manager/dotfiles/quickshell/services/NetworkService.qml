@@ -35,6 +35,7 @@ QtObject {
     // On-demand Wi-Fi active details & saved connections
     property bool wifiDetailsLoading: false
     property var wifiActiveDetails: ({
+        uuid: "",
         device: "",
         connection: "",
         ip4: "",
@@ -47,13 +48,32 @@ QtObject {
         freq: "",
         rate: "",
         autoconnect: true,
-        metered: false
+        autoconnectPriority: 0,
+        metered: false,
+        ipv4Method: "auto",
+        ipv4Addresses: "",
+        ipv4Gateway: "",
+        ipv6Method: "auto",
+        clonedMac: "preserve",
+        keyMgmt: ""
     })
     property bool savedWifiLoading: false
     property var savedWifiConnections: []
 
-    // On-demand Hotspot details state
+    // Ephemeral on-demand Wi-Fi PSK state (never logged or persisted)
+    property string wifiRevealedPsk: ""
+    property string wifiPskState: "hidden"
+    property string wifiPskError: ""
+
+    // On-demand Hotspot details & config state
     property bool hotspotBusy: false
+    property bool hotspotSaving: false
+    property string hotspotError: ""
+    property bool hotspotPassLoading: false
+    property bool hotspotPassLoaded: false
+    property string hotspotCurrentPass: ""
+    property bool hotspotConfExists: false
+    property bool hotspotConfWritable: false
     property var hotspotDetails: ({
         active: false,
         ssid: "",
@@ -63,6 +83,8 @@ QtObject {
         ip: "",
         clients: []
     })
+
+    signal hotspotConfigSaved(bool restarted)
 
     // On-demand Bluetooth state
     property bool btAvailable: false
@@ -77,11 +99,19 @@ QtObject {
 
     // Hoisted helper state for Process callbacks (Qt6 qmllint safe)
     property string _wifiActionLabel: ""
+    property string _wifiActionErrBuf: ""
+    property bool _wifiActionErrDone: false
+    property bool _wifiActionExited: false
+    property int _wifiActionExitCode: -1
     property string _wifiDetailDevice: ""
     property string _wifiDetailConn: ""
-    property bool _wifiDetailDevDone: false
-    property bool _wifiDetailLinkDone: false
-    property bool _wifiDetailConDone: false
+    property bool _wifiDetailDevStreamDone: false
+    property bool _wifiDetailDevExited: false
+    property bool _wifiDetailLinkStreamDone: false
+    property bool _wifiDetailLinkExited: false
+    property bool _wifiDetailConStreamDone: false
+    property bool _wifiDetailConExited: false
+    property string _tmpDetailUuid: ""
     property string _tmpDetailIp4: ""
     property string _tmpDetailGateway: ""
     property string _tmpDetailDns: ""
@@ -91,10 +121,83 @@ QtObject {
     property string _tmpDetailFreq: ""
     property string _tmpDetailRate: ""
     property bool _tmpDetailAutoconnect: true
+    property int _tmpDetailAutoconnectPriority: 0
     property bool _tmpDetailMetered: false
+    property string _tmpDetailIpv4Method: "auto"
+    property string _tmpDetailIpv4Addresses: ""
+    property string _tmpDetailIpv4Gateway: ""
+    property string _tmpDetailIpv6Method: "auto"
+    property string _tmpDetailClonedMac: "preserve"
+    property string _tmpDetailKeyMgmt: ""
+    property string _wifiPskBuf: ""
+    property string _wifiPskErrBuf: ""
+    property bool _wifiPskOutDone: false
+    property bool _wifiPskErrDone: false
+    property bool _wifiPskExited: false
+    property int _wifiPskExitCode: -1
+    property string _hsConfProbeBuf: ""
+    property bool _hsConfProbeOutDone: false
+    property bool _hsConfProbeExited: false
+    property string _hsPassBuf: ""
+    property bool _hsPassOutDone: false
+    property bool _hsPassExited: false
+    property int _hsPassExitCode: -1
+    property bool _hsSaveRestartAfter: false
+    property string _hsSavePendingPass: ""
+    property string _hsSaveErrBuf: ""
+    property bool _hsSaveErrDone: false
+    property bool _hsSaveExited: false
+    property int _hsSaveExitCode: -1
+    property string _hsRestartErrBuf: ""
+    property bool _hsRestartErrDone: false
+    property bool _hsRestartExited: false
+    property int _hsRestartExitCode: -1
     property string _btActionLabel: ""
     property bool _btPendingPowerActive: false
     property bool _btPendingPowerTarget: false
+
+    function _isUuid(val): bool {
+        return /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(String(val || "").trim());
+    }
+
+    function _startWifiAction(label, cmd): void {
+        root.wifiBusy = true;
+        root.wifiError = "";
+        root._wifiActionLabel = label;
+        root._wifiActionErrBuf = "";
+        root._wifiActionErrDone = false;
+        root._wifiActionExited = false;
+        root._wifiActionExitCode = -1;
+        root.wifiActionProc.command = cmd;
+        root.wifiActionProc.running = true;
+    }
+
+    function _maybeFinishWifiAction(): void {
+        if (!root._wifiActionErrDone || !root._wifiActionExited)
+            return;
+        const code = root._wifiActionExitCode;
+        const errText = (root._wifiActionErrBuf || "").trim();
+        const label = root._wifiActionLabel;
+        root._wifiActionErrBuf = "";
+        root._wifiActionErrDone = false;
+        root._wifiActionExited = false;
+        root._wifiActionExitCode = -1;
+        root.wifiBusy = false;
+
+        if (code !== 0) {
+            const firstLine = errText.length > 0 ? errText.split("\n")[0].trim() : "";
+            root.wifiError = firstLine.length > 0
+                ? firstLine
+                : ((label.length > 0 ? label : "Wi-Fi operation") + " failed.");
+        } else {
+            root.wifiError = "";
+        }
+        root.refresh();
+        root.refreshWifi(false);
+        root.refreshSavedWifi();
+        if (root.netType === "wifi" && root.netDevice.length > 0)
+            root.refreshActiveWifiDetails();
+    }
 
     function formatNetSpeed(bps) {
         if (bps < 1024)
@@ -161,6 +264,7 @@ QtObject {
     function refreshActiveWifiDetails() {
         if (root.netType !== "wifi" || root.netDevice.length === 0 || root.netConnection.length === 0) {
             root.wifiActiveDetails = {
+                uuid: "",
                 device: "",
                 connection: "",
                 ip4: "",
@@ -173,7 +277,14 @@ QtObject {
                 freq: "",
                 rate: "",
                 autoconnect: true,
-                metered: false
+                autoconnectPriority: 0,
+                metered: false,
+                ipv4Method: "auto",
+                ipv4Addresses: "",
+                ipv4Gateway: "",
+                ipv6Method: "auto",
+                clonedMac: "preserve",
+                keyMgmt: ""
             };
             root.wifiDetailsLoading = false;
             return;
@@ -184,9 +295,13 @@ QtObject {
         root.wifiDetailsLoading = true;
         root._wifiDetailDevice = root.netDevice;
         root._wifiDetailConn = root.netConnection;
-        root._wifiDetailDevDone = false;
-        root._wifiDetailLinkDone = false;
-        root._wifiDetailConDone = false;
+        root._wifiDetailDevStreamDone = false;
+        root._wifiDetailDevExited = false;
+        root._wifiDetailLinkStreamDone = false;
+        root._wifiDetailLinkExited = false;
+        root._wifiDetailConStreamDone = false;
+        root._wifiDetailConExited = false;
+        root._tmpDetailUuid = "";
         root._tmpDetailIp4 = "";
         root._tmpDetailGateway = "";
         root._tmpDetailDns = "";
@@ -196,7 +311,14 @@ QtObject {
         root._tmpDetailFreq = "";
         root._tmpDetailRate = "";
         root._tmpDetailAutoconnect = true;
+        root._tmpDetailAutoconnectPriority = 0;
         root._tmpDetailMetered = false;
+        root._tmpDetailIpv4Method = "auto";
+        root._tmpDetailIpv4Addresses = "";
+        root._tmpDetailIpv4Gateway = "";
+        root._tmpDetailIpv6Method = "auto";
+        root._tmpDetailClonedMac = "preserve";
+        root._tmpDetailKeyMgmt = "";
 
         root.wifiDetailDevProc.command = [
             "nmcli", "-t", "-f",
@@ -208,7 +330,8 @@ QtObject {
             "device", "wifi", "list", "--rescan", "no"
         ];
         root.wifiDetailConProc.command = [
-            "nmcli", "-g", "connection.autoconnect,connection.metered,ipv4.dns,ipv4.ignore-auto-dns",
+            "nmcli", "-g",
+            "connection.uuid,connection.autoconnect,connection.autoconnect-priority,connection.metered,ipv4.method,ipv4.addresses,ipv4.gateway,ipv4.dns,ipv4.ignore-auto-dns,ipv6.method,802-11-wireless.cloned-mac-address,802-11-wireless-security.key-mgmt",
             "connection", "show", root._wifiDetailConn
         ];
 
@@ -218,12 +341,15 @@ QtObject {
     }
 
     function _commitWifiDetailsIfReady() {
-        if (!root._wifiDetailDevDone || !root._wifiDetailLinkDone || !root._wifiDetailConDone)
+        if (!root._wifiDetailDevStreamDone || !root._wifiDetailDevExited
+            || !root._wifiDetailLinkStreamDone || !root._wifiDetailLinkExited
+            || !root._wifiDetailConStreamDone || !root._wifiDetailConExited)
             return;
         const rawIp = root._tmpDetailIp4;
         const slashIdx = rawIp.indexOf("/");
         const cleanIp = slashIdx > 0 ? rawIp.slice(0, slashIdx) : rawIp;
         root.wifiActiveDetails = {
+            uuid: root._tmpDetailUuid,
             device: root._wifiDetailDevice,
             connection: root._wifiDetailConn,
             ip4: rawIp,
@@ -236,7 +362,14 @@ QtObject {
             freq: root._tmpDetailFreq,
             rate: root._tmpDetailRate,
             autoconnect: root._tmpDetailAutoconnect,
-            metered: root._tmpDetailMetered
+            autoconnectPriority: root._tmpDetailAutoconnectPriority,
+            metered: root._tmpDetailMetered,
+            ipv4Method: root._tmpDetailIpv4Method,
+            ipv4Addresses: root._tmpDetailIpv4Addresses,
+            ipv4Gateway: root._tmpDetailIpv4Gateway,
+            ipv6Method: root._tmpDetailIpv6Method,
+            clonedMac: root._tmpDetailClonedMac,
+            keyMgmt: root._tmpDetailKeyMgmt
         };
         root.wifiDetailsLoading = false;
     }
@@ -251,39 +384,27 @@ QtObject {
     function toggleWifi() {
         if (root.wifiBusy || root.wifiActionProc.running)
             return;
-        root.wifiBusy = true;
-        root.wifiError = "";
-        root._wifiActionLabel = "Wi-Fi radio toggle";
         const nextState = root.wifiEnabled ? "off" : "on";
-        root.wifiActionProc.command = ["nmcli", "radio", "wifi", nextState];
-        root.wifiActionProc.running = true;
+        root._startWifiAction("Wi-Fi radio toggle", ["nmcli", "radio", "wifi", nextState]);
     }
 
     function connectWifi(ssid, password) {
         if (!ssid || ssid.length === 0 || root.wifiBusy || root.wifiActionProc.running)
             return;
-        root.wifiBusy = true;
-        root.wifiError = "";
-        root._wifiActionLabel = "Wi-Fi connection";
-        if (password && password.length > 0)
-            root.wifiActionProc.command = ["nmcli", "device", "wifi", "connect", ssid, "password", password];
-        else
-            root.wifiActionProc.command = ["nmcli", "device", "wifi", "connect", ssid];
-        root.wifiActionProc.running = true;
+        const cmd = (password && password.length > 0)
+            ? ["nmcli", "device", "wifi", "connect", ssid, "password", password]
+            : ["nmcli", "device", "wifi", "connect", ssid];
+        root._startWifiAction("Wi-Fi connection", cmd);
     }
 
     function connectHiddenWifi(ssid, password) {
         const cleanSsid = (ssid || "").trim();
         if (cleanSsid.length === 0 || root.wifiBusy || root.wifiActionProc.running)
             return;
-        root.wifiBusy = true;
-        root.wifiError = "";
-        root._wifiActionLabel = "hidden Wi-Fi connection";
-        if (password && password.length > 0)
-            root.wifiActionProc.command = ["nmcli", "device", "wifi", "connect", cleanSsid, "password", password, "hidden", "yes"];
-        else
-            root.wifiActionProc.command = ["nmcli", "device", "wifi", "connect", cleanSsid, "hidden", "yes"];
-        root.wifiActionProc.running = true;
+        const cmd = (password && password.length > 0)
+            ? ["nmcli", "device", "wifi", "connect", cleanSsid, "password", password, "hidden", "yes"]
+            : ["nmcli", "device", "wifi", "connect", cleanSsid, "hidden", "yes"];
+        root._startWifiAction("hidden Wi-Fi connection", cmd);
     }
 
     function disconnectWifi() {
@@ -291,37 +412,25 @@ QtObject {
             return;
         if (!root.netDevice || root.netDevice.length === 0)
             return;
-        root.wifiBusy = true;
-        root.wifiError = "";
-        root._wifiActionLabel = "Wi-Fi disconnect";
-        root.wifiActionProc.command = ["nmcli", "device", "disconnect", root.netDevice];
-        root.wifiActionProc.running = true;
+        root._startWifiAction("Wi-Fi disconnect", ["nmcli", "device", "disconnect", root.netDevice]);
     }
 
     function setWifiAutoconnect(conName, enabled) {
         if (!conName || conName.length === 0 || root.wifiBusy || root.wifiActionProc.running)
             return;
-        root.wifiBusy = true;
-        root.wifiError = "";
-        root._wifiActionLabel = "Auto-connect update";
-        root.wifiActionProc.command = [
+        root._startWifiAction("Auto-connect update", [
             "nmcli", "connection", "modify", conName,
             "connection.autoconnect", enabled ? "yes" : "no"
-        ];
-        root.wifiActionProc.running = true;
+        ]);
     }
 
     function setWifiMetered(conName, enabled) {
         if (!conName || conName.length === 0 || root.wifiBusy || root.wifiActionProc.running)
             return;
-        root.wifiBusy = true;
-        root.wifiError = "";
-        root._wifiActionLabel = "Metered mode update";
-        root.wifiActionProc.command = [
+        root._startWifiAction("Metered mode update", [
             "nmcli", "connection", "modify", conName,
             "connection.metered", enabled ? "yes" : "no"
-        ];
-        root.wifiActionProc.running = true;
+        ]);
     }
 
     function setWifiDns(conName, deviceName, dnsListStr, ignoreAutoDns): void {
@@ -333,10 +442,7 @@ QtObject {
         const dnsValue = rawTokens.join(",");
         const ignoreFlag = Boolean(ignoreAutoDns) && dnsValue.length > 0 ? "yes" : "no";
 
-        root.wifiBusy = true;
-        root.wifiError = "";
-        root._wifiActionLabel = "DNS update";
-        root.wifiActionProc.command = [
+        root._startWifiAction("DNS update", [
             "sh",
             "-c",
             "con=\"$1\"; dns=\"$2\"; ign=\"$3\"; dev=\"$4\"; " +
@@ -348,8 +454,164 @@ QtObject {
             dnsValue,
             ignoreFlag,
             cleanDev
-        ];
-        root.wifiActionProc.running = true;
+        ]);
+    }
+
+    function setWifiIpv4(conUuidOrName, deviceName, method, addressCidr, gateway): void {
+        const target = String(conUuidOrName || "").trim();
+        const cleanDev = String(deviceName || root.netDevice || "").trim();
+        const mode = String(method || "").trim().toLowerCase();
+        if (target.length === 0 || (mode !== "auto" && mode !== "manual") || root.wifiBusy || root.wifiActionProc.running)
+            return;
+        const isUuid = root._isUuid(target) ? "1" : "0";
+        const cidr = mode === "manual" ? String(addressCidr || "").trim() : "";
+        const gw = mode === "manual" ? String(gateway || "").trim() : "";
+
+        root._startWifiAction("IPv4 configuration update", [
+            "sh",
+            "-c",
+            "is_uuid=\"$1\"; target=\"$2\"; mode=\"$3\"; cidr=\"$4\"; gw=\"$5\"; dev=\"$6\"; " +
+            "if [ \"$is_uuid\" = \"1\" ]; then " +
+            "  nmcli connection modify uuid \"$target\" ipv4.method \"$mode\" ipv4.addresses \"$cidr\" ipv4.gateway \"$gw\" || exit $?; " +
+            "  if [ -n \"$dev\" ]; then nmcli device reapply \"$dev\" >/dev/null 2>&1 || nmcli connection up uuid \"$target\" >/dev/null 2>&1; " +
+            "  else nmcli connection up uuid \"$target\" >/dev/null 2>&1; fi; " +
+            "else " +
+            "  nmcli connection modify \"$target\" ipv4.method \"$mode\" ipv4.addresses \"$cidr\" ipv4.gateway \"$gw\" || exit $?; " +
+            "  if [ -n \"$dev\" ]; then nmcli device reapply \"$dev\" >/dev/null 2>&1 || nmcli connection up \"$target\" >/dev/null 2>&1; " +
+            "  else nmcli connection up \"$target\" >/dev/null 2>&1; fi; " +
+            "fi",
+            "--",
+            isUuid,
+            target,
+            mode,
+            cidr,
+            gw,
+            cleanDev
+        ]);
+    }
+
+    function setWifiClonedMac(conUuidOrName, deviceName, mode): void {
+        const target = String(conUuidOrName || "").trim();
+        const cleanDev = String(deviceName || root.netDevice || "").trim();
+        const cleanMode = String(mode || "").trim().toLowerCase();
+        if (target.length === 0
+            || (cleanMode !== "preserve" && cleanMode !== "random" && cleanMode !== "stable")
+            || root.wifiBusy || root.wifiActionProc.running)
+            return;
+        const isUuid = root._isUuid(target) ? "1" : "0";
+
+        root._startWifiAction("MAC privacy update", [
+            "sh",
+            "-c",
+            "is_uuid=\"$1\"; target=\"$2\"; mode=\"$3\"; dev=\"$4\"; " +
+            "if [ \"$is_uuid\" = \"1\" ]; then " +
+            "  nmcli connection modify uuid \"$target\" 802-11-wireless.cloned-mac-address \"$mode\" || exit $?; " +
+            "  nmcli connection up uuid \"$target\" >/dev/null 2>&1 || ( [ -n \"$dev\" ] && nmcli device reapply \"$dev\" >/dev/null 2>&1 ); " +
+            "else " +
+            "  nmcli connection modify \"$target\" 802-11-wireless.cloned-mac-address \"$mode\" || exit $?; " +
+            "  nmcli connection up \"$target\" >/dev/null 2>&1 || ( [ -n \"$dev\" ] && nmcli device reapply \"$dev\" >/dev/null 2>&1 ); " +
+            "fi",
+            "--",
+            isUuid,
+            target,
+            cleanMode,
+            cleanDev
+        ]);
+    }
+
+    function setWifiIpv6Method(conUuidOrName, deviceName, method): void {
+        const target = String(conUuidOrName || "").trim();
+        const cleanDev = String(deviceName || root.netDevice || "").trim();
+        const cleanMethod = String(method || "").trim().toLowerCase();
+        if (target.length === 0
+            || (cleanMethod !== "auto" && cleanMethod !== "disabled")
+            || root.wifiBusy || root.wifiActionProc.running)
+            return;
+        const isUuid = root._isUuid(target) ? "1" : "0";
+
+        root._startWifiAction("IPv6 mode update", [
+            "sh",
+            "-c",
+            "is_uuid=\"$1\"; target=\"$2\"; method=\"$3\"; dev=\"$4\"; " +
+            "if [ \"$is_uuid\" = \"1\" ]; then " +
+            "  nmcli connection modify uuid \"$target\" ipv6.method \"$method\" || exit $?; " +
+            "  if [ -n \"$dev\" ]; then nmcli device reapply \"$dev\" >/dev/null 2>&1 || nmcli connection up uuid \"$target\" >/dev/null 2>&1; " +
+            "  else nmcli connection up uuid \"$target\" >/dev/null 2>&1; fi; " +
+            "else " +
+            "  nmcli connection modify \"$target\" ipv6.method \"$method\" || exit $?; " +
+            "  if [ -n \"$dev\" ]; then nmcli device reapply \"$dev\" >/dev/null 2>&1 || nmcli connection up \"$target\" >/dev/null 2>&1; " +
+            "  else nmcli connection up \"$target\" >/dev/null 2>&1; fi; " +
+            "fi",
+            "--",
+            isUuid,
+            target,
+            cleanMethod,
+            cleanDev
+        ]);
+    }
+
+    function setWifiAutoconnectPriority(conUuidOrName, priority): void {
+        const target = String(conUuidOrName || "").trim();
+        if (target.length === 0 || root.wifiBusy || root.wifiActionProc.running)
+            return;
+        const clamped = Math.max(-10, Math.min(100, Math.round(Number(priority) || 0)));
+        const cmd = root._isUuid(target)
+            ? ["nmcli", "connection", "modify", "uuid", target, "connection.autoconnect-priority", String(clamped)]
+            : ["nmcli", "connection", "modify", target, "connection.autoconnect-priority", String(clamped)];
+        root._startWifiAction("Auto-connect priority update", cmd);
+    }
+
+    function fetchWifiPassword(conUuidOrName): void {
+        const target = String(conUuidOrName || "").trim();
+        if (target.length === 0 || root.wifiPskProc.running)
+            return;
+        root.wifiRevealedPsk = "";
+        root.wifiPskError = "";
+        root.wifiPskState = "loading";
+        root._wifiPskBuf = "";
+        root._wifiPskErrBuf = "";
+        root._wifiPskOutDone = false;
+        root._wifiPskErrDone = false;
+        root._wifiPskExited = false;
+        root._wifiPskExitCode = -1;
+        root.wifiPskProc.command = root._isUuid(target)
+            ? ["nmcli", "-s", "-g", "802-11-wireless-security.psk", "connection", "show", "uuid", target]
+            : ["nmcli", "-s", "-g", "802-11-wireless-security.psk", "connection", "show", target];
+        root.wifiPskProc.running = true;
+    }
+
+    function _maybeFinishWifiPsk(): void {
+        if (!root._wifiPskOutDone || !root._wifiPskErrDone || !root._wifiPskExited)
+            return;
+        const outText = (root._wifiPskBuf || "").replace(/\r/g, "").trim();
+        const errText = (root._wifiPskErrBuf || "").trim();
+        const code = root._wifiPskExitCode;
+        root._wifiPskBuf = "";
+        root._wifiPskErrBuf = "";
+        root._wifiPskOutDone = false;
+        root._wifiPskErrDone = false;
+        root._wifiPskExited = false;
+        root._wifiPskExitCode = -1;
+
+        if (code !== 0) {
+            root.wifiRevealedPsk = "";
+            root.wifiPskState = "error";
+            root.wifiPskError = errText.length > 0 ? errText.split("\n")[0].trim() : "Unable to retrieve Wi-Fi password.";
+        } else if (outText.length === 0) {
+            root.wifiRevealedPsk = "";
+            root.wifiPskState = "empty";
+            root.wifiPskError = "";
+        } else {
+            root.wifiRevealedPsk = outText;
+            root.wifiPskState = "shown";
+            root.wifiPskError = "";
+        }
+    }
+
+    function clearWifiPassword(): void {
+        root.wifiRevealedPsk = "";
+        root.wifiPskState = "hidden";
+        root.wifiPskError = "";
     }
 
     function isUnnamedBleDevice(dev): bool {
@@ -364,11 +626,7 @@ QtObject {
     function forgetWifiConnection(conName) {
         if (!conName || conName.length === 0 || root.wifiBusy || root.wifiActionProc.running)
             return;
-        root.wifiBusy = true;
-        root.wifiError = "";
-        root._wifiActionLabel = "Forget network";
-        root.wifiActionProc.command = ["nmcli", "connection", "delete", conName];
-        root.wifiActionProc.running = true;
+        root._startWifiAction("Forget network", ["nmcli", "connection", "delete", conName]);
     }
 
     function openNmtui() {
@@ -391,6 +649,226 @@ QtObject {
         root.hotspotBusy = true;
         root.hotspotToggleProc.command = ["sudo", "-n", EnvConfig.hotspotPath, "toggle"];
         root.hotspotToggleProc.running = true;
+    }
+
+    function probeHotspotConfig(): void {
+        if (root.hotspotConfProbeProc.running)
+            return;
+        root._hsConfProbeBuf = "";
+        root._hsConfProbeOutDone = false;
+        root._hsConfProbeExited = false;
+        root.hotspotConfProbeProc.running = true;
+    }
+
+    function _maybeFinishHotspotConfProbe(): void {
+        if (!root._hsConfProbeOutDone || !root._hsConfProbeExited)
+            return;
+        const txt = root._hsConfProbeBuf || "";
+        root._hsConfProbeBuf = "";
+        root._hsConfProbeOutDone = false;
+        root._hsConfProbeExited = false;
+        root.hotspotConfExists = txt.indexOf("EXISTS=1") !== -1;
+        root.hotspotConfWritable = txt.indexOf("WRITABLE=1") !== -1;
+    }
+
+    function loadHotspotPassword(): void {
+        if (!EnvConfig.hasHotspot || root.hotspotPassProc.running)
+            return;
+        root.hotspotPassLoading = true;
+        root._hsPassBuf = "";
+        root._hsPassOutDone = false;
+        root._hsPassExited = false;
+        root._hsPassExitCode = -1;
+        root.hotspotPassProc.command = ["sudo", "-n", EnvConfig.hotspotPath, "password"];
+        root.hotspotPassProc.running = true;
+    }
+
+    function _maybeFinishHotspotPass(): void {
+        if (!root._hsPassOutDone || !root._hsPassExited)
+            return;
+        const txt = (root._hsPassBuf || "").replace(/\r/g, "").replace(/\n+$/, "");
+        const code = root._hsPassExitCode;
+        root._hsPassBuf = "";
+        root._hsPassOutDone = false;
+        root._hsPassExited = false;
+        root._hsPassExitCode = -1;
+        root.hotspotPassLoading = false;
+        if (code === 0 && txt.length > 0) {
+            root.hotspotCurrentPass = txt;
+            root.hotspotPassLoaded = true;
+        } else {
+            root.hotspotCurrentPass = "";
+            root.hotspotPassLoaded = false;
+        }
+    }
+
+    function clearHotspotPassword(): void {
+        root.hotspotCurrentPass = "";
+        root.hotspotPassLoaded = false;
+    }
+
+    function saveHotspotConfig(ssid, passphrase, band, restartAfter): void {
+        if (root.hotspotSaving || root.hotspotSaveProc.running || root.hotspotRestartProc.running)
+            return;
+        const cleanSsid = String(ssid || "").trim();
+        const cleanPass = String(passphrase || "");
+        const cleanBand = (String(band || "") === "2.4") ? "2.4" : "5";
+
+        const pyScript = [
+            "import os, stat, sys, tempfile",
+            "conf_path, new_ssid, new_pass, new_band = sys.argv[1:5]",
+            "prefer_5 = '1' if new_band == '5' else '0'",
+            "updates = {",
+            "    'SSID': new_ssid,",
+            "    'FREQ_BAND': new_band,",
+            "    'PREFER_5GHZ': prefer_5,",
+            "    'P2P_GO_5GHZ': prefer_5,",
+            "}",
+            "if len(new_pass) > 0:",
+            "    updates['PASSPHRASE'] = new_pass",
+            "existing_lines = []",
+            "orig_stat = None",
+            "has_existing_pass = False",
+            "if os.path.exists(conf_path):",
+            "    orig_stat = os.stat(conf_path)",
+            "    with open(conf_path, 'r', encoding='utf-8') as f:",
+            "        existing_lines = f.readlines()",
+            "    for ln in existing_lines:",
+            "        s = ln.strip()",
+            "        if s.startswith('PASSPHRASE='):",
+            "            has_existing_pass = True",
+            "if 'PASSPHRASE' not in updates and not has_existing_pass:",
+            "    sys.stderr.write('Passphrase is required for new hotspot configuration\\n')",
+            "    sys.exit(2)",
+            "seen = set()",
+            "out_lines = []",
+            "for ln in existing_lines:",
+            "    stripped = ln.strip()",
+            "    if not stripped or stripped.startswith('#') or '=' not in stripped:",
+            "        out_lines.append(ln)",
+            "        continue",
+            "    key = stripped.split('=', 1)[0].strip()",
+            "    if key in updates:",
+            "        out_lines.append(f'{key}=\"{updates[key]}\"\\n')",
+            "        seen.add(key)",
+            "    else:",
+            "        out_lines.append(ln)",
+            "for key in ('SSID', 'PASSPHRASE', 'FREQ_BAND', 'PREFER_5GHZ', 'P2P_GO_5GHZ'):",
+            "    if key in updates and key not in seen:",
+            "        out_lines.append(f'{key}=\"{updates[key]}\"\\n')",
+            "conf_dir = os.path.dirname(conf_path) or '.'",
+            "tmp_path = None",
+            "try:",
+            "    with tempfile.NamedTemporaryFile(mode='w', encoding='utf-8', dir=conf_dir, prefix='.diy-hotspot.conf.', delete=False) as tf:",
+            "        tmp_path = tf.name",
+            "        tf.writelines(out_lines)",
+            "        tf.flush()",
+            "        os.fsync(tf.fileno())",
+            "    if orig_stat is not None:",
+            "        os.chmod(tmp_path, stat.S_IMODE(orig_stat.st_mode))",
+            "        try:",
+            "            os.chown(tmp_path, orig_stat.st_uid, orig_stat.st_gid)",
+            "        except PermissionError:",
+            "            pass",
+            "    else:",
+            "        os.chmod(tmp_path, 0o600)",
+            "    os.replace(tmp_path, conf_path)",
+            "    tmp_path = None",
+            "finally:",
+            "    if tmp_path and os.path.exists(tmp_path):",
+            "        try:",
+            "            os.unlink(tmp_path)",
+            "        except OSError:",
+            "            pass"
+        ].join("\n");
+
+        root.hotspotSaving = true;
+        root.hotspotError = "";
+        root._hsSaveRestartAfter = Boolean(restartAfter);
+        root._hsSavePendingPass = cleanPass;
+        root._hsSaveErrBuf = "";
+        root._hsSaveErrDone = false;
+        root._hsSaveExited = false;
+        root._hsSaveExitCode = -1;
+
+        const baseCmd = ["python3", "-c", pyScript, "/etc/diy-hotspot.conf", cleanSsid, cleanPass, cleanBand];
+        root.hotspotSaveProc.command = root.hotspotConfWritable ? baseCmd : ["pkexec"].concat(baseCmd);
+        root.hotspotSaveProc.running = true;
+    }
+
+    function _maybeFinishHotspotSave(): void {
+        if (!root._hsSaveErrDone || !root._hsSaveExited)
+            return;
+        const code = root._hsSaveExitCode;
+        const errText = (root._hsSaveErrBuf || "").trim();
+        const wantRestart = root._hsSaveRestartAfter;
+        const pendingPass = root._hsSavePendingPass;
+        root._hsSaveErrBuf = "";
+        root._hsSaveErrDone = false;
+        root._hsSaveExited = false;
+        root._hsSaveExitCode = -1;
+        root._hsSaveRestartAfter = false;
+        root._hsSavePendingPass = "";
+
+        if (code === 126 || code === 127) {
+            root.hotspotSaving = false;
+            root.hotspotError = "Authorization cancelled.";
+            return;
+        }
+        if (code !== 0) {
+            root.hotspotSaving = false;
+            const detail = errText.length > 0 ? errText.split("\n")[0].trim() : ("exit code " + code);
+            root.hotspotError = "Failed to save hotspot configuration: " + detail;
+            return;
+        }
+
+        if (pendingPass.length > 0) {
+            root.hotspotCurrentPass = pendingPass;
+            root.hotspotPassLoaded = true;
+        }
+        root.hotspotConfExists = true;
+
+        if (wantRestart && root.hotspotActive && EnvConfig.hasHotspot) {
+            root._hsRestartErrBuf = "";
+            root._hsRestartErrDone = false;
+            root._hsRestartExited = false;
+            root._hsRestartExitCode = -1;
+            root.hotspotRestartProc.command = [
+                "sh", "-c",
+                "sudo -n \"$1\" stop >/dev/null 2>&1; sudo -n \"$1\" start",
+                "--",
+                EnvConfig.hotspotPath
+            ];
+            root.hotspotRestartProc.running = true;
+        } else {
+            root.hotspotSaving = false;
+            root.hotspotError = "";
+            root.refresh();
+            root.refreshHotspotDetails();
+            root.hotspotConfigSaved(false);
+        }
+    }
+
+    function _maybeFinishHotspotRestart(): void {
+        if (!root._hsRestartErrDone || !root._hsRestartExited)
+            return;
+        const code = root._hsRestartExitCode;
+        const errText = (root._hsRestartErrBuf || "").trim();
+        root._hsRestartErrBuf = "";
+        root._hsRestartErrDone = false;
+        root._hsRestartExited = false;
+        root._hsRestartExitCode = -1;
+        root.hotspotSaving = false;
+
+        if (code !== 0) {
+            const detail = errText.length > 0 ? errText.split("\n")[0].trim() : ("exit code " + code);
+            root.hotspotError = "Saved config, but failed to restart hotspot: " + detail;
+        } else {
+            root.hotspotError = "";
+            root.hotspotConfigSaved(true);
+        }
+        root.refresh();
+        root.refreshHotspotDetails();
     }
 
     // -------------------------------------------------------------------------
@@ -772,10 +1250,12 @@ QtObject {
                         dnsList.push(val);
                 }
                 root._tmpDetailDns = dnsList.join(", ");
+                root._wifiDetailDevStreamDone = true;
+                root._commitWifiDetailsIfReady();
             }
         }
         onExited: {
-            root._wifiDetailDevDone = true;
+            root._wifiDetailDevExited = true;
             root._commitWifiDetailsIfReady();
         }
     }
@@ -796,10 +1276,12 @@ QtObject {
                         root._tmpDetailRate = parts[2].trim();
                     break;
                 }
+                root._wifiDetailLinkStreamDone = true;
+                root._commitWifiDetailsIfReady();
             }
         }
         onExited: {
-            root._wifiDetailLinkDone = true;
+            root._wifiDetailLinkExited = true;
             root._commitWifiDetailsIfReady();
         }
     }
@@ -810,19 +1292,48 @@ QtObject {
             onStreamFinished: {
                 const lines = wifiDetailConOut.text.replace(/\r/g, "").split("\n");
                 if (lines.length >= 1)
-                    root._tmpDetailAutoconnect = lines[0].trim().toLowerCase() === "yes";
-                if (lines.length >= 2) {
-                    const m = lines[1].trim().toLowerCase();
+                    root._tmpDetailUuid = lines[0].trim();
+                if (lines.length >= 2)
+                    root._tmpDetailAutoconnect = lines[1].trim().toLowerCase() === "yes";
+                if (lines.length >= 3)
+                    root._tmpDetailAutoconnectPriority = parseInt(lines[2].trim(), 10) || 0;
+                if (lines.length >= 4) {
+                    const m = lines[3].trim().toLowerCase();
                     root._tmpDetailMetered = (m === "yes" || m === "guess-yes");
                 }
-                if (lines.length >= 3)
-                    root._tmpDetailProfileDns = lines[2].trim();
-                if (lines.length >= 4)
-                    root._tmpDetailIgnoreAutoDns = lines[3].trim().toLowerCase() === "yes";
+                if (lines.length >= 5) {
+                    const m4 = lines[4].trim().toLowerCase();
+                    root._tmpDetailIpv4Method = (m4 === "manual") ? "manual" : "auto";
+                }
+                if (lines.length >= 6)
+                    root._tmpDetailIpv4Addresses = lines[5].trim();
+                if (lines.length >= 7)
+                    root._tmpDetailIpv4Gateway = lines[6].trim();
+                if (lines.length >= 8)
+                    root._tmpDetailProfileDns = lines[7].trim();
+                if (lines.length >= 9)
+                    root._tmpDetailIgnoreAutoDns = lines[8].trim().toLowerCase() === "yes";
+                if (lines.length >= 10) {
+                    const m6 = lines[9].trim().toLowerCase();
+                    root._tmpDetailIpv6Method = (m6 === "disabled" || m6 === "ignore") ? "disabled" : "auto";
+                }
+                if (lines.length >= 11) {
+                    const cm = lines[10].trim().toLowerCase();
+                    if (cm === "random")
+                        root._tmpDetailClonedMac = "random";
+                    else if (cm === "stable")
+                        root._tmpDetailClonedMac = "stable";
+                    else
+                        root._tmpDetailClonedMac = "preserve";
+                }
+                if (lines.length >= 12)
+                    root._tmpDetailKeyMgmt = lines[11].trim().toLowerCase();
+                root._wifiDetailConStreamDone = true;
+                root._commitWifiDetailsIfReady();
             }
         }
         onExited: {
-            root._wifiDetailConDone = true;
+            root._wifiDetailConExited = true;
             root._commitWifiDetailsIfReady();
         }
     }
@@ -866,17 +1377,42 @@ QtObject {
     }
 
     readonly property Process wifiActionProc: Process {
+        stderr: StdioCollector {
+            id: wifiActionErr
+            onStreamFinished: {
+                root._wifiActionErrBuf = wifiActionErr.text;
+                root._wifiActionErrDone = true;
+                root._maybeFinishWifiAction();
+            }
+        }
         onExited: function(exitCode, exitStatus) {
-            root.wifiBusy = false;
-            if (exitCode !== 0)
-                root.wifiError = (root._wifiActionLabel.length > 0 ? root._wifiActionLabel : "Wi-Fi operation") + " failed.";
-            else
-                root.wifiError = "";
-            root.refresh();
-            root.refreshWifi(false);
-            root.refreshSavedWifi();
-            if (root.netType === "wifi" && root.netDevice.length > 0)
-                root.refreshActiveWifiDetails();
+            root._wifiActionExitCode = exitCode;
+            root._wifiActionExited = true;
+            root._maybeFinishWifiAction();
+        }
+    }
+
+    readonly property Process wifiPskProc: Process {
+        stdout: StdioCollector {
+            id: wifiPskOut
+            onStreamFinished: {
+                root._wifiPskBuf = wifiPskOut.text;
+                root._wifiPskOutDone = true;
+                root._maybeFinishWifiPsk();
+            }
+        }
+        stderr: StdioCollector {
+            id: wifiPskErr
+            onStreamFinished: {
+                root._wifiPskErrBuf = wifiPskErr.text;
+                root._wifiPskErrDone = true;
+                root._maybeFinishWifiPsk();
+            }
+        }
+        onExited: function(exitCode, exitStatus) {
+            root._wifiPskExitCode = exitCode;
+            root._wifiPskExited = true;
+            root._maybeFinishWifiPsk();
         }
     }
 
@@ -924,6 +1460,74 @@ QtObject {
             root.hotspotBusy = false;
             root.refresh();
             root.refreshHotspotDetails();
+        }
+    }
+
+    readonly property Process hotspotConfProbeProc: Process {
+        command: [
+            "sh", "-c",
+            "[ -f /etc/diy-hotspot.conf ] && echo 'EXISTS=1' || echo 'EXISTS=0'; " +
+            "[ -w /etc/diy-hotspot.conf ] && echo 'WRITABLE=1' || echo 'WRITABLE=0'"
+        ]
+        stdout: StdioCollector {
+            id: hotspotConfProbeOut
+            onStreamFinished: {
+                root._hsConfProbeBuf = hotspotConfProbeOut.text;
+                root._hsConfProbeOutDone = true;
+                root._maybeFinishHotspotConfProbe();
+            }
+        }
+        onExited: {
+            root._hsConfProbeExited = true;
+            root._maybeFinishHotspotConfProbe();
+        }
+    }
+
+    readonly property Process hotspotPassProc: Process {
+        stdout: StdioCollector {
+            id: hotspotPassOut
+            onStreamFinished: {
+                root._hsPassBuf = hotspotPassOut.text;
+                root._hsPassOutDone = true;
+                root._maybeFinishHotspotPass();
+            }
+        }
+        onExited: function(exitCode, exitStatus) {
+            root._hsPassExitCode = exitCode;
+            root._hsPassExited = true;
+            root._maybeFinishHotspotPass();
+        }
+    }
+
+    readonly property Process hotspotSaveProc: Process {
+        stderr: StdioCollector {
+            id: hotspotSaveErr
+            onStreamFinished: {
+                root._hsSaveErrBuf = hotspotSaveErr.text;
+                root._hsSaveErrDone = true;
+                root._maybeFinishHotspotSave();
+            }
+        }
+        onExited: function(exitCode, exitStatus) {
+            root._hsSaveExitCode = exitCode;
+            root._hsSaveExited = true;
+            root._maybeFinishHotspotSave();
+        }
+    }
+
+    readonly property Process hotspotRestartProc: Process {
+        stderr: StdioCollector {
+            id: hotspotRestartErr
+            onStreamFinished: {
+                root._hsRestartErrBuf = hotspotRestartErr.text;
+                root._hsRestartErrDone = true;
+                root._maybeFinishHotspotRestart();
+            }
+        }
+        onExited: function(exitCode, exitStatus) {
+            root._hsRestartExitCode = exitCode;
+            root._hsRestartExited = true;
+            root._maybeFinishHotspotRestart();
         }
     }
 

@@ -63,7 +63,7 @@ Scope {
             icon: "󰤨",
             label: "Network & Bluetooth",
             pageFile: "NetworkBluetoothPage.qml",
-            keywords: "network wifi wi-fi bluetooth hotspot nmtui wireless internet devices dns saved ble",
+            keywords: "network wifi wi-fi bluetooth hotspot nmtui wireless internet devices dns saved ble static dhcp ipv4 ipv6 mac privacy random cloned password psk priority ssid 5ghz 2.4ghz clients",
             sections: [
                 {
                     label: "Wi-Fi",
@@ -75,7 +75,7 @@ Scope {
                     groupTitle: "DNS Configuration",
                     subPage: "wifi-details",
                     subPageTitle: "Wi-Fi Details & DNS",
-                    keywords: "dns custom dhcp cloudflare google quad9 ip ipv4 gateway mac frequency rate autoconnect metered"
+                    keywords: "dns custom dhcp static ipv4 ipv6 cloudflare google quad9 ip gateway mac privacy random cloned password psk priority frequency rate autoconnect metered"
                 },
                 {
                     label: "Saved Wi-Fi Networks",
@@ -85,9 +85,16 @@ Scope {
                     keywords: "saved profiles hidden ssid join forget autoconnect"
                 },
                 {
+                    label: "Hotspot Settings",
+                    groupTitle: "Hotspot Settings",
+                    subPage: "hotspot-config",
+                    subPageTitle: "Hotspot Settings",
+                    keywords: "hotspot access point ap ssid password passphrase band 5ghz 2.4ghz clients share tether"
+                },
+                {
                     label: "Wi-Fi Hotspot",
                     groupTitle: "Wi-Fi Hotspot",
-                    keywords: "hotspot ap tether share band channel clients"
+                    keywords: "hotspot access point toggle power"
                 },
                 {
                     label: "Bluetooth",

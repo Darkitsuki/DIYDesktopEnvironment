@@ -23,15 +23,18 @@ Flickable {
     property string pendingPasswordSsid: ""
     property bool showAllWifi: false
     readonly property int collapsedWifiLimit: 5
-    property bool showHotspotDetails: false
 
     // Level-2 Saved Wi-Fi filter
     property string savedWifiFilter: ""
 
-    // Level-2 Custom DNS state
+    // Level-2 Custom DNS & IPv4 state
     property string dnsMode: "auto"
     property string dnsDraft: ""
     property string dnsValidationError: ""
+    property string ipv4ModeDraft: "auto"
+    property string ipv4AddressDraft: ""
+    property string ipv4GatewayDraft: ""
+    property string ipv4ValidationError: ""
     readonly property var dnsPresets: [
         { id: "auto", label: "Auto (DHCP)", servers: "", ignoreAuto: false },
         { id: "cloudflare", label: "Cloudflare 1.1.1.1", servers: "1.1.1.1, 1.0.0.1", ignoreAuto: true },
@@ -40,13 +43,24 @@ Flickable {
         { id: "custom", label: "Custom", servers: "", ignoreAuto: true }
     ]
 
+    // Level-2 Hotspot Settings form state (ephemeral; passphrase cleared on exit)
+    property string hsSsidDraft: ""
+    property string hsPassDraft: ""
+    property string hsBandDraft: "5"
+    property bool hsShowPass: false
+    property bool hsFormDirty: false
+    property string hsValidationError: ""
+    property string hsSavedNotice: ""
+
     // 2-step 4s destructive confirmation states
     property string armedForgetWifi: ""
     property string armedRemoveBt: ""
 
-    // Copy IP capability & feedback
+    // Copy capability & feedback
     property bool hasWlCopy: false
     property bool ipCopied: false
+    property bool pskCopied: false
+    property string copiedClientIp: ""
 
     readonly property var visibleWifiNetworks: {
         const list = NetworkService.wifiNetworks || [];
@@ -105,17 +119,45 @@ Flickable {
         if (EnvConfig.hasHotspot)
             NetworkService.refreshHotspotDetails();
         NetworkService.refreshBluetooth();
-        if (pageRoot.activeSubPage === "wifi-details")
-            NetworkService.refreshActiveWifiDetails();
-    }
-
-    onActiveSubPageChanged: {
-        pageRoot.dnsValidationError = "";
         if (pageRoot.activeSubPage === "wifi-details") {
             NetworkService.refreshActiveWifiDetails();
             pageRoot.syncDnsFromDetails();
+            pageRoot.syncIpv4FromDetails();
+        } else if (pageRoot.activeSubPage === "hotspot-config") {
+            pageRoot.enterHotspotConfig();
+        }
+    }
+
+    Component.onDestruction: {
+        NetworkService.clearWifiPassword();
+        NetworkService.clearHotspotPassword();
+        pageRoot.hsPassDraft = "";
+    }
+
+    onActiveSubPageChanged: {
+        if (pageRoot.activeSubPage !== "wifi-details") {
+            NetworkService.clearWifiPassword();
+            pageRoot.dnsValidationError = "";
+            pageRoot.ipv4ValidationError = "";
+        }
+        if (pageRoot.activeSubPage !== "hotspot-config") {
+            NetworkService.clearHotspotPassword();
+            pageRoot.hsPassDraft = "";
+            pageRoot.hsShowPass = false;
+            pageRoot.hsFormDirty = false;
+            pageRoot.hsValidationError = "";
+            pageRoot.hsSavedNotice = "";
+            NetworkService.hotspotError = "";
+        }
+
+        if (pageRoot.activeSubPage === "wifi-details") {
+            NetworkService.refreshActiveWifiDetails();
+            pageRoot.syncDnsFromDetails();
+            pageRoot.syncIpv4FromDetails();
         } else if (pageRoot.activeSubPage === "saved-wifi") {
             NetworkService.refreshSavedWifi();
+        } else if (pageRoot.activeSubPage === "hotspot-config") {
+            pageRoot.enterHotspotConfig();
         } else if (pageRoot.activeSubPage === "bluetooth-advanced") {
             NetworkService.refreshBluetooth();
         }
@@ -125,12 +167,76 @@ Flickable {
         target: NetworkService
         function onWifiActiveDetailsChanged() {
             pageRoot.syncDnsFromDetails();
+            pageRoot.syncIpv4FromDetails();
+        }
+        function onNetConnectionChanged() {
+            NetworkService.clearWifiPassword();
+        }
+        function onHotspotDetailsChanged() {
+            if (!pageRoot.hsFormDirty)
+                pageRoot.syncHotspotFromDetails();
+        }
+        function onHotspotCurrentPassChanged() {
+            if (!pageRoot.hsFormDirty && NetworkService.hotspotPassLoaded)
+                pageRoot.hsPassDraft = NetworkService.hotspotCurrentPass;
+        }
+        function onHotspotConfigSaved(restarted) {
+            pageRoot.hsFormDirty = false;
+            pageRoot.hsSavedNotice = restarted
+                ? "Configuration saved & hotspot restarted"
+                : "Configuration saved";
+            hsSavedTimer.restart();
         }
     }
 
     function openSub(subId, subTitle, ctx): void {
         if (typeof pageRoot.openSubPage === "function")
             pageRoot.openSubPage(subId, subTitle, ctx || {});
+    }
+
+    function activeWifiTargetId(): string {
+        const u = (NetworkService.wifiActiveDetails && NetworkService.wifiActiveDetails.uuid)
+            ? String(NetworkService.wifiActiveDetails.uuid).trim()
+            : "";
+        return u.length > 0 ? u : NetworkService.netConnection;
+    }
+
+    function enterHotspotConfig(): void {
+        pageRoot.hsFormDirty = false;
+        pageRoot.hsShowPass = false;
+        pageRoot.hsValidationError = "";
+        pageRoot.hsSavedNotice = "";
+        NetworkService.hotspotError = "";
+        if (EnvConfig.hasHotspot) {
+            NetworkService.probeHotspotConfig();
+            NetworkService.refreshHotspotDetails();
+            NetworkService.loadHotspotPassword();
+            pageRoot.syncHotspotFromDetails();
+        }
+    }
+
+    function syncHotspotFromDetails(): void {
+        const d = NetworkService.hotspotDetails;
+        if (!d)
+            return;
+        pageRoot.hsSsidDraft = (d.ssid && d.ssid.length > 0) ? d.ssid : NetworkService.hotspotSsid;
+        pageRoot.hsBandDraft = d.band === "2.4" ? "2.4" : "5";
+    }
+
+    function syncIpv4FromDetails(): void {
+        const d = NetworkService.wifiActiveDetails;
+        if (!d)
+            return;
+        const m = d.ipv4Method === "manual" ? "manual" : "auto";
+        pageRoot.ipv4ModeDraft = m;
+        if (m === "manual") {
+            const addrList = String(d.ipv4Addresses || "").split(",");
+            pageRoot.ipv4AddressDraft = addrList.length > 0 ? addrList[0].trim() : "";
+            pageRoot.ipv4GatewayDraft = String(d.ipv4Gateway || "").trim();
+        } else {
+            pageRoot.ipv4AddressDraft = String(d.ip4 || "").trim();
+            pageRoot.ipv4GatewayDraft = String(d.gateway || "").trim();
+        }
     }
 
     function syncDnsFromDetails(): void {
@@ -213,6 +319,69 @@ Flickable {
         );
     }
 
+    function isValidIpv4Cidr(raw): bool {
+        const s = String(raw || "").trim();
+        const parts = s.split("/");
+        if (parts.length !== 2)
+            return false;
+        if (!pageRoot.isValidIpv4(parts[0]))
+            return false;
+        if (!/^\d{1,2}$/.test(parts[1]))
+            return false;
+        const prefix = parseInt(parts[1], 10);
+        return !isNaN(prefix) && prefix >= 1 && prefix <= 32;
+    }
+
+    function utf8ByteLength(str): int {
+        return encodeURIComponent(String(str || "")).replace(/%[0-9A-F]{2}/gi, "x").length;
+    }
+
+    function applyIpv4Mode(mode): void {
+        if (NetworkService.netType !== "wifi" || NetworkService.netConnection.length === 0)
+            return;
+        pageRoot.ipv4ValidationError = "";
+        pageRoot.ipv4ModeDraft = mode;
+        if (mode === "auto") {
+            if (NetworkService.wifiActiveDetails.ipv4Method === "manual") {
+                NetworkService.setWifiIpv4(
+                    pageRoot.activeWifiTargetId(),
+                    NetworkService.netDevice,
+                    "auto",
+                    "",
+                    ""
+                );
+            }
+        } else {
+            if (pageRoot.ipv4AddressDraft.trim().length === 0)
+                pageRoot.ipv4AddressDraft = NetworkService.wifiActiveDetails.ipv4Addresses || NetworkService.wifiActiveDetails.ip4 || "";
+            if (pageRoot.ipv4GatewayDraft.trim().length === 0)
+                pageRoot.ipv4GatewayDraft = NetworkService.wifiActiveDetails.ipv4Gateway || NetworkService.wifiActiveDetails.gateway || "";
+        }
+    }
+
+    function applyManualIpv4(): void {
+        if (NetworkService.netType !== "wifi" || NetworkService.netConnection.length === 0)
+            return;
+        const cidr = pageRoot.ipv4AddressDraft.trim();
+        const gw = pageRoot.ipv4GatewayDraft.trim();
+        if (!pageRoot.isValidIpv4Cidr(cidr)) {
+            pageRoot.ipv4ValidationError = "Enter a valid IPv4/CIDR address (e.g. 192.168.1.50/24).";
+            return;
+        }
+        if (gw.length > 0 && !pageRoot.isValidIpv4(gw)) {
+            pageRoot.ipv4ValidationError = "Enter a valid IPv4 gateway address (e.g. 192.168.1.1).";
+            return;
+        }
+        pageRoot.ipv4ValidationError = "";
+        NetworkService.setWifiIpv4(
+            pageRoot.activeWifiTargetId(),
+            NetworkService.netDevice,
+            "manual",
+            cidr,
+            gw
+        );
+    }
+
     function copyIpAddress(ip): void {
         const clean = (ip || "").trim();
         if (!pageRoot.hasWlCopy || clean.length === 0)
@@ -220,6 +389,53 @@ Flickable {
         Quickshell.execDetached(["wl-copy", "--", clean]);
         pageRoot.ipCopied = true;
         ipCopiedTimer.restart();
+    }
+
+    function copyWifiPassword(): void {
+        const psk = NetworkService.wifiRevealedPsk;
+        if (!pageRoot.hasWlCopy || psk.length === 0)
+            return;
+        Quickshell.execDetached(["wl-copy", "--", psk]);
+        pageRoot.pskCopied = true;
+        pskCopiedTimer.restart();
+    }
+
+    function copyClientIp(ip): void {
+        const clean = String(ip || "").trim();
+        if (!pageRoot.hasWlCopy || clean.length === 0)
+            return;
+        Quickshell.execDetached(["wl-copy", "--", clean]);
+        pageRoot.copiedClientIp = clean;
+        clientIpCopiedTimer.restart();
+    }
+
+    function validateAndSaveHotspot(restartAfter): void {
+        const ssid = pageRoot.hsSsidDraft.trim();
+        const pass = pageRoot.hsPassDraft;
+        const ssidBytes = pageRoot.utf8ByteLength(ssid);
+        pageRoot.hsSavedNotice = "";
+
+        if (ssidBytes < 1 || ssidBytes > 32) {
+            pageRoot.hsValidationError = "SSID must be between 1 and 32 bytes.";
+            return;
+        }
+        if (ssid.indexOf("\"") !== -1 || ssid.indexOf("\n") !== -1 || ssid.indexOf("\r") !== -1) {
+            pageRoot.hsValidationError = "SSID cannot contain double quotes or newlines.";
+            return;
+        }
+        const requirePass = !NetworkService.hotspotConfExists || NetworkService.hotspotPassLoaded || pass.length > 0;
+        if (requirePass) {
+            if (pass.length < 8 || pass.length > 63) {
+                pageRoot.hsValidationError = "WPA2 passphrase must be between 8 and 63 characters.";
+                return;
+            }
+            if (pass.indexOf("\"") !== -1 || pass.indexOf("\n") !== -1 || pass.indexOf("\r") !== -1) {
+                pageRoot.hsValidationError = "WPA2 passphrase cannot contain double quotes or newlines.";
+                return;
+            }
+        }
+        pageRoot.hsValidationError = "";
+        NetworkService.saveHotspotConfig(ssid, pass, pageRoot.hsBandDraft, restartAfter);
     }
 
     function armOrForgetWifi(conName): void {
@@ -263,6 +479,27 @@ Flickable {
         interval: 2000
         repeat: false
         onTriggered: pageRoot.ipCopied = false
+    }
+
+    Timer {
+        id: pskCopiedTimer
+        interval: 2000
+        repeat: false
+        onTriggered: pageRoot.pskCopied = false
+    }
+
+    Timer {
+        id: clientIpCopiedTimer
+        interval: 2000
+        repeat: false
+        onTriggered: pageRoot.copiedClientIp = ""
+    }
+
+    Timer {
+        id: hsSavedTimer
+        interval: 3500
+        repeat: false
+        onTriggered: pageRoot.hsSavedNotice = ""
     }
 
     Process {
@@ -852,20 +1089,9 @@ Flickable {
                                 return cfg.length > 0 ? ("Inactive · Configured: " + cfg) : "Inactive";
                             }
                             const ch = (d && d.channel > 0) ? ("Ch " + d.channel) : "";
-                            const iface = (d && d.iface) ? d.iface : "";
-                            const clients = (d && Array.isArray(d.clients)) ? d.clients.length : 0;
+                            const clients = (d && d.clients && typeof d.clients.length === "number") ? d.clients.length : 0;
                             const clientStr = clients + (clients === 1 ? " client" : " clients");
-                            return [ssid, band, ch, iface, clientStr].filter(function(x) { return x && x.length > 0; }).join(" · ");
-                        }
-
-                        CompactPillBtn {
-                            text: pageRoot.showHotspotDetails ? "Details ▴" : "Details ▾"
-                            highlighted: pageRoot.showHotspotDetails
-                            onClicked: {
-                                pageRoot.showHotspotDetails = !pageRoot.showHotspotDetails;
-                                if (pageRoot.showHotspotDetails)
-                                    NetworkService.refreshHotspotDetails();
-                            }
+                            return [ssid, band, ch, clientStr].filter(function(x) { return x && x.length > 0; }).join(" · ");
                         }
 
                         PrefSwitch {
@@ -875,89 +1101,16 @@ Flickable {
                         }
                     }
 
-                    Rectangle {
-                        visible: pageRoot.showHotspotDetails
-                        Layout.fillWidth: true
-                        implicitHeight: pageRoot.showHotspotDetails ? (hsDetailCol.implicitHeight + 24) : 0
-                        color: Qt.rgba(Theme.mantle.r, Theme.mantle.g, Theme.mantle.b, 0.55)
-
-                        Rectangle {
-                            anchors.top: parent.top
-                            anchors.left: parent.left
-                            anchors.right: parent.right
-                            height: 1
-                            color: Theme.glassBorder
-                        }
-
-                        ColumnLayout {
-                            id: hsDetailCol
-                            anchors.left: parent.left
-                            anchors.right: parent.right
-                            anchors.top: parent.top
-                            anchors.leftMargin: 16
-                            anchors.rightMargin: 16
-                            anchors.topMargin: 12
-                            spacing: 8
-
-                            DetailKvRow {
-                                label: "Configured SSID"
-                                value: (NetworkService.hotspotDetails && NetworkService.hotspotDetails.ssid)
-                                    ? NetworkService.hotspotDetails.ssid
-                                    : NetworkService.hotspotSsid
-                            }
-
-                            DetailKvRow {
-                                label: "Band & Channel"
-                                value: {
-                                    const d = NetworkService.hotspotDetails;
-                                    if (!d)
-                                        return "—";
-                                    const b = d.band ? (d.band + " GHz") : "";
-                                    const c = d.channel > 0 ? ("Channel " + d.channel) : "Auto";
-                                    return b.length > 0 ? (b + " · " + c) : c;
-                                }
-                            }
-
-                            DetailKvRow {
-                                label: "Interface"
-                                value: (NetworkService.hotspotDetails && NetworkService.hotspotDetails.iface)
-                                    ? NetworkService.hotspotDetails.iface
-                                    : "—"
-                            }
-
-                            DetailKvRow {
-                                visible: NetworkService.hotspotDetails && NetworkService.hotspotDetails.ip && NetworkService.hotspotDetails.ip.length > 0
-                                label: "AP Gateway IP"
-                                value: (NetworkService.hotspotDetails && NetworkService.hotspotDetails.ip) ? NetworkService.hotspotDetails.ip : ""
-                            }
-
-                            DetailKvRow {
-                                label: "Connected Clients"
-                                value: String((NetworkService.hotspotDetails && Array.isArray(NetworkService.hotspotDetails.clients))
-                                    ? NetworkService.hotspotDetails.clients.length : 0)
-                            }
-                        }
-                    }
-
+                    // Level-2 navigation row: Editable Hotspot Settings & Clients
                     PrefRow {
-                        visible: NetworkService.hotspotActive && (!NetworkService.hotspotDetails || !NetworkService.hotspotDetails.clients || NetworkService.hotspotDetails.clients.length === 0)
                         showDivider: true
-                        title: "No connected clients"
-                        titleColor: Theme.subtext0
-                    }
-
-                    Repeater {
-                        model: (NetworkService.hotspotActive && NetworkService.hotspotDetails && NetworkService.hotspotDetails.clients)
-                            ? NetworkService.hotspotDetails.clients : []
-
-                        delegate: PrefRow {
-                            id: clientRow
-                            required property var modelData
-                            showDivider: true
-                            icon: "󰌘"
-                            title: clientRow.modelData.hostname
-                            subtitle: clientRow.modelData.ip + " · " + clientRow.modelData.mac
-                        }
+                        clickable: true
+                        showChevron: true
+                        icon: "󰒓"
+                        iconColor: Theme.accent
+                        title: "Hotspot Settings"
+                        subtitle: "Configure SSID, WPA2 passphrase, band preference, and connected clients"
+                        onClicked: pageRoot.openSub("hotspot-config", "Hotspot Settings", {})
                     }
                 }
 
@@ -1061,7 +1214,7 @@ Flickable {
         }
 
         // =====================================================================
-        // LEVEL 2A: Wi-Fi Details & DNS ("wifi-details")
+        // LEVEL 2A: Wi-Fi Details & Advanced Controls ("wifi-details")
         // =====================================================================
         GridLayout {
             visible: pageRoot.activeSubPage === "wifi-details"
@@ -1070,7 +1223,7 @@ Flickable {
             columnSpacing: 24
             rowSpacing: 20
 
-            // Left Column: Connection Details & Profile Controls
+            // Left Column: Connection Details, Wi-Fi Password, Profile Policy
             ColumnLayout {
                 Layout.fillWidth: true
                 Layout.preferredWidth: 1
@@ -1081,7 +1234,7 @@ Flickable {
                     title: "Connection Details"
                     description: NetworkService.netType === "wifi" && NetworkService.netConnection.length > 0
                         ? ("Active Wi-Fi profile: " + NetworkService.netConnection)
-                        : "Connect to a Wi-Fi network to view details and configure DNS."
+                        : "Connect to a Wi-Fi network to view details and configure settings."
 
                     headerAction: [
                         Rectangle {
@@ -1195,10 +1348,69 @@ Flickable {
                             }
                         }
                     }
+                }
+
+                // On-Demand Wi-Fi Password Reveal & Copy (never auto-fetched)
+                PrefGroup {
+                    visible: NetworkService.netType === "wifi" && NetworkService.netConnection.length > 0
+                    title: "Wi-Fi Password"
+                    description: "Fetched strictly on demand from NetworkManager and cleared on leave."
 
                     PrefRow {
-                        visible: NetworkService.netType === "wifi" && NetworkService.netConnection.length > 0
-                        showDivider: true
+                        id: wifiPskRow
+                        readonly property bool isOpenNet: NetworkService.wifiActiveDetails.keyMgmt.length === 0
+                            || NetworkService.wifiActiveDetails.keyMgmt === "none"
+                        stackOnCompact: true
+                        icon: NetworkService.wifiPskState === "shown" ? "󰌿" : "󰌾"
+                        iconColor: NetworkService.wifiPskState === "shown" ? Theme.accent : Theme.subtext1
+                        title: {
+                            if (wifiPskRow.isOpenNet || NetworkService.wifiPskState === "empty")
+                                return "No stored password";
+                            if (NetworkService.wifiPskState === "loading")
+                                return "Retrieving password...";
+                            if (NetworkService.wifiPskState === "shown")
+                                return NetworkService.wifiRevealedPsk;
+                            return "••••••••";
+                        }
+                        subtitle: {
+                            if (wifiPskRow.isOpenNet || NetworkService.wifiPskState === "empty")
+                                return "Open network or no saved pre-shared key";
+                            if (NetworkService.wifiPskState === "error")
+                                return NetworkService.wifiPskError;
+                            if (NetworkService.wifiPskState === "shown")
+                                return "Hidden automatically when leaving this page";
+                            return "Hidden by default";
+                        }
+
+                        CompactPillBtn {
+                            visible: NetworkService.wifiPskState !== "shown" && !wifiPskRow.isOpenNet
+                            text: NetworkService.wifiPskState === "loading" ? "Loading..." : "Show Password"
+                            activeEnabled: NetworkService.wifiPskState !== "loading"
+                            onClicked: NetworkService.fetchWifiPassword(pageRoot.activeWifiTargetId())
+                        }
+
+                        CompactPillBtn {
+                            visible: NetworkService.wifiPskState === "shown" && pageRoot.hasWlCopy
+                            text: pageRoot.pskCopied ? "󰄬 Copied" : "Copy"
+                            highlighted: pageRoot.pskCopied
+                            onClicked: pageRoot.copyWifiPassword()
+                        }
+
+                        CompactPillBtn {
+                            visible: NetworkService.wifiPskState === "shown"
+                            text: "Hide"
+                            onClicked: NetworkService.clearWifiPassword()
+                        }
+                    }
+                }
+
+                // Profile Policy: Auto-Connect, Priority, Metered, Forget
+                PrefGroup {
+                    visible: NetworkService.netType === "wifi" && NetworkService.netConnection.length > 0
+                    title: "Profile & Connection Policy"
+                    description: "Auto-connect priority, metered hint, and profile removal."
+
+                    PrefRow {
                         icon: "󰑓"
                         iconColor: Theme.subtext1
                         title: "Auto-Connect"
@@ -1215,7 +1427,26 @@ Flickable {
                     }
 
                     PrefRow {
-                        visible: NetworkService.netType === "wifi" && NetworkService.netConnection.length > 0
+                        showDivider: true
+                        stackOnCompact: true
+                        icon: "󰒺"
+                        iconColor: Theme.subtext1
+                        title: "Auto-Connect Priority"
+                        subtitle: "Higher values are preferred when multiple saved networks are in range (-10 to 100)"
+
+                        PrefStepper {
+                            enabled: !NetworkService.wifiBusy
+                            value: NetworkService.wifiActiveDetails.autoconnectPriority
+                            from: -10
+                            to: 100
+                            step: 5
+                            onValueModified: function(newVal) {
+                                NetworkService.setWifiAutoconnectPriority(pageRoot.activeWifiTargetId(), newVal);
+                            }
+                        }
+                    }
+
+                    PrefRow {
                         showDivider: true
                         icon: "󰖩"
                         iconColor: Theme.subtext1
@@ -1233,7 +1464,6 @@ Flickable {
                     }
 
                     PrefRow {
-                        visible: NetworkService.netType === "wifi" && NetworkService.netConnection.length > 0
                         showDivider: true
                         icon: "󰩺"
                         iconColor: Theme.red
@@ -1253,13 +1483,257 @@ Flickable {
                 }
             }
 
-            // Right Column: DNS Configuration
+            // Right Column: IPv4 Mode, DNS Configuration, IPv6 & MAC Privacy
             ColumnLayout {
                 Layout.fillWidth: true
                 Layout.preferredWidth: 1
                 Layout.alignment: Qt.AlignTop
                 spacing: 20
 
+                // Inline nmcli Error Banner
+                Rectangle {
+                    visible: NetworkService.wifiError.length > 0
+                    Layout.fillWidth: true
+                    implicitHeight: wifiErrBannerRow.implicitHeight + 18
+                    radius: Theme.radiusMd
+                    color: Qt.rgba(Theme.red.r, Theme.red.g, Theme.red.b, 0.14)
+                    border.width: Theme.borderWidth
+                    border.color: Qt.rgba(Theme.red.r, Theme.red.g, Theme.red.b, 0.55)
+
+                    RowLayout {
+                        id: wifiErrBannerRow
+                        anchors.left: parent.left
+                        anchors.right: parent.right
+                        anchors.verticalCenter: parent.verticalCenter
+                        anchors.leftMargin: 14
+                        anchors.rightMargin: 12
+                        spacing: Theme.spaceSm
+
+                        Text {
+                            text: "󰀦"
+                            font.family: Theme.fontFamily
+                            font.pixelSize: Theme.fontSizeMd
+                            color: Theme.red
+                        }
+
+                        Text {
+                            Layout.fillWidth: true
+                            wrapMode: Text.WordWrap
+                            text: NetworkService.wifiError
+                            font.family: Theme.fontFamilySans
+                            font.pixelSize: Theme.fontSizeSm
+                            color: Theme.text
+                        }
+
+                        Text {
+                            text: "✕"
+                            font.family: Theme.fontFamilySans
+                            font.pixelSize: Theme.fontSizeSm
+                            color: Theme.subtext1
+
+                            MouseArea {
+                                anchors.fill: parent
+                                cursorShape: Qt.PointingHandCursor
+                                onClicked: NetworkService.wifiError = ""
+                            }
+                        }
+                    }
+                }
+
+                // IPv4 Mode (Auto DHCP vs Manual Static)
+                PrefGroup {
+                    visible: NetworkService.netType === "wifi" && NetworkService.netConnection.length > 0
+                    title: "IPv4 Configuration"
+                    description: "Switch between automatic DHCP and static IPv4 addressing."
+
+                    PrefRow {
+                        stackOnCompact: true
+                        icon: "󰩟"
+                        iconColor: Theme.accent
+                        title: "IPv4 Method"
+                        subtitle: NetworkService.wifiActiveDetails.ipv4Method === "manual"
+                            ? ("Manual (Static)" + (NetworkService.wifiActiveDetails.ipv4Addresses.length > 0 ? (" · " + NetworkService.wifiActiveDetails.ipv4Addresses) : ""))
+                            : "Auto (DHCP)"
+
+                        CompactPillBtn {
+                            text: "Auto (DHCP)"
+                            highlighted: pageRoot.ipv4ModeDraft === "auto"
+                            activeEnabled: !NetworkService.wifiBusy
+                            onClicked: pageRoot.applyIpv4Mode("auto")
+                        }
+
+                        CompactPillBtn {
+                            text: "Manual (Static)"
+                            highlighted: pageRoot.ipv4ModeDraft === "manual"
+                            activeEnabled: !NetworkService.wifiBusy
+                            onClicked: pageRoot.applyIpv4Mode("manual")
+                        }
+                    }
+
+                    Rectangle {
+                        visible: pageRoot.ipv4ModeDraft === "manual"
+                        Layout.fillWidth: true
+                        implicitHeight: ipv4FormCol.implicitHeight + 24
+                        color: "transparent"
+
+                        Rectangle {
+                            anchors.top: parent.top
+                            anchors.left: parent.left
+                            anchors.right: parent.right
+                            height: 1
+                            color: Theme.glassBorder
+                        }
+
+                        ColumnLayout {
+                            id: ipv4FormCol
+                            anchors.left: parent.left
+                            anchors.right: parent.right
+                            anchors.top: parent.top
+                            anchors.leftMargin: 16
+                            anchors.rightMargin: 16
+                            anchors.topMargin: 12
+                            spacing: 10
+
+                            Text {
+                                text: "IPv4 Address / CIDR"
+                                font.family: Theme.fontFamilySans
+                                font.pixelSize: Theme.fontSizeXs
+                                font.weight: Font.DemiBold
+                                color: Theme.subtext1
+                            }
+
+                            Rectangle {
+                                Layout.fillWidth: true
+                                implicitHeight: 34
+                                radius: 8
+                                color: Theme.surfaceElevated
+                                border.width: Theme.borderWidth
+                                border.color: ipv4AddrInput.activeFocus ? Theme.accent : Theme.glassBorder
+
+                                TextInput {
+                                    id: ipv4AddrInput
+                                    anchors.fill: parent
+                                    anchors.leftMargin: 10
+                                    anchors.rightMargin: 10
+                                    verticalAlignment: Text.AlignVCenter
+                                    color: Theme.text
+                                    selectionColor: Theme.accent
+                                    font.family: Theme.fontFamily
+                                    font.pixelSize: Theme.fontSizeSm
+                                    clip: true
+                                    text: pageRoot.ipv4AddressDraft
+                                    onTextEdited: {
+                                        pageRoot.ipv4AddressDraft = ipv4AddrInput.text;
+                                        pageRoot.ipv4ValidationError = "";
+                                    }
+                                    Keys.onReturnPressed: pageRoot.applyManualIpv4()
+
+                                    Text {
+                                        anchors.verticalCenter: parent.verticalCenter
+                                        visible: ipv4AddrInput.text.length === 0
+                                        text: "e.g. 192.168.1.50/24"
+                                        font.family: Theme.fontFamilySans
+                                        font.pixelSize: Theme.fontSizeSm
+                                        color: Theme.overlay1
+                                    }
+                                }
+                            }
+
+                            Text {
+                                text: "Gateway"
+                                font.family: Theme.fontFamilySans
+                                font.pixelSize: Theme.fontSizeXs
+                                font.weight: Font.DemiBold
+                                color: Theme.subtext1
+                            }
+
+                            RowLayout {
+                                Layout.fillWidth: true
+                                spacing: Theme.spaceSm
+
+                                Rectangle {
+                                    Layout.fillWidth: true
+                                    implicitHeight: 34
+                                    radius: 8
+                                    color: Theme.surfaceElevated
+                                    border.width: Theme.borderWidth
+                                    border.color: ipv4GwInput.activeFocus ? Theme.accent : Theme.glassBorder
+
+                                    TextInput {
+                                        id: ipv4GwInput
+                                        anchors.fill: parent
+                                        anchors.leftMargin: 10
+                                        anchors.rightMargin: 10
+                                        verticalAlignment: Text.AlignVCenter
+                                        color: Theme.text
+                                        selectionColor: Theme.accent
+                                        font.family: Theme.fontFamily
+                                        font.pixelSize: Theme.fontSizeSm
+                                        clip: true
+                                        text: pageRoot.ipv4GatewayDraft
+                                        onTextEdited: {
+                                            pageRoot.ipv4GatewayDraft = ipv4GwInput.text;
+                                            pageRoot.ipv4ValidationError = "";
+                                        }
+                                        Keys.onReturnPressed: pageRoot.applyManualIpv4()
+
+                                        Text {
+                                            anchors.verticalCenter: parent.verticalCenter
+                                            visible: ipv4GwInput.text.length === 0
+                                            text: "e.g. 192.168.1.1"
+                                            font.family: Theme.fontFamilySans
+                                            font.pixelSize: Theme.fontSizeSm
+                                            color: Theme.overlay1
+                                        }
+                                    }
+                                }
+
+                                Rectangle {
+                                    implicitWidth: applyIpv4Lbl.implicitWidth + 20
+                                    implicitHeight: 34
+                                    radius: 8
+                                    opacity: NetworkService.wifiBusy ? 0.6 : 1.0
+                                    scale: applyIpv4Mouse.pressed ? Theme.pressScale : 1.0
+                                    color: applyIpv4Mouse.containsMouse ? Theme.accentActive : Theme.accent
+
+                                    Behavior on scale { Anim { kind: "spatialFast" } }
+                                    Behavior on color { CAnim { kind: "effectsFast" } }
+
+                                    Text {
+                                        id: applyIpv4Lbl
+                                        anchors.centerIn: parent
+                                        text: NetworkService.wifiBusy ? "Applying..." : "Apply IPv4"
+                                        font.family: Theme.fontFamilySans
+                                        font.pixelSize: Theme.fontSizeSm
+                                        font.weight: Font.DemiBold
+                                        color: Theme.accentForeground
+                                    }
+
+                                    MouseArea {
+                                        id: applyIpv4Mouse
+                                        anchors.fill: parent
+                                        enabled: !NetworkService.wifiBusy
+                                        hoverEnabled: true
+                                        cursorShape: Qt.PointingHandCursor
+                                        onClicked: pageRoot.applyManualIpv4()
+                                    }
+                                }
+                            }
+
+                            Text {
+                                visible: pageRoot.ipv4ValidationError.length > 0
+                                Layout.fillWidth: true
+                                wrapMode: Text.WordWrap
+                                text: pageRoot.ipv4ValidationError
+                                font.family: Theme.fontFamilySans
+                                font.pixelSize: Theme.fontSizeXs
+                                color: Theme.red
+                            }
+                        }
+                    }
+                }
+
+                // DNS Configuration
                 PrefGroup {
                     title: "DNS Configuration"
                     description: "Configure IPv4 DNS resolvers for the active Wi-Fi profile via NetworkManager."
@@ -1415,14 +1889,100 @@ Flickable {
                             }
 
                             Text {
-                                visible: pageRoot.dnsValidationError.length > 0 || NetworkService.wifiError.length > 0
+                                visible: pageRoot.dnsValidationError.length > 0
                                 Layout.fillWidth: true
                                 wrapMode: Text.WordWrap
-                                text: pageRoot.dnsValidationError.length > 0 ? pageRoot.dnsValidationError : NetworkService.wifiError
+                                text: pageRoot.dnsValidationError
                                 font.family: Theme.fontFamilySans
                                 font.pixelSize: Theme.fontSizeXs
                                 color: Theme.red
                             }
+                        }
+                    }
+                }
+
+                // IPv6 & MAC Privacy
+                PrefGroup {
+                    visible: NetworkService.netType === "wifi" && NetworkService.netConnection.length > 0
+                    title: "IPv6 & MAC Privacy"
+                    description: "IPv6 stack mode and per-profile wireless MAC randomization."
+
+                    PrefRow {
+                        stackOnCompact: true
+                        icon: "󰖟"
+                        iconColor: Theme.subtext1
+                        title: "IPv6 Mode"
+                        subtitle: NetworkService.wifiActiveDetails.ipv6Method === "disabled"
+                            ? "Disabled on this Wi-Fi profile"
+                            : "Automatic (SLAAC / DHCPv6)"
+
+                        CompactPillBtn {
+                            text: "Auto"
+                            highlighted: NetworkService.wifiActiveDetails.ipv6Method !== "disabled"
+                            activeEnabled: !NetworkService.wifiBusy
+                            onClicked: NetworkService.setWifiIpv6Method(
+                                pageRoot.activeWifiTargetId(),
+                                NetworkService.netDevice,
+                                "auto"
+                            )
+                        }
+
+                        CompactPillBtn {
+                            text: "Disabled"
+                            highlighted: NetworkService.wifiActiveDetails.ipv6Method === "disabled"
+                            activeEnabled: !NetworkService.wifiBusy
+                            onClicked: NetworkService.setWifiIpv6Method(
+                                pageRoot.activeWifiTargetId(),
+                                NetworkService.netDevice,
+                                "disabled"
+                            )
+                        }
+                    }
+
+                    PrefRow {
+                        showDivider: true
+                        stackOnCompact: true
+                        icon: "󰒃"
+                        iconColor: Theme.subtext1
+                        title: "MAC Privacy"
+                        subtitle: {
+                            const cm = NetworkService.wifiActiveDetails.clonedMac;
+                            if (cm === "random") return "Random MAC address on each connection";
+                            if (cm === "stable") return "Stable hashed MAC per network profile";
+                            return "Preserve hardware MAC address";
+                        }
+
+                        CompactPillBtn {
+                            text: "Preserve"
+                            highlighted: NetworkService.wifiActiveDetails.clonedMac === "preserve"
+                            activeEnabled: !NetworkService.wifiBusy
+                            onClicked: NetworkService.setWifiClonedMac(
+                                pageRoot.activeWifiTargetId(),
+                                NetworkService.netDevice,
+                                "preserve"
+                            )
+                        }
+
+                        CompactPillBtn {
+                            text: "Random"
+                            highlighted: NetworkService.wifiActiveDetails.clonedMac === "random"
+                            activeEnabled: !NetworkService.wifiBusy
+                            onClicked: NetworkService.setWifiClonedMac(
+                                pageRoot.activeWifiTargetId(),
+                                NetworkService.netDevice,
+                                "random"
+                            )
+                        }
+
+                        CompactPillBtn {
+                            text: "Stable"
+                            highlighted: NetworkService.wifiActiveDetails.clonedMac === "stable"
+                            activeEnabled: !NetworkService.wifiBusy
+                            onClicked: NetworkService.setWifiClonedMac(
+                                pageRoot.activeWifiTargetId(),
+                                NetworkService.netDevice,
+                                "stable"
+                            )
                         }
                     }
                 }
@@ -1889,5 +2449,486 @@ Flickable {
                 }
             }
         }
+
+        // =====================================================================
+        // LEVEL 2D: Editable Hotspot Settings ("hotspot-config")
+        // =====================================================================
+        GridLayout {
+            visible: pageRoot.activeSubPage === "hotspot-config"
+            Layout.fillWidth: true
+            columns: pageRoot.isTwoCol ? 2 : 1
+            columnSpacing: 24
+            rowSpacing: 20
+
+            // Graceful fallback when diy-hotspot is not installed
+            PrefGroup {
+                visible: !EnvConfig.hasHotspot
+                Layout.columnSpan: pageRoot.isTwoCol ? 2 : 1
+                title: "Hotspot Settings"
+                description: "Local wireless access point management."
+
+                PrefRow {
+                    icon: "󰀃"
+                    iconColor: Theme.subtext0
+                    title: "Hotspot helper unavailable"
+                    subtitle: "diy-hotspot was not detected in PATH. Install diy-hotspot and /etc/diy-hotspot.conf to configure an access point."
+                    titleColor: Theme.subtext0
+                }
+            }
+
+            // Left Column: Hotspot Configuration Form
+            ColumnLayout {
+                visible: EnvConfig.hasHotspot
+                Layout.fillWidth: true
+                Layout.preferredWidth: 1
+                Layout.alignment: Qt.AlignTop
+                spacing: 20
+
+                PrefGroup {
+                    title: "Hotspot Settings"
+                    description: "Edit SSID, WPA2 passphrase, and preferred radio band in /etc/diy-hotspot.conf."
+
+                    // Inline error or saved notice
+                    PrefRow {
+                        visible: pageRoot.hsValidationError.length > 0 || NetworkService.hotspotError.length > 0
+                        icon: "󰀦"
+                        iconColor: Theme.red
+                        title: pageRoot.hsValidationError.length > 0 ? pageRoot.hsValidationError : NetworkService.hotspotError
+                        titleColor: Theme.red
+                        subtitle: "Click to dismiss"
+                        clickable: true
+                        showChevron: false
+                        onClicked: {
+                            pageRoot.hsValidationError = "";
+                            NetworkService.hotspotError = "";
+                        }
+                    }
+
+                    PrefRow {
+                        visible: pageRoot.hsSavedNotice.length > 0
+                        showDivider: pageRoot.hsValidationError.length > 0 || NetworkService.hotspotError.length > 0
+                        icon: "󰄬"
+                        iconColor: Theme.green
+                        title: pageRoot.hsSavedNotice
+                        titleColor: Theme.green
+                    }
+
+                    Rectangle {
+                        Layout.fillWidth: true
+                        implicitHeight: hsFormCol.implicitHeight + 24
+                        color: "transparent"
+
+                        Rectangle {
+                            visible: pageRoot.hsValidationError.length > 0
+                                || NetworkService.hotspotError.length > 0
+                                || pageRoot.hsSavedNotice.length > 0
+                            anchors.top: parent.top
+                            anchors.left: parent.left
+                            anchors.right: parent.right
+                            height: 1
+                            color: Theme.glassBorder
+                        }
+
+                        ColumnLayout {
+                            id: hsFormCol
+                            anchors.left: parent.left
+                            anchors.right: parent.right
+                            anchors.top: parent.top
+                            anchors.leftMargin: 16
+                            anchors.rightMargin: 16
+                            anchors.topMargin: 12
+                            spacing: 12
+
+                            Text {
+                                text: "Network Name (SSID, 1–32 bytes)"
+                                font.family: Theme.fontFamilySans
+                                font.pixelSize: Theme.fontSizeXs
+                                font.weight: Font.DemiBold
+                                color: Theme.subtext1
+                            }
+
+                            Rectangle {
+                                Layout.fillWidth: true
+                                implicitHeight: 34
+                                radius: 8
+                                color: Theme.surfaceElevated
+                                border.width: Theme.borderWidth
+                                border.color: hsSsidInput.activeFocus ? Theme.accent : Theme.glassBorder
+
+                                TextInput {
+                                    id: hsSsidInput
+                                    anchors.fill: parent
+                                    anchors.leftMargin: 10
+                                    anchors.rightMargin: 10
+                                    verticalAlignment: Text.AlignVCenter
+                                    color: Theme.text
+                                    selectionColor: Theme.accent
+                                    font.family: Theme.fontFamilySans
+                                    font.pixelSize: Theme.fontSizeSm
+                                    clip: true
+                                    text: pageRoot.hsSsidDraft
+                                    onTextEdited: {
+                                        pageRoot.hsSsidDraft = hsSsidInput.text;
+                                        pageRoot.hsFormDirty = true;
+                                        pageRoot.hsValidationError = "";
+                                        pageRoot.hsSavedNotice = "";
+                                    }
+
+                                    Text {
+                                        anchors.verticalCenter: parent.verticalCenter
+                                        visible: hsSsidInput.text.length === 0
+                                        text: "Hotspot SSID"
+                                        font.family: Theme.fontFamilySans
+                                        font.pixelSize: Theme.fontSizeSm
+                                        color: Theme.overlay1
+                                    }
+                                }
+                            }
+
+                            Text {
+                                text: "WPA2 Passphrase (8–63 characters)"
+                                font.family: Theme.fontFamilySans
+                                font.pixelSize: Theme.fontSizeXs
+                                font.weight: Font.DemiBold
+                                color: Theme.subtext1
+                            }
+
+                            RowLayout {
+                                Layout.fillWidth: true
+                                spacing: Theme.spaceSm
+
+                                Rectangle {
+                                    Layout.fillWidth: true
+                                    implicitHeight: 34
+                                    radius: 8
+                                    color: Theme.surfaceElevated
+                                    border.width: Theme.borderWidth
+                                    border.color: hsPassInput.activeFocus ? Theme.accent : Theme.glassBorder
+
+                                    TextInput {
+                                        id: hsPassInput
+                                        anchors.fill: parent
+                                        anchors.leftMargin: 10
+                                        anchors.rightMargin: 10
+                                        verticalAlignment: Text.AlignVCenter
+                                        echoMode: pageRoot.hsShowPass ? TextInput.Normal : TextInput.Password
+                                        color: Theme.text
+                                        selectionColor: Theme.accent
+                                        font.family: Theme.fontFamily
+                                        font.pixelSize: Theme.fontSizeSm
+                                        clip: true
+                                        text: pageRoot.hsPassDraft
+                                        onTextEdited: {
+                                            pageRoot.hsPassDraft = hsPassInput.text;
+                                            pageRoot.hsFormDirty = true;
+                                            pageRoot.hsValidationError = "";
+                                            pageRoot.hsSavedNotice = "";
+                                        }
+
+                                        Text {
+                                            anchors.verticalCenter: parent.verticalCenter
+                                            visible: hsPassInput.text.length === 0
+                                            text: NetworkService.hotspotPassLoading
+                                                ? "Loading..."
+                                                : (NetworkService.hotspotConfExists && !NetworkService.hotspotPassLoaded
+                                                    ? "Leave blank to keep current passphrase"
+                                                    : "8–63 character WPA2 passphrase")
+                                            font.family: Theme.fontFamilySans
+                                            font.pixelSize: Theme.fontSizeSm
+                                            color: Theme.overlay1
+                                        }
+                                    }
+                                }
+
+                                CompactPillBtn {
+                                    text: pageRoot.hsShowPass ? "Hide" : "Show"
+                                    highlighted: pageRoot.hsShowPass
+                                    onClicked: pageRoot.hsShowPass = !pageRoot.hsShowPass
+                                }
+                            }
+
+                            Text {
+                                text: "Band Preference"
+                                font.family: Theme.fontFamilySans
+                                font.pixelSize: Theme.fontSizeXs
+                                font.weight: Font.DemiBold
+                                color: Theme.subtext1
+                            }
+
+                            Flow {
+                                Layout.fillWidth: true
+                                spacing: 8
+
+                                CompactPillBtn {
+                                    text: "5 GHz (Preferred)"
+                                    highlighted: pageRoot.hsBandDraft === "5"
+                                    activeEnabled: !NetworkService.hotspotSaving
+                                    onClicked: {
+                                        pageRoot.hsBandDraft = "5";
+                                        pageRoot.hsFormDirty = true;
+                                        pageRoot.hsValidationError = "";
+                                        pageRoot.hsSavedNotice = "";
+                                    }
+                                }
+
+                                CompactPillBtn {
+                                    text: "2.4 GHz"
+                                    highlighted: pageRoot.hsBandDraft === "2.4"
+                                    activeEnabled: !NetworkService.hotspotSaving
+                                    onClicked: {
+                                        pageRoot.hsBandDraft = "2.4";
+                                        pageRoot.hsFormDirty = true;
+                                        pageRoot.hsValidationError = "";
+                                        pageRoot.hsSavedNotice = "";
+                                    }
+                                }
+                            }
+
+                            Flow {
+                                Layout.fillWidth: true
+                                Layout.topMargin: 4
+                                spacing: 8
+
+                                Rectangle {
+                                    implicitWidth: hsSaveLbl.implicitWidth + 22
+                                    implicitHeight: 34
+                                    radius: 8
+                                    opacity: NetworkService.hotspotSaving ? 0.6 : 1.0
+                                    scale: hsSaveMouse.pressed ? Theme.pressScale : 1.0
+                                    color: NetworkService.hotspotActive
+                                        ? (hsSaveMouse.containsMouse ? Theme.surfaceHover : Theme.surfaceElevated)
+                                        : (hsSaveMouse.containsMouse ? Theme.accentActive : Theme.accent)
+                                    border.width: NetworkService.hotspotActive ? Theme.borderWidth : 0
+                                    border.color: hsSaveMouse.containsMouse ? Theme.accent : Theme.glassBorder
+
+                                    Behavior on scale { Anim { kind: "spatialFast" } }
+                                    Behavior on color { CAnim { kind: "effectsFast" } }
+
+                                    Text {
+                                        id: hsSaveLbl
+                                        anchors.centerIn: parent
+                                        text: NetworkService.hotspotSaving ? "Saving..." : "Save Configuration"
+                                        font.family: Theme.fontFamilySans
+                                        font.pixelSize: Theme.fontSizeSm
+                                        font.weight: Font.DemiBold
+                                        color: NetworkService.hotspotActive ? Theme.text : Theme.accentForeground
+                                    }
+
+                                    MouseArea {
+                                        id: hsSaveMouse
+                                        anchors.fill: parent
+                                        enabled: !NetworkService.hotspotSaving
+                                        hoverEnabled: true
+                                        cursorShape: Qt.PointingHandCursor
+                                        onClicked: pageRoot.validateAndSaveHotspot(false)
+                                    }
+                                }
+
+                                Rectangle {
+                                    visible: NetworkService.hotspotActive
+                                    implicitWidth: hsSaveRestartLbl.implicitWidth + 22
+                                    implicitHeight: 34
+                                    radius: 8
+                                    opacity: NetworkService.hotspotSaving ? 0.6 : 1.0
+                                    scale: hsSaveRestartMouse.pressed ? Theme.pressScale : 1.0
+                                    color: hsSaveRestartMouse.containsMouse ? Theme.accentActive : Theme.accent
+
+                                    Behavior on scale { Anim { kind: "spatialFast" } }
+                                    Behavior on color { CAnim { kind: "effectsFast" } }
+
+                                    Text {
+                                        id: hsSaveRestartLbl
+                                        anchors.centerIn: parent
+                                        text: NetworkService.hotspotSaving ? "Applying..." : "Save & Restart"
+                                        font.family: Theme.fontFamilySans
+                                        font.pixelSize: Theme.fontSizeSm
+                                        font.weight: Font.DemiBold
+                                        color: Theme.accentForeground
+                                    }
+
+                                    MouseArea {
+                                        id: hsSaveRestartMouse
+                                        anchors.fill: parent
+                                        enabled: !NetworkService.hotspotSaving
+                                        hoverEnabled: true
+                                        cursorShape: Qt.PointingHandCursor
+                                        onClicked: pageRoot.validateAndSaveHotspot(true)
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            } // end Level-2D Left Column
+
+            // Right Column: Runtime Status & Connected Clients
+            ColumnLayout {
+                visible: EnvConfig.hasHotspot
+                Layout.fillWidth: true
+                Layout.preferredWidth: 1
+                Layout.alignment: Qt.AlignTop
+                spacing: 20
+
+                PrefGroup {
+                    title: "Runtime Info"
+                    description: "Live access point status, radio band, and interface telemetry."
+
+                    headerAction: [
+                        Rectangle {
+                            implicitWidth: hsSubRefLbl.implicitWidth + 18
+                            implicitHeight: 26
+                            radius: 8
+                            color: hsSubRefMouse.containsMouse ? Theme.surfaceHover : Theme.surfaceElevated
+                            border.width: Theme.borderWidth
+                            border.color: Theme.glassBorder
+
+                            Text {
+                                id: hsSubRefLbl
+                                anchors.centerIn: parent
+                                text: "󰑐 Refresh"
+                                font.family: Theme.fontFamily
+                                font.pixelSize: Theme.fontSizeXs
+                                color: Theme.subtext1
+                            }
+
+                            MouseArea {
+                                id: hsSubRefMouse
+                                anchors.fill: parent
+                                hoverEnabled: true
+                                cursorShape: Qt.PointingHandCursor
+                                onClicked: NetworkService.refreshHotspotDetails()
+                            }
+                        }
+                    ]
+
+                    PrefRow {
+                        icon: "󰀃"
+                        iconColor: NetworkService.hotspotActive ? Theme.accent : Theme.subtext0
+                        title: "Access Point"
+                        subtitle: NetworkService.hotspotActive ? "Active · Broadcasting" : "Stopped"
+
+                        PrefSwitch {
+                            checked: NetworkService.hotspotActive
+                            busy: NetworkService.hotspotBusy || NetworkService.hotspotSaving
+                            onToggled: NetworkService.toggleHotspot()
+                        }
+                    }
+
+                    Rectangle {
+                        Layout.fillWidth: true
+                        implicitHeight: hsRuntimeKvCol.implicitHeight + 24
+                        color: "transparent"
+
+                        Rectangle {
+                            anchors.top: parent.top
+                            anchors.left: parent.left
+                            anchors.right: parent.right
+                            height: 1
+                            color: Theme.glassBorder
+                        }
+
+                        ColumnLayout {
+                            id: hsRuntimeKvCol
+                            anchors.left: parent.left
+                            anchors.right: parent.right
+                            anchors.top: parent.top
+                            anchors.leftMargin: 16
+                            anchors.rightMargin: 16
+                            anchors.topMargin: 12
+                            spacing: 8
+
+                            DetailKvRow {
+                                label: "Status"
+                                value: NetworkService.hotspotActive ? "Active" : "Stopped"
+                            }
+
+                            DetailKvRow {
+                                label: "Current SSID"
+                                value: (NetworkService.hotspotDetails && NetworkService.hotspotDetails.ssid)
+                                    ? NetworkService.hotspotDetails.ssid
+                                    : (NetworkService.hotspotSsid.length > 0 ? NetworkService.hotspotSsid : "—")
+                            }
+
+                            DetailKvRow {
+                                label: "Band & Channel"
+                                value: {
+                                    const d = NetworkService.hotspotDetails;
+                                    if (!d)
+                                        return "—";
+                                    const b = d.band ? (d.band + " GHz") : "";
+                                    const c = d.channel > 0 ? ("Channel " + d.channel) : "Auto";
+                                    return b.length > 0 ? (b + " · " + c) : c;
+                                }
+                            }
+
+                            DetailKvRow {
+                                label: "Interface"
+                                value: (NetworkService.hotspotDetails && NetworkService.hotspotDetails.iface)
+                                    ? NetworkService.hotspotDetails.iface
+                                    : "—"
+                            }
+
+                            DetailKvRow {
+                                visible: NetworkService.hotspotDetails
+                                    && NetworkService.hotspotDetails.ip
+                                    && NetworkService.hotspotDetails.ip.length > 0
+                                label: "AP Gateway IP"
+                                value: (NetworkService.hotspotDetails && NetworkService.hotspotDetails.ip)
+                                    ? NetworkService.hotspotDetails.ip
+                                    : ""
+                            }
+                        }
+                    }
+                }
+
+                PrefGroup {
+                    id: hsClientsGroup
+                    readonly property var clientList: (NetworkService.hotspotActive
+                        && NetworkService.hotspotDetails
+                        && NetworkService.hotspotDetails.clients
+                        && typeof NetworkService.hotspotDetails.clients.length === "number")
+                        ? NetworkService.hotspotDetails.clients
+                        : []
+
+                    title: "Connected Clients"
+                    description: NetworkService.hotspotActive
+                        ? (hsClientsGroup.clientList.length + (hsClientsGroup.clientList.length === 1 ? " connected device" : " connected devices"))
+                        : "Start the Access Point to view connected clients."
+
+                    PrefRow {
+                        visible: hsClientsGroup.clientList.length === 0
+                        icon: "󰌘"
+                        iconColor: Theme.subtext0
+                        title: NetworkService.hotspotActive ? "No connected clients" : "Hotspot is stopped"
+                        titleColor: Theme.subtext0
+                    }
+
+                    Repeater {
+                        model: hsClientsGroup.clientList
+
+                        delegate: PrefRow {
+                            id: hsClientRow
+                            required property var modelData
+                            required property int index
+
+                            showDivider: hsClientRow.index > 0
+                            stackOnCompact: true
+                            icon: "󰌘"
+                            iconColor: Theme.accent
+                            title: hsClientRow.modelData.hostname
+                            subtitle: (hsClientRow.modelData.ip.length > 0 ? (hsClientRow.modelData.ip + " · ") : "")
+                                + hsClientRow.modelData.mac
+
+                            CompactPillBtn {
+                                visible: pageRoot.hasWlCopy && hsClientRow.modelData.ip.length > 0
+                                text: pageRoot.copiedClientIp === hsClientRow.modelData.ip ? "󰄬 Copied" : "Copy IP"
+                                highlighted: pageRoot.copiedClientIp === hsClientRow.modelData.ip
+                                onClicked: pageRoot.copyClientIp(hsClientRow.modelData.ip)
+                            }
+                        }
+                    }
+                }
+            } // end Level-2D Right Column
+        } // end Level-2D GridLayout
     }
 }
