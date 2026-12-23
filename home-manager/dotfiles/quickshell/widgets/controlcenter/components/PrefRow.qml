@@ -10,6 +10,8 @@ Rectangle {
 
     property string title: ""
     property string subtitle: ""
+    property string helperText: ""
+    property bool hideSubtitleInline: false
     property string icon: ""
     property color iconColor: Theme.subtext1
     property color titleColor: Theme.text
@@ -21,25 +23,45 @@ Rectangle {
     default property alias control: controlSlot.data
 
     readonly property bool isStacked: root.stackOnCompact && root.width > 0 && root.width < 460
+    readonly property string effectiveTooltipText: root.helperText.length > 0
+        ? root.helperText
+        : (root.hideSubtitleInline ? root.subtitle : "")
+    readonly property bool isInteractive: root.clickable
+        || root.effectiveTooltipText.length > 0
+        || controlSlot.children.length > 0
 
     signal clicked()
 
     Layout.fillWidth: true
-    implicitHeight: Math.max(54, rowInner.implicitHeight + 20)
+    implicitHeight: Math.max(46, rowInner.implicitHeight + 18)
+    border.width: 0
     color: root.highlighted
-        ? Qt.rgba(Theme.accent.r, Theme.accent.g, Theme.accent.b, 0.12)
-        : ((root.clickable && rowMouse.containsMouse) ? Theme.surfaceHover : "transparent")
+        ? Qt.rgba(Theme.accent.r, Theme.accent.g, Theme.accent.b, 0.14)
+        : ((root.isInteractive && rowHover.hovered)
+            ? Qt.rgba(Theme.surface1.r, Theme.surface1.g, Theme.surface1.b, 0.42)
+            : "transparent")
 
     Behavior on color { CAnim { kind: "effectsFast" } }
 
-    // 1px hairline top divider inside PrefGroup
+    // Subtle inset hairline top divider inside PrefGroup
     Rectangle {
         visible: root.showDivider
         anchors.top: parent.top
         anchors.left: parent.left
         anchors.right: parent.right
+        anchors.leftMargin: 16
+        anchors.rightMargin: 16
         height: 1
-        color: Theme.glassBorder
+        color: Qt.rgba(Theme.text.r, Theme.text.g, Theme.text.b, 0.055)
+    }
+
+    HoverHandler {
+        id: rowHover
+    }
+
+    TonalToolTip {
+        visible: rowHover.hovered && root.effectiveTooltipText.length > 0
+        text: root.effectiveTooltipText
     }
 
     MouseArea {
@@ -97,7 +119,7 @@ Rectangle {
                 Text {
                     Layout.fillWidth: true
                     Layout.minimumWidth: 0
-                    visible: root.subtitle.length > 0
+                    visible: !root.hideSubtitleInline && root.subtitle.length > 0
                     wrapMode: Text.WordWrap
                     text: root.subtitle
                     font.family: Theme.fontFamilySans

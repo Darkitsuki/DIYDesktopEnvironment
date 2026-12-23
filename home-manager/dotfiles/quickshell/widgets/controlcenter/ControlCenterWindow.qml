@@ -771,13 +771,13 @@ Scope {
                             scale: drawerToggleMouse.pressed ? Theme.pressScale : 1.0
                             color: win.drawerOpen
                                 ? Qt.rgba(Theme.accent.r, Theme.accent.g, Theme.accent.b, 0.20)
-                                : (drawerToggleMouse.containsMouse ? Theme.surfaceHover : Theme.surfaceTranslucent)
-                            border.width: Theme.borderWidth
-                            border.color: (win.drawerOpen || drawerToggleMouse.containsMouse) ? Theme.accent : Theme.glassBorder
+                                : (drawerToggleMouse.containsMouse
+                                    ? Qt.rgba(Theme.surface1.r, Theme.surface1.g, Theme.surface1.b, 0.62)
+                                    : Qt.rgba(Theme.surface0.r, Theme.surface0.g, Theme.surface0.b, 0.72))
+                            border.width: 0
 
                             Behavior on scale { Anim { kind: "spatialFast" } }
                             Behavior on color { CAnim { kind: "effectsFast" } }
-                            Behavior on border.color { CAnim { kind: "effectsFast" } }
 
                             Text {
                                 anchors.centerIn: parent
@@ -808,13 +808,13 @@ Scope {
                             implicitHeight: 28
                             radius: 8
                             scale: subBackMouse.pressed ? Theme.pressScale : 1.0
-                            color: subBackMouse.containsMouse ? Theme.surfaceHover : Theme.surfaceTranslucent
-                            border.width: Theme.borderWidth
-                            border.color: subBackMouse.containsMouse ? Theme.accent : Theme.glassBorder
+                            color: subBackMouse.containsMouse
+                                ? Qt.rgba(Theme.surface1.r, Theme.surface1.g, Theme.surface1.b, 0.62)
+                                : Qt.rgba(Theme.surface0.r, Theme.surface0.g, Theme.surface0.b, 0.72)
+                            border.width: 0
 
                             Behavior on scale { Anim { kind: "spatialFast" } }
                             Behavior on color { CAnim { kind: "effectsFast" } }
-                            Behavior on border.color { CAnim { kind: "effectsFast" } }
 
                             Row {
                                 id: backBtnRow
@@ -901,13 +901,13 @@ Scope {
                             implicitHeight: 28
                             radius: 14
                             scale: closeMouse.pressed ? Theme.pressScale : 1.0
-                            color: closeMouse.containsMouse ? Theme.surfaceHover : Theme.surfaceTranslucent
-                            border.width: Theme.borderWidth
-                            border.color: closeMouse.containsMouse ? Theme.accent : Theme.glassBorder
+                            color: closeMouse.containsMouse
+                                ? Qt.rgba(Theme.surface1.r, Theme.surface1.g, Theme.surface1.b, 0.62)
+                                : Qt.rgba(Theme.surface0.r, Theme.surface0.g, Theme.surface0.b, 0.72)
+                            border.width: 0
 
                             Behavior on scale { Anim { kind: "spatialFast" } }
                             Behavior on color { CAnim { kind: "effectsFast" } }
-                            Behavior on border.color { CAnim { kind: "effectsFast" } }
 
                             Text {
                                 anchors.centerIn: parent
@@ -927,11 +927,11 @@ Scope {
                         }
                     }
 
-                    // 1px header divider
+                    // Subtle tonal header hairline
                     Rectangle {
                         Layout.fillWidth: true
                         implicitHeight: 1
-                        color: Theme.glassBorder
+                        color: Qt.rgba(Theme.text.r, Theme.text.g, Theme.text.b, 0.05)
                     }
 
                     // Registry-driven dynamic page loader
@@ -1130,14 +1130,13 @@ Scope {
                         : win.sidebarWidth
                     x: (!win.isCompact || win.drawerOpen) ? 0 : (-navRail.width - 2)
                     visible: !win.isCompact || navRail.x > -navRail.width
-                    color: Qt.rgba(Theme.mantle.r, Theme.mantle.g, Theme.mantle.b, win.isCompact ? 0.96 : 0.88)
+                    color: Qt.rgba(Theme.mantle.r, Theme.mantle.g, Theme.mantle.b, win.isCompact ? 0.96 : 0.90)
 
                     Behavior on x { Anim { kind: "spatialFast" } }
                     Behavior on width { Anim { kind: "spatialFast" } }
 
                     ColumnLayout {
                         anchors.fill: parent
-                        anchors.rightMargin: 1
                         spacing: 0
 
                         // Top Sidebar Header (48px)
@@ -1208,10 +1207,10 @@ Scope {
                                 anchors.leftMargin: 12
                                 anchors.rightMargin: 12
                                 anchors.bottomMargin: 8
-                                radius: 8
-                                color: Theme.surfaceElevated
-                                border.width: Theme.borderWidth
-                                border.color: searchInput.activeFocus ? Theme.accent : Theme.glassBorder
+                                radius: 10
+                                color: Qt.rgba(Theme.crust.r, Theme.crust.g, Theme.crust.b, 0.42)
+                                border.width: searchInput.activeFocus ? 1.5 : 0
+                                border.color: Theme.accent
 
                                 RowLayout {
                                     anchors.fill: parent
@@ -1349,16 +1348,14 @@ Scope {
                                                     radius: 10
                                                     scale: navMouse.pressed ? Theme.pressScale : 1.0
                                                     color: navItemWrap.selected
-                                                        ? Qt.rgba(Theme.accent.r, Theme.accent.g, Theme.accent.b, 0.16)
-                                                        : (navMouse.containsMouse ? Theme.surfaceHover : "transparent")
-                                                    border.width: Theme.borderWidth
-                                                    border.color: navItemWrap.selected
-                                                        ? Qt.rgba(Theme.accent.r, Theme.accent.g, Theme.accent.b, 0.45)
-                                                        : "transparent"
+                                                        ? Qt.rgba(Theme.accent.r, Theme.accent.g, Theme.accent.b, 0.18)
+                                                        : (navMouse.containsMouse
+                                                            ? Qt.rgba(Theme.surface1.r, Theme.surface1.g, Theme.surface1.b, 0.40)
+                                                            : "transparent")
+                                                    border.width: 0
 
                                                     Behavior on scale { Anim { kind: "spatialFast" } }
                                                     Behavior on color { CAnim { kind: "effectsFast" } }
-                                                    Behavior on border.color { CAnim { kind: "effectsFast" } }
 
                                                     RowLayout {
                                                         anchors.fill: parent
@@ -1421,12 +1418,9 @@ Scope {
                                                         radius: Theme.radiusSm
                                                         scale: subHitMouse.pressed ? Theme.pressScale : 1.0
                                                         color: subHitMouse.containsMouse
-                                                            ? Qt.rgba(Theme.accent.r, Theme.accent.g, Theme.accent.b, 0.16)
+                                                            ? Qt.rgba(Theme.accent.r, Theme.accent.g, Theme.accent.b, 0.18)
                                                             : Qt.rgba(Theme.surface1.r, Theme.surface1.g, Theme.surface1.b, 0.35)
-                                                        border.width: Theme.borderWidth
-                                                        border.color: subHitMouse.containsMouse
-                                                            ? Qt.rgba(Theme.accent.r, Theme.accent.g, Theme.accent.b, 0.50)
-                                                            : "transparent"
+                                                        border.width: 0
 
                                                         Behavior on scale { Anim { kind: "spatialFast" } }
                                                         Behavior on color { CAnim { kind: "effectsFast" } }
@@ -1482,14 +1476,6 @@ Scope {
                         }
                     }
 
-                    // Right-edge 1px hairline divider
-                    Rectangle {
-                        anchors.top: parent.top
-                        anchors.bottom: parent.bottom
-                        anchors.right: parent.right
-                        width: 1
-                        color: Theme.glassBorder
-                    }
                 }
             }
         }

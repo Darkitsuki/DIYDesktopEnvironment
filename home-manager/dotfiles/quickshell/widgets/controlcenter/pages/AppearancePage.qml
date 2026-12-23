@@ -70,6 +70,7 @@ Flickable {
         // ---------------------------------------------------------------------
         PrefGroup {
             title: "Theme"
+            inlineDescription: true
             description: "Active palette: " + Theme.name
 
             PrefRow {
@@ -99,7 +100,7 @@ Flickable {
                             color: modeBtn.active
                                 ? Qt.rgba(Theme.accent.r, Theme.accent.g, Theme.accent.b, 0.20)
                                 : (modeMouse.containsMouse ? Theme.surfaceHover : Theme.surfaceElevated)
-                            border.width: Theme.borderWidth
+                            border.width: 0
                             border.color: modeBtn.active ? Theme.accent : Theme.glassBorder
 
                             Behavior on scale { Anim { kind: "spatialFast" } }

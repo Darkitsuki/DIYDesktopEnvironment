@@ -13,6 +13,7 @@ ColumnLayout {
 
     property string title: ""
     property string description: ""
+    property bool inlineDescription: false
     property bool highlighted: false
     property alias headerAction: headerActionSlot.data
     default property alias content: rowsCol.data
@@ -32,26 +33,45 @@ ColumnLayout {
     Layout.fillWidth: true
     spacing: 8
 
-    // Outside section header (libadwaita / HyprMod PreferencesGroup style)
+    // Outside section header (flat borderless soft tonal + floating hover tooltip for static descriptions)
     ColumnLayout {
-        visible: root.title.length > 0 || root.description.length > 0
+        visible: root.title.length > 0 || (root.inlineDescription && root.description.length > 0)
         Layout.fillWidth: true
         Layout.leftMargin: 2
         Layout.rightMargin: 2
         spacing: 2
 
         RowLayout {
+            id: headerRow
             Layout.fillWidth: true
             spacing: Theme.spaceSm
 
-            Text {
+            Item {
                 Layout.fillWidth: true
+                implicitHeight: titleText.implicitHeight
                 visible: root.title.length > 0
-                text: root.title
-                font.family: Theme.fontFamilySans
-                font.pixelSize: 13
-                font.weight: Font.DemiBold
-                color: Theme.text
+
+                HoverHandler {
+                    id: headerHover
+                }
+
+                Text {
+                    id: titleText
+                    anchors.left: parent.left
+                    anchors.right: parent.right
+                    anchors.verticalCenter: parent.verticalCenter
+                    elide: Text.ElideRight
+                    text: root.title
+                    font.family: Theme.fontFamilySans
+                    font.pixelSize: 13
+                    font.weight: Font.DemiBold
+                    color: Theme.text
+                }
+
+                TonalToolTip {
+                    visible: headerHover.hovered && !root.inlineDescription && root.description.length > 0
+                    text: root.description
+                }
             }
 
             RowLayout {
@@ -62,7 +82,7 @@ ColumnLayout {
 
         Text {
             Layout.fillWidth: true
-            visible: root.description.length > 0
+            visible: root.inlineDescription && root.description.length > 0
             wrapMode: Text.WordWrap
             text: root.description
             font.family: Theme.fontFamilySans
@@ -71,13 +91,13 @@ ColumnLayout {
         }
     }
 
-    // Unified flat preference card (ClippingRectangle prevents square child-row corner bleed)
+    // Unified flat borderless preference card (ClippingRectangle prevents square child-row corner bleed)
     ClippingRectangle {
         id: card
         Layout.fillWidth: true
         implicitHeight: rowsCol.implicitHeight
         radius: 12
-        color: Theme.surfaceTranslucent
+        color: Qt.rgba(Theme.surface0.r, Theme.surface0.g, Theme.surface0.b, 0.78)
         antialiasing: true
 
         ColumnLayout {
@@ -88,30 +108,18 @@ ColumnLayout {
             spacing: 0
         }
 
-        // Subtle search-focus highlight wash (fades automatically after 1.4s)
+        // Subtle search-focus highlight wash (fades automatically after 1.4s; zero border)
         Rectangle {
             anchors.fill: parent
             radius: card.radius
+            border.width: 0
             color: root.highlighted
-                ? Qt.rgba(Theme.accent.r, Theme.accent.g, Theme.accent.b, 0.14)
+                ? Qt.rgba(Theme.accent.r, Theme.accent.g, Theme.accent.b, 0.16)
                 : "transparent"
             enabled: false
             z: 1
 
             Behavior on color { CAnim { kind: "effects" } }
-        }
-
-        // Crisp 1px hairline border drawn above clipped child rows
-        Rectangle {
-            anchors.fill: parent
-            radius: card.radius
-            color: "transparent"
-            border.width: root.highlighted ? 2 : Theme.borderWidth
-            border.color: root.highlighted ? Theme.accent : Theme.glassBorder
-            enabled: false
-            z: 2
-
-            Behavior on border.color { CAnim { kind: "effects" } }
         }
     }
 }

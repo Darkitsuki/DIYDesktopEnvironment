@@ -854,42 +854,41 @@ Flickable {
         property bool danger: false
         property bool armed: false
         property bool activeEnabled: true
+        property bool inTrack: false
 
         signal clicked()
 
         implicitWidth: pillBtnLbl.implicitWidth + 16
         implicitHeight: 26
-        radius: 8
+        radius: 7
+        border.width: 0
         opacity: pillBtn.activeEnabled ? 1.0 : 0.45
         scale: (pillBtn.activeEnabled && pillBtnMouse.pressed) ? Theme.pressScale : 1.0
         color: {
             if (pillBtn.armed)
                 return Theme.red;
-            if (pillBtn.highlighted)
-                return Qt.rgba(Theme.accent.r, Theme.accent.g, Theme.accent.b, 0.18);
-            if (pillBtn.activeEnabled && pillBtnMouse.containsMouse) {
-                return pillBtn.danger
-                    ? Qt.rgba(Theme.red.r, Theme.red.g, Theme.red.b, 0.18)
-                    : Theme.surfaceHover;
+            if (pillBtn.highlighted) {
+                return (pillBtn.activeEnabled && pillBtnMouse.containsMouse)
+                    ? Qt.rgba(Theme.accent.r, Theme.accent.g, Theme.accent.b, 0.28)
+                    : Qt.rgba(Theme.accent.r, Theme.accent.g, Theme.accent.b, 0.20);
             }
-            return Theme.surfaceElevated;
-        }
-        border.width: Theme.borderWidth
-        border.color: {
-            if (pillBtn.armed)
-                return Theme.red;
-            if (pillBtn.highlighted)
-                return Theme.accent;
-            if (pillBtn.danger)
-                return Qt.rgba(Theme.red.r, Theme.red.g, Theme.red.b, 0.45);
-            if (pillBtn.activeEnabled && pillBtnMouse.containsMouse)
-                return Theme.accent;
-            return Theme.glassBorder;
+            if (pillBtn.danger) {
+                return (pillBtn.activeEnabled && pillBtnMouse.containsMouse)
+                    ? Qt.rgba(Theme.red.r, Theme.red.g, Theme.red.b, 0.24)
+                    : Qt.rgba(Theme.red.r, Theme.red.g, Theme.red.b, 0.14);
+            }
+            if (pillBtn.inTrack) {
+                return (pillBtn.activeEnabled && pillBtnMouse.containsMouse)
+                    ? Qt.rgba(Theme.surface1.r, Theme.surface1.g, Theme.surface1.b, 0.50)
+                    : "transparent";
+            }
+            return (pillBtn.activeEnabled && pillBtnMouse.containsMouse)
+                ? Qt.rgba(Theme.surface1.r, Theme.surface1.g, Theme.surface1.b, 0.68)
+                : Qt.rgba(Theme.surface1.r, Theme.surface1.g, Theme.surface1.b, 0.45);
         }
 
         Behavior on scale { Anim { kind: "spatialFast" } }
         Behavior on color { CAnim { kind: "effectsFast" } }
-        Behavior on border.color { CAnim { kind: "effectsFast" } }
 
         Text {
             id: pillBtnLbl
@@ -905,7 +904,7 @@ Flickable {
                     return Theme.accent;
                 if (pillBtn.danger)
                     return Theme.red;
-                return Theme.subtext1;
+                return (pillBtn.activeEnabled && pillBtnMouse.containsMouse) ? Theme.text : Theme.subtext1;
             }
         }
 
@@ -970,7 +969,7 @@ Flickable {
             color: btRow.devData.battery <= 20
                 ? Qt.rgba(Theme.red.r, Theme.red.g, Theme.red.b, 0.16)
                 : Qt.rgba(Theme.green.r, Theme.green.g, Theme.green.b, 0.14)
-            border.width: Theme.borderWidth
+            border.width: 0
             border.color: btRow.devData.battery <= 20
                 ? Qt.rgba(Theme.red.r, Theme.red.g, Theme.red.b, 0.5)
                 : Qt.rgba(Theme.green.r, Theme.green.g, Theme.green.b, 0.45)
@@ -1002,8 +1001,8 @@ Flickable {
             scale: btActMouse.pressed ? Theme.pressScale : 1.0
             color: btRow.devData.connected
                 ? Theme.surfaceElevated
-                : (btActMouse.containsMouse ? Theme.accentActive : Theme.accent)
-            border.width: btRow.devData.connected ? Theme.borderWidth : 0
+                : (btActMouse.containsMouse ? Qt.rgba(Theme.accent.r, Theme.accent.g, Theme.accent.b, 0.30) : Qt.rgba(Theme.accent.r, Theme.accent.g, Theme.accent.b, 0.20))
+            border.width: 0
             border.color: Theme.glassBorder
 
             Behavior on scale { Anim { kind: "spatialFast" } }
@@ -1015,7 +1014,7 @@ Flickable {
                 font.family: Theme.fontFamilySans
                 font.pixelSize: 12
                 font.weight: Font.Medium
-                color: btRow.devData.connected ? Theme.text : Theme.accentForeground
+                color: btRow.devData.connected ? Theme.text : Theme.accent
             }
 
             MouseArea {
@@ -1087,7 +1086,7 @@ Flickable {
                 color: btAdvItem.devData.battery <= 20
                     ? Qt.rgba(Theme.red.r, Theme.red.g, Theme.red.b, 0.16)
                     : Qt.rgba(Theme.green.r, Theme.green.g, Theme.green.b, 0.14)
-                border.width: Theme.borderWidth
+                border.width: 0
                 border.color: btAdvItem.devData.battery <= 20
                     ? Qt.rgba(Theme.red.r, Theme.red.g, Theme.red.b, 0.5)
                     : Qt.rgba(Theme.green.r, Theme.green.g, Theme.green.b, 0.45)
@@ -1109,7 +1108,7 @@ Flickable {
                 implicitHeight: 22
                 radius: Theme.radiusPill
                 color: Qt.rgba(Theme.red.r, Theme.red.g, Theme.red.b, 0.16)
-                border.width: Theme.borderWidth
+                border.width: 0
                 border.color: Qt.rgba(Theme.red.r, Theme.red.g, Theme.red.b, 0.45)
 
                 Text {
@@ -1129,7 +1128,7 @@ Flickable {
                 implicitHeight: 22
                 radius: Theme.radiusPill
                 color: Qt.rgba(Theme.accent.r, Theme.accent.g, Theme.accent.b, 0.14)
-                border.width: Theme.borderWidth
+                border.width: 0
                 border.color: Qt.rgba(Theme.accent.r, Theme.accent.g, Theme.accent.b, 0.45)
 
                 Text {
@@ -1152,8 +1151,8 @@ Flickable {
                 scale: advActMouse.pressed ? Theme.pressScale : 1.0
                 color: btAdvItem.devData.connected
                     ? Theme.surfaceElevated
-                    : (advActMouse.containsMouse ? Theme.accentActive : Theme.accent)
-                border.width: btAdvItem.devData.connected ? Theme.borderWidth : 0
+                    : (advActMouse.containsMouse ? Qt.rgba(Theme.accent.r, Theme.accent.g, Theme.accent.b, 0.30) : Qt.rgba(Theme.accent.r, Theme.accent.g, Theme.accent.b, 0.20))
+                border.width: 0
                 border.color: Theme.glassBorder
 
                 Behavior on scale { Anim { kind: "spatialFast" } }
@@ -1165,7 +1164,7 @@ Flickable {
                     font.family: Theme.fontFamilySans
                     font.pixelSize: 12
                     font.weight: Font.Medium
-                    color: btAdvItem.devData.connected ? Theme.text : Theme.accentForeground
+                    color: btAdvItem.devData.connected ? Theme.text : Theme.accent
                 }
 
                 MouseArea {
@@ -1316,6 +1315,7 @@ Flickable {
 
                 PrefGroup {
                     title: "Wi-Fi"
+                    inlineDescription: true
                     description: {
                         if (!NetworkService.wifiEnabled)
                             return "Wireless radio is turned off.";
@@ -1337,7 +1337,7 @@ Flickable {
                             radius: 8
                             opacity: NetworkService.wifiScanning ? 0.6 : 1.0
                             color: scanMouse.containsMouse ? Theme.surfaceHover : Theme.surfaceElevated
-                            border.width: Theme.borderWidth
+                            border.width: 0
                             border.color: Theme.glassBorder
 
                             Text {
@@ -1363,7 +1363,7 @@ Flickable {
                             implicitHeight: 26
                             radius: 8
                             color: nmtuiMouse.containsMouse ? Theme.surfaceHover : Theme.surfaceElevated
-                            border.width: Theme.borderWidth
+                            border.width: 0
                             border.color: Theme.glassBorder
 
                             Text {
@@ -1453,8 +1453,8 @@ Flickable {
                                     scale: wifiActMouse.pressed ? Theme.pressScale : 1.0
                                     color: wifiItem.modelData.inUse
                                         ? Theme.surfaceElevated
-                                        : (wifiActMouse.containsMouse ? Theme.accentActive : Theme.accent)
-                                    border.width: wifiItem.modelData.inUse ? Theme.borderWidth : 0
+                                        : (wifiActMouse.containsMouse ? Qt.rgba(Theme.accent.r, Theme.accent.g, Theme.accent.b, 0.30) : Qt.rgba(Theme.accent.r, Theme.accent.g, Theme.accent.b, 0.20))
+                                    border.width: 0
                                     border.color: Theme.glassBorder
 
                                     Behavior on scale { Anim { kind: "spatialFast" } }
@@ -1467,7 +1467,7 @@ Flickable {
                                         font.family: Theme.fontFamilySans
                                         font.pixelSize: 12
                                         font.weight: Font.Medium
-                                        color: wifiItem.modelData.inUse ? Theme.text : Theme.accentForeground
+                                        color: wifiItem.modelData.inUse ? Theme.text : Theme.accent
                                     }
 
                                     MouseArea {
@@ -1509,10 +1509,10 @@ Flickable {
                                     Rectangle {
                                         Layout.fillWidth: true
                                         implicitHeight: 30
-                                        radius: 8
-                                        color: Theme.surfaceElevated
-                                        border.width: Theme.borderWidth
-                                        border.color: passInput.activeFocus ? Theme.accent : Theme.glassBorder
+                                        radius: 10
+                                        color: Qt.rgba(Theme.mantle.r, Theme.mantle.g, Theme.mantle.b, 0.72)
+                                        border.width: passInput.activeFocus ? 1.5 : 0
+                                        border.color: Theme.accent
 
                                         TextInput {
                                             id: passInput
@@ -1560,7 +1560,8 @@ Flickable {
                                         implicitWidth: joinLbl.implicitWidth + 20
                                         implicitHeight: 30
                                         radius: 8
-                                        color: joinMouse.containsMouse ? Theme.accentActive : Theme.accent
+                                        border.width: 0
+                                        color: joinMouse.containsMouse ? Qt.rgba(Theme.accent.r, Theme.accent.g, Theme.accent.b, 0.30) : Qt.rgba(Theme.accent.r, Theme.accent.g, Theme.accent.b, 0.20)
 
                                         Text {
                                             id: joinLbl
@@ -1569,7 +1570,7 @@ Flickable {
                                             font.family: Theme.fontFamilySans
                                             font.pixelSize: 12
                                             font.weight: Font.DemiBold
-                                            color: Theme.accentForeground
+                                            color: Theme.accent
                                         }
 
                                         MouseArea {
@@ -1626,6 +1627,7 @@ Flickable {
                 PrefGroup {
                     visible: EnvConfig.hasHotspot
                     title: "Wi-Fi Hotspot"
+                    inlineDescription: true
                     description: "Share your connection over a local wireless access point."
 
                     headerAction: [
@@ -1634,7 +1636,7 @@ Flickable {
                             implicitHeight: 26
                             radius: 8
                             color: hsRefMouse.containsMouse ? Theme.surfaceHover : Theme.surfaceElevated
-                            border.width: Theme.borderWidth
+                            border.width: 0
                             border.color: Theme.glassBorder
 
                             Text {
@@ -1698,6 +1700,7 @@ Flickable {
                 PrefGroup {
                     visible: NetworkService.btAvailable
                     title: "Bluetooth"
+                    inlineDescription: true
                     description: "Paired peripherals and named nearby Bluetooth devices."
 
                     headerAction: [
@@ -1708,7 +1711,7 @@ Flickable {
                             radius: 8
                             opacity: NetworkService.btScanning ? 0.6 : 1.0
                             color: btScanMouse.containsMouse ? Theme.surfaceHover : Theme.surfaceElevated
-                            border.width: Theme.borderWidth
+                            border.width: 0
                             border.color: NetworkService.btScanning ? Theme.accent : Theme.glassBorder
 
                             Text {
@@ -1812,6 +1815,7 @@ Flickable {
 
                 PrefGroup {
                     title: "Connection Details"
+                    inlineDescription: true
                     description: pageRoot.wifiDetailsAvailable
                         ? (NetworkService.wifiBusy
                             ? ("Reconnecting Wi-Fi profile: " + (NetworkService.netConnection || NetworkService.wifiActiveDetails.connection))
@@ -1819,31 +1823,10 @@ Flickable {
                         : "Connect to a Wi-Fi network to view details and configure settings."
 
                     headerAction: [
-                        Rectangle {
+                        CompactPillBtn {
                             visible: pageRoot.wifiDetailsAvailable
-                            implicitWidth: detRefLbl.implicitWidth + 18
-                            implicitHeight: 26
-                            radius: 8
-                            color: detRefMouse.containsMouse ? Theme.surfaceHover : Theme.surfaceElevated
-                            border.width: Theme.borderWidth
-                            border.color: Theme.glassBorder
-
-                            Text {
-                                id: detRefLbl
-                                anchors.centerIn: parent
-                                text: "󰑐 Refresh"
-                                font.family: Theme.fontFamily
-                                font.pixelSize: Theme.fontSizeXs
-                                color: Theme.subtext1
-                            }
-
-                            MouseArea {
-                                id: detRefMouse
-                                anchors.fill: parent
-                                hoverEnabled: true
-                                cursorShape: Qt.PointingHandCursor
-                                onClicked: NetworkService.refreshActiveWifiDetails()
-                            }
+                            text: "󰑐 Refresh"
+                            onClicked: NetworkService.refreshActiveWifiDetails()
                         }
                     ]
 
@@ -1907,8 +1890,10 @@ Flickable {
                             anchors.top: parent.top
                             anchors.left: parent.left
                             anchors.right: parent.right
+                            anchors.leftMargin: 16
+                            anchors.rightMargin: 16
                             height: 1
-                            color: Theme.glassBorder
+                            color: Qt.rgba(Theme.text.r, Theme.text.g, Theme.text.b, 0.055)
                         }
 
                         ColumnLayout {
@@ -2022,6 +2007,7 @@ Flickable {
                 PrefGroup {
                     visible: pageRoot.wifiDetailsAvailable
                     title: "Wi-Fi Quality Check"
+                    inlineDescription: NetworkService.wifiQualityTesting || NetworkService.wifiActiveDetails.metered
                     description: {
                         if (NetworkService.wifiQualityTesting) {
                             return NetworkService.wifiQualityMode === "speed"
@@ -2152,18 +2138,12 @@ Flickable {
                             implicitWidth: qualBadgeLbl.implicitWidth + 16
                             implicitHeight: 24
                             radius: Theme.radiusPill
+                            border.width: 0
                             color: Qt.rgba(
                                 wifiQualitySummaryRow.ratingColor.r,
                                 wifiQualitySummaryRow.ratingColor.g,
                                 wifiQualitySummaryRow.ratingColor.b,
                                 0.16
-                            )
-                            border.width: Theme.borderWidth
-                            border.color: Qt.rgba(
-                                wifiQualitySummaryRow.ratingColor.r,
-                                wifiQualitySummaryRow.ratingColor.g,
-                                wifiQualitySummaryRow.ratingColor.b,
-                                0.55
                             )
 
                             Text {
@@ -2188,8 +2168,10 @@ Flickable {
                             anchors.top: parent.top
                             anchors.left: parent.left
                             anchors.right: parent.right
+                            anchors.leftMargin: 16
+                            anchors.rightMargin: 16
                             height: 1
-                            color: Theme.glassBorder
+                            color: Qt.rgba(Theme.text.r, Theme.text.g, Theme.text.b, 0.055)
                         }
 
                         ColumnLayout {
@@ -2246,37 +2228,16 @@ Flickable {
                 PrefGroup {
                     visible: pageRoot.wifiDetailsAvailable
                     title: "Wi-Fi Band & Steering"
+                    inlineDescription: NetworkService.wifiBusy
                     description: NetworkService.wifiBusy
                         ? "Applying Wi-Fi steering change & reconnecting..."
                         : "Lock a frequency band or softly steer between access points sharing this SSID."
 
                     headerAction: [
-                        Rectangle {
-                            implicitWidth: apScanLbl.implicitWidth + 18
-                            implicitHeight: 26
-                            radius: 8
-                            opacity: NetworkService.wifiDetailsLoading ? 0.6 : 1.0
-                            color: apScanMouse.containsMouse ? Theme.surfaceHover : Theme.surfaceElevated
-                            border.width: Theme.borderWidth
-                            border.color: Theme.glassBorder
-
-                            Text {
-                                id: apScanLbl
-                                anchors.centerIn: parent
-                                text: NetworkService.wifiDetailsLoading ? "Scanning..." : "󰑐 Rescan APs"
-                                font.family: Theme.fontFamily
-                                font.pixelSize: Theme.fontSizeXs
-                                color: Theme.subtext1
-                            }
-
-                            MouseArea {
-                                id: apScanMouse
-                                anchors.fill: parent
-                                enabled: !NetworkService.wifiDetailsLoading && !NetworkService.wifiBusy
-                                hoverEnabled: true
-                                cursorShape: enabled ? Qt.PointingHandCursor : Qt.ArrowCursor
-                                onClicked: NetworkService.rescanActiveWifiDetails()
-                            }
+                        CompactPillBtn {
+                            text: NetworkService.wifiDetailsLoading ? "Scanning..." : "󰑐 Rescan APs"
+                            activeEnabled: !NetworkService.wifiDetailsLoading && !NetworkService.wifiBusy
+                            onClicked: NetworkService.rescanActiveWifiDetails()
                         }
                     ]
 
@@ -2285,33 +2246,39 @@ Flickable {
                         icon: "󰖩"
                         iconColor: NetworkService.activeWifiBand.length > 0 ? Theme.accent : Theme.subtext1
                         title: "Band Lock"
+                        helperText: "Auto allows roaming across all bands; locking restricts roaming to the selected band only."
                         subtitle: {
                             if (NetworkService.activeWifiBand === "a")
-                                return "Locked to 5 GHz only (restricts roaming to 5 GHz)";
+                                return "Locked to 5 GHz only";
                             if (NetworkService.activeWifiBand === "bg")
-                                return "Locked to 2.4 GHz only (restricts roaming to 2.4 GHz)";
-                            return "Auto (all bands allowed); locking restricts roaming to one band only";
+                                return "Locked to 2.4 GHz only";
+                            return "";
                         }
 
-                        CompactPillBtn {
-                            text: "Auto"
-                            highlighted: NetworkService.activeWifiBand === ""
-                            activeEnabled: !NetworkService.wifiBusy
-                            onClicked: NetworkService.setWifiBandLock(pageRoot.activeWifiTargetId(), "")
-                        }
+                        SegmentedTrack {
+                            CompactPillBtn {
+                                inTrack: true
+                                text: "Auto"
+                                highlighted: NetworkService.activeWifiBand === ""
+                                activeEnabled: !NetworkService.wifiBusy
+                                onClicked: NetworkService.setWifiBandLock(pageRoot.activeWifiTargetId(), "")
+                            }
 
-                        CompactPillBtn {
-                            text: "Lock 5 GHz"
-                            highlighted: NetworkService.activeWifiBand === "a"
-                            activeEnabled: !NetworkService.wifiBusy
-                            onClicked: NetworkService.setWifiBandLock(pageRoot.activeWifiTargetId(), "a")
-                        }
+                            CompactPillBtn {
+                                inTrack: true
+                                text: "Lock 5 GHz"
+                                highlighted: NetworkService.activeWifiBand === "a"
+                                activeEnabled: !NetworkService.wifiBusy
+                                onClicked: NetworkService.setWifiBandLock(pageRoot.activeWifiTargetId(), "a")
+                            }
 
-                        CompactPillBtn {
-                            text: "Lock 2.4 GHz"
-                            highlighted: NetworkService.activeWifiBand === "bg"
-                            activeEnabled: !NetworkService.wifiBusy
-                            onClicked: NetworkService.setWifiBandLock(pageRoot.activeWifiTargetId(), "bg")
+                            CompactPillBtn {
+                                inTrack: true
+                                text: "Lock 2.4 GHz"
+                                highlighted: NetworkService.activeWifiBand === "bg"
+                                activeEnabled: !NetworkService.wifiBusy
+                                onClicked: NetworkService.setWifiBandLock(pageRoot.activeWifiTargetId(), "bg")
+                            }
                         }
                     }
 
@@ -2321,22 +2288,26 @@ Flickable {
                         icon: "󰒢"
                         iconColor: Theme.subtext1
                         title: "Prefer Band (Soft Switch)"
-                        subtitle: pageRoot.hasMultiBandAps
-                            ? "Switch to the strongest AP on a band without hard-locking the profile"
-                            : "Connect to the strongest detected AP on a band (allows fallback roaming)"
+                        helperText: pageRoot.hasMultiBandAps
+                            ? "Switch to the strongest AP on a band without hard-locking the profile."
+                            : "Connect to the strongest detected AP on a band (allows fallback roaming)."
 
-                        CompactPillBtn {
-                            text: "Prefer 5 GHz"
-                            highlighted: pageRoot.activeWifiApBand === "5 GHz"
-                            activeEnabled: !NetworkService.wifiBusy && pageRoot.has5GhzAp
-                            onClicked: NetworkService.preferWifiBand(pageRoot.activeWifiTargetId(), "5 GHz")
-                        }
+                        SegmentedTrack {
+                            CompactPillBtn {
+                                inTrack: true
+                                text: "Prefer 5 GHz"
+                                highlighted: pageRoot.activeWifiApBand === "5 GHz"
+                                activeEnabled: !NetworkService.wifiBusy && pageRoot.has5GhzAp
+                                onClicked: NetworkService.preferWifiBand(pageRoot.activeWifiTargetId(), "5 GHz")
+                            }
 
-                        CompactPillBtn {
-                            text: "Prefer 2.4 GHz"
-                            highlighted: pageRoot.activeWifiApBand === "2.4 GHz"
-                            activeEnabled: !NetworkService.wifiBusy && pageRoot.has24GhzAp
-                            onClicked: NetworkService.preferWifiBand(pageRoot.activeWifiTargetId(), "2.4 GHz")
+                            CompactPillBtn {
+                                inTrack: true
+                                text: "Prefer 2.4 GHz"
+                                highlighted: pageRoot.activeWifiApBand === "2.4 GHz"
+                                activeEnabled: !NetworkService.wifiBusy && pageRoot.has24GhzAp
+                                onClicked: NetworkService.preferWifiBand(pageRoot.activeWifiTargetId(), "2.4 GHz")
+                            }
                         }
                     }
 
@@ -2404,8 +2375,10 @@ Flickable {
                             anchors.top: parent.top
                             anchors.left: parent.left
                             anchors.right: parent.right
+                            anchors.leftMargin: 16
+                            anchors.rightMargin: 16
                             height: 1
-                            color: Theme.glassBorder
+                            color: Qt.rgba(Theme.text.r, Theme.text.g, Theme.text.b, 0.055)
                         }
 
                         RowLayout {
@@ -2451,8 +2424,10 @@ Flickable {
                             anchors.top: parent.top
                             anchors.left: parent.left
                             anchors.right: parent.right
+                            anchors.leftMargin: 16
+                            anchors.rightMargin: 16
                             height: 1
-                            color: Theme.glassBorder
+                            color: Qt.rgba(Theme.text.r, Theme.text.g, Theme.text.b, 0.055)
                         }
 
                         ColumnLayout {
@@ -2499,14 +2474,11 @@ Flickable {
 
                                     Layout.fillWidth: true
                                     implicitHeight: apRowLayout.implicitHeight + 14
-                                    radius: 8
+                                    radius: 9
+                                    border.width: 0
                                     color: apItem.modelData.inUse
-                                        ? Qt.rgba(Theme.accent.r, Theme.accent.g, Theme.accent.b, 0.10)
-                                        : Theme.surfaceElevated
-                                    border.width: Theme.borderWidth
-                                    border.color: apItem.modelData.inUse
-                                        ? Qt.rgba(Theme.accent.r, Theme.accent.g, Theme.accent.b, 0.45)
-                                        : Theme.glassBorder
+                                        ? Qt.rgba(Theme.accent.r, Theme.accent.g, Theme.accent.b, 0.14)
+                                        : Qt.rgba(Theme.mantle.r, Theme.mantle.g, Theme.mantle.b, 0.50)
 
                                     RowLayout {
                                         id: apRowLayout
@@ -2522,13 +2494,10 @@ Flickable {
                                             implicitWidth: apBandLbl.implicitWidth + 10
                                             implicitHeight: 20
                                             radius: Theme.radiusPill
+                                            border.width: 0
                                             color: apItem.modelData.bandLabel === "5 GHz" || apItem.modelData.bandLabel === "6 GHz"
                                                 ? Qt.rgba(Theme.accent.r, Theme.accent.g, Theme.accent.b, 0.18)
-                                                : Theme.surfaceHover
-                                            border.width: Theme.borderWidth
-                                            border.color: apItem.modelData.bandLabel === "5 GHz" || apItem.modelData.bandLabel === "6 GHz"
-                                                ? Qt.rgba(Theme.accent.r, Theme.accent.g, Theme.accent.b, 0.45)
-                                                : Theme.glassBorder
+                                                : Qt.rgba(Theme.surface1.r, Theme.surface1.g, Theme.surface1.b, 0.50)
 
                                             Text {
                                                 id: apBandLbl
@@ -2565,9 +2534,8 @@ Flickable {
                                                     implicitWidth: apActBadgeLbl.implicitWidth + 10
                                                     implicitHeight: 18
                                                     radius: Theme.radiusPill
+                                                    border.width: 0
                                                     color: Qt.rgba(Theme.green.r, Theme.green.g, Theme.green.b, 0.16)
-                                                    border.width: Theme.borderWidth
-                                                    border.color: Qt.rgba(Theme.green.r, Theme.green.g, Theme.green.b, 0.5)
 
                                                     Text {
                                                         id: apActBadgeLbl
@@ -2636,9 +2604,8 @@ Flickable {
                     Layout.fillWidth: true
                     implicitHeight: wifiErrBannerRow.implicitHeight + 18
                     radius: Theme.radiusMd
+                    border.width: 0
                     color: Qt.rgba(Theme.red.r, Theme.red.g, Theme.red.b, 0.14)
-                    border.width: Theme.borderWidth
-                    border.color: Qt.rgba(Theme.red.r, Theme.red.g, Theme.red.b, 0.55)
 
                     RowLayout {
                         id: wifiErrBannerRow
@@ -2703,18 +2670,22 @@ Flickable {
                             ? ("Manual (Static)" + (NetworkService.wifiActiveDetails.ipv4Addresses.length > 0 ? (" · " + NetworkService.wifiActiveDetails.ipv4Addresses) : ""))
                             : "Auto (DHCP)"
 
-                        CompactPillBtn {
-                            text: "Auto (DHCP)"
-                            highlighted: pageRoot.ipv4ModeDraft === "auto"
-                            activeEnabled: !NetworkService.wifiBusy
-                            onClicked: pageRoot.applyIpv4Mode("auto")
-                        }
+                        SegmentedTrack {
+                            CompactPillBtn {
+                                inTrack: true
+                                text: "Auto (DHCP)"
+                                highlighted: pageRoot.ipv4ModeDraft === "auto"
+                                activeEnabled: !NetworkService.wifiBusy
+                                onClicked: pageRoot.applyIpv4Mode("auto")
+                            }
 
-                        CompactPillBtn {
-                            text: "Manual (Static)"
-                            highlighted: pageRoot.ipv4ModeDraft === "manual"
-                            activeEnabled: !NetworkService.wifiBusy
-                            onClicked: pageRoot.applyIpv4Mode("manual")
+                            CompactPillBtn {
+                                inTrack: true
+                                text: "Manual (Static)"
+                                highlighted: pageRoot.ipv4ModeDraft === "manual"
+                                activeEnabled: !NetworkService.wifiBusy
+                                onClicked: pageRoot.applyIpv4Mode("manual")
+                            }
                         }
                     }
 
@@ -2728,8 +2699,10 @@ Flickable {
                             anchors.top: parent.top
                             anchors.left: parent.left
                             anchors.right: parent.right
+                            anchors.leftMargin: 16
+                            anchors.rightMargin: 16
                             height: 1
-                            color: Theme.glassBorder
+                            color: Qt.rgba(Theme.text.r, Theme.text.g, Theme.text.b, 0.055)
                         }
 
                         ColumnLayout {
@@ -2753,10 +2726,10 @@ Flickable {
                             Rectangle {
                                 Layout.fillWidth: true
                                 implicitHeight: 34
-                                radius: 8
-                                color: Theme.surfaceElevated
-                                border.width: Theme.borderWidth
-                                border.color: ipv4AddrInput.activeFocus ? Theme.accent : Theme.glassBorder
+                                radius: 10
+                                color: Qt.rgba(Theme.mantle.r, Theme.mantle.g, Theme.mantle.b, 0.72)
+                                border.width: ipv4AddrInput.activeFocus ? 1.5 : 0
+                                border.color: Theme.accent
 
                                 TextInput {
                                     id: ipv4AddrInput
@@ -2802,10 +2775,10 @@ Flickable {
                                 Rectangle {
                                     Layout.fillWidth: true
                                     implicitHeight: 34
-                                    radius: 8
-                                    color: Theme.surfaceElevated
-                                    border.width: Theme.borderWidth
-                                    border.color: ipv4GwInput.activeFocus ? Theme.accent : Theme.glassBorder
+                                    radius: 10
+                                    color: Qt.rgba(Theme.mantle.r, Theme.mantle.g, Theme.mantle.b, 0.72)
+                                    border.width: ipv4GwInput.activeFocus ? 1.5 : 0
+                                    border.color: Theme.accent
 
                                     TextInput {
                                         id: ipv4GwInput
@@ -2842,7 +2815,8 @@ Flickable {
                                     radius: 8
                                     opacity: NetworkService.wifiBusy ? 0.6 : 1.0
                                     scale: applyIpv4Mouse.pressed ? Theme.pressScale : 1.0
-                                    color: applyIpv4Mouse.containsMouse ? Theme.accentActive : Theme.accent
+                                    border.width: 0
+                                    color: applyIpv4Mouse.containsMouse ? Qt.rgba(Theme.accent.r, Theme.accent.g, Theme.accent.b, 0.30) : Qt.rgba(Theme.accent.r, Theme.accent.g, Theme.accent.b, 0.20)
 
                                     Behavior on scale { Anim { kind: "spatialFast" } }
                                     Behavior on color { CAnim { kind: "effectsFast" } }
@@ -2854,7 +2828,7 @@ Flickable {
                                         font.family: Theme.fontFamilySans
                                         font.pixelSize: Theme.fontSizeSm
                                         font.weight: Font.DemiBold
-                                        color: Theme.accentForeground
+                                        color: Theme.accent
                                     }
 
                                     MouseArea {
@@ -2901,8 +2875,10 @@ Flickable {
                             anchors.top: parent.top
                             anchors.left: parent.left
                             anchors.right: parent.right
+                            anchors.leftMargin: 16
+                            anchors.rightMargin: 16
                             height: 1
-                            color: Theme.glassBorder
+                            color: Qt.rgba(Theme.text.r, Theme.text.g, Theme.text.b, 0.055)
                         }
 
                         ColumnLayout {
@@ -2923,9 +2899,9 @@ Flickable {
                                 color: Theme.subtext1
                             }
 
-                            Flow {
-                                Layout.fillWidth: true
-                                spacing: 6
+                            SegmentedTrack {
+                                wrap: true
+                                maxWidth: dnsInnerCol.width
 
                                 Repeater {
                                     model: pageRoot.dnsPresets
@@ -2933,6 +2909,7 @@ Flickable {
                                     delegate: CompactPillBtn {
                                         id: dnsPresetBtn
                                         required property var modelData
+                                        inTrack: true
                                         text: dnsPresetBtn.modelData.label
                                         highlighted: pageRoot.dnsMode === dnsPresetBtn.modelData.id
                                         activeEnabled: !NetworkService.wifiBusy
@@ -2956,10 +2933,10 @@ Flickable {
                                 Rectangle {
                                     Layout.fillWidth: true
                                     implicitHeight: 34
-                                    radius: 8
-                                    color: Theme.surfaceElevated
-                                    border.width: Theme.borderWidth
-                                    border.color: dnsField.activeFocus ? Theme.accent : Theme.glassBorder
+                                    radius: 10
+                                    color: Qt.rgba(Theme.mantle.r, Theme.mantle.g, Theme.mantle.b, 0.72)
+                                    border.width: dnsField.activeFocus ? 1.5 : 0
+                                    border.color: Theme.accent
 
                                     TextInput {
                                         id: dnsField
@@ -2997,7 +2974,8 @@ Flickable {
                                     radius: 8
                                     opacity: NetworkService.wifiBusy ? 0.6 : 1.0
                                     scale: applyDnsMouse.pressed ? Theme.pressScale : 1.0
-                                    color: applyDnsMouse.containsMouse ? Theme.accentActive : Theme.accent
+                                    border.width: 0
+                                    color: applyDnsMouse.containsMouse ? Qt.rgba(Theme.accent.r, Theme.accent.g, Theme.accent.b, 0.30) : Qt.rgba(Theme.accent.r, Theme.accent.g, Theme.accent.b, 0.20)
 
                                     Behavior on scale { Anim { kind: "spatialFast" } }
                                     Behavior on color { CAnim { kind: "effectsFast" } }
@@ -3009,7 +2987,7 @@ Flickable {
                                         font.family: Theme.fontFamilySans
                                         font.pixelSize: Theme.fontSizeSm
                                         font.weight: Font.DemiBold
-                                        color: Theme.accentForeground
+                                        color: Theme.accent
                                     }
 
                                     MouseArea {
@@ -3058,25 +3036,30 @@ Flickable {
                             return "Automatic (SLAAC / DHCPv6)";
                         }
 
-                        CompactPillBtn {
-                            text: "Auto"
-                            highlighted: pageRoot.ipv6ModeDraft === "auto"
-                            activeEnabled: !NetworkService.wifiBusy
-                            onClicked: pageRoot.applyIpv6Mode("auto")
-                        }
+                        SegmentedTrack {
+                            CompactPillBtn {
+                                inTrack: true
+                                text: "Auto"
+                                highlighted: pageRoot.ipv6ModeDraft === "auto"
+                                activeEnabled: !NetworkService.wifiBusy
+                                onClicked: pageRoot.applyIpv6Mode("auto")
+                            }
 
-                        CompactPillBtn {
-                            text: "Manual (Static)"
-                            highlighted: pageRoot.ipv6ModeDraft === "manual"
-                            activeEnabled: !NetworkService.wifiBusy
-                            onClicked: pageRoot.applyIpv6Mode("manual")
-                        }
+                            CompactPillBtn {
+                                inTrack: true
+                                text: "Manual (Static)"
+                                highlighted: pageRoot.ipv6ModeDraft === "manual"
+                                activeEnabled: !NetworkService.wifiBusy
+                                onClicked: pageRoot.applyIpv6Mode("manual")
+                            }
 
-                        CompactPillBtn {
-                            text: "Disabled"
-                            highlighted: pageRoot.ipv6ModeDraft === "disabled"
-                            activeEnabled: !NetworkService.wifiBusy
-                            onClicked: pageRoot.applyIpv6Mode("disabled")
+                            CompactPillBtn {
+                                inTrack: true
+                                text: "Disabled"
+                                highlighted: pageRoot.ipv6ModeDraft === "disabled"
+                                activeEnabled: !NetworkService.wifiBusy
+                                onClicked: pageRoot.applyIpv6Mode("disabled")
+                            }
                         }
                     }
 
@@ -3090,8 +3073,10 @@ Flickable {
                             anchors.top: parent.top
                             anchors.left: parent.left
                             anchors.right: parent.right
+                            anchors.leftMargin: 16
+                            anchors.rightMargin: 16
                             height: 1
-                            color: Theme.glassBorder
+                            color: Qt.rgba(Theme.text.r, Theme.text.g, Theme.text.b, 0.055)
                         }
 
                         ColumnLayout {
@@ -3115,10 +3100,10 @@ Flickable {
                             Rectangle {
                                 Layout.fillWidth: true
                                 implicitHeight: 34
-                                radius: 8
-                                color: Theme.surfaceElevated
-                                border.width: Theme.borderWidth
-                                border.color: ipv6AddrInput.activeFocus ? Theme.accent : Theme.glassBorder
+                                radius: 10
+                                color: Qt.rgba(Theme.mantle.r, Theme.mantle.g, Theme.mantle.b, 0.72)
+                                border.width: ipv6AddrInput.activeFocus ? 1.5 : 0
+                                border.color: Theme.accent
 
                                 TextInput {
                                     id: ipv6AddrInput
@@ -3164,10 +3149,10 @@ Flickable {
                                 Rectangle {
                                     Layout.fillWidth: true
                                     implicitHeight: 34
-                                    radius: 8
-                                    color: Theme.surfaceElevated
-                                    border.width: Theme.borderWidth
-                                    border.color: ipv6GwInput.activeFocus ? Theme.accent : Theme.glassBorder
+                                    radius: 10
+                                    color: Qt.rgba(Theme.mantle.r, Theme.mantle.g, Theme.mantle.b, 0.72)
+                                    border.width: ipv6GwInput.activeFocus ? 1.5 : 0
+                                    border.color: Theme.accent
 
                                     TextInput {
                                         id: ipv6GwInput
@@ -3204,7 +3189,8 @@ Flickable {
                                     radius: 8
                                     opacity: NetworkService.wifiBusy ? 0.6 : 1.0
                                     scale: applyIpv6Mouse.pressed ? Theme.pressScale : 1.0
-                                    color: applyIpv6Mouse.containsMouse ? Theme.accentActive : Theme.accent
+                                    border.width: 0
+                                    color: applyIpv6Mouse.containsMouse ? Qt.rgba(Theme.accent.r, Theme.accent.g, Theme.accent.b, 0.30) : Qt.rgba(Theme.accent.r, Theme.accent.g, Theme.accent.b, 0.20)
 
                                     Behavior on scale { Anim { kind: "spatialFast" } }
                                     Behavior on color { CAnim { kind: "effectsFast" } }
@@ -3216,7 +3202,7 @@ Flickable {
                                         font.family: Theme.fontFamilySans
                                         font.pixelSize: Theme.fontSizeSm
                                         font.weight: Font.DemiBold
-                                        color: Theme.accentForeground
+                                        color: Theme.accent
                                     }
 
                                     MouseArea {
@@ -3263,8 +3249,10 @@ Flickable {
                             anchors.top: parent.top
                             anchors.left: parent.left
                             anchors.right: parent.right
+                            anchors.leftMargin: 16
+                            anchors.rightMargin: 16
                             height: 1
-                            color: Theme.glassBorder
+                            color: Qt.rgba(Theme.text.r, Theme.text.g, Theme.text.b, 0.055)
                         }
 
                         ColumnLayout {
@@ -3285,9 +3273,9 @@ Flickable {
                                 color: Theme.subtext1
                             }
 
-                            Flow {
-                                Layout.fillWidth: true
-                                spacing: 6
+                            SegmentedTrack {
+                                wrap: true
+                                maxWidth: ipv6DnsCol.width
 
                                 Repeater {
                                     model: pageRoot.ipv6DnsPresets
@@ -3295,6 +3283,7 @@ Flickable {
                                     delegate: CompactPillBtn {
                                         id: ipv6DnsPresetBtn
                                         required property var modelData
+                                        inTrack: true
                                         text: ipv6DnsPresetBtn.modelData.label
                                         highlighted: pageRoot.ipv6DnsMode === ipv6DnsPresetBtn.modelData.id
                                         activeEnabled: !NetworkService.wifiBusy
@@ -3318,10 +3307,10 @@ Flickable {
                                 Rectangle {
                                     Layout.fillWidth: true
                                     implicitHeight: 34
-                                    radius: 8
-                                    color: Theme.surfaceElevated
-                                    border.width: Theme.borderWidth
-                                    border.color: ipv6DnsField.activeFocus ? Theme.accent : Theme.glassBorder
+                                    radius: 10
+                                    color: Qt.rgba(Theme.mantle.r, Theme.mantle.g, Theme.mantle.b, 0.72)
+                                    border.width: ipv6DnsField.activeFocus ? 1.5 : 0
+                                    border.color: Theme.accent
 
                                     TextInput {
                                         id: ipv6DnsField
@@ -3359,7 +3348,8 @@ Flickable {
                                     radius: 8
                                     opacity: NetworkService.wifiBusy ? 0.6 : 1.0
                                     scale: applyIpv6DnsMouse.pressed ? Theme.pressScale : 1.0
-                                    color: applyIpv6DnsMouse.containsMouse ? Theme.accentActive : Theme.accent
+                                    border.width: 0
+                                    color: applyIpv6DnsMouse.containsMouse ? Qt.rgba(Theme.accent.r, Theme.accent.g, Theme.accent.b, 0.30) : Qt.rgba(Theme.accent.r, Theme.accent.g, Theme.accent.b, 0.20)
 
                                     Behavior on scale { Anim { kind: "spatialFast" } }
                                     Behavior on color { CAnim { kind: "effectsFast" } }
@@ -3371,7 +3361,7 @@ Flickable {
                                         font.family: Theme.fontFamilySans
                                         font.pixelSize: Theme.fontSizeSm
                                         font.weight: Font.DemiBold
-                                        color: Theme.accentForeground
+                                        color: Theme.accent
                                     }
 
                                     MouseArea {
@@ -3408,7 +3398,7 @@ Flickable {
                         icon: "󰑓"
                         iconColor: Theme.subtext1
                         title: "Auto-Connect"
-                        subtitle: "Automatically join this network when in range"
+                        helperText: "Automatically join this network when in range."
 
                         PrefSwitch {
                             checked: NetworkService.wifiActiveDetails.autoconnect
@@ -3426,7 +3416,7 @@ Flickable {
                         icon: "󰒺"
                         iconColor: Theme.subtext1
                         title: "Auto-Connect Priority"
-                        subtitle: "Higher values are preferred when multiple saved networks are in range (-10 to 100)"
+                        helperText: "Higher values are preferred when multiple saved networks are in range (-10 to 100)."
 
                         PrefStepper {
                             enabled: !NetworkService.wifiBusy
@@ -3445,7 +3435,7 @@ Flickable {
                         icon: "󰖩"
                         iconColor: Theme.subtext1
                         title: "Metered Connection"
-                        subtitle: "Hint to applications to limit background data usage"
+                        helperText: "Hint to applications to limit background data usage."
 
                         PrefSwitch {
                             checked: NetworkService.wifiActiveDetails.metered
@@ -3463,44 +3453,49 @@ Flickable {
                         icon: "󰒃"
                         iconColor: Theme.subtext1
                         title: "MAC Privacy"
-                        subtitle: {
+                        helperText: {
                             const cm = NetworkService.wifiActiveDetails.clonedMac;
-                            if (cm === "random") return "Random MAC address on each connection";
-                            if (cm === "stable") return "Stable hashed MAC per network profile";
-                            return "Preserve hardware MAC address";
+                            if (cm === "random") return "Random MAC address on each connection.";
+                            if (cm === "stable") return "Stable hashed MAC per network profile.";
+                            return "Preserve hardware MAC address.";
                         }
 
-                        CompactPillBtn {
-                            text: "Preserve"
-                            highlighted: NetworkService.wifiActiveDetails.clonedMac === "preserve"
-                            activeEnabled: !NetworkService.wifiBusy
-                            onClicked: NetworkService.setWifiClonedMac(
-                                pageRoot.activeWifiTargetId(),
-                                NetworkService.netDevice,
-                                "preserve"
-                            )
-                        }
+                        SegmentedTrack {
+                            CompactPillBtn {
+                                inTrack: true
+                                text: "Preserve"
+                                highlighted: NetworkService.wifiActiveDetails.clonedMac === "preserve"
+                                activeEnabled: !NetworkService.wifiBusy
+                                onClicked: NetworkService.setWifiClonedMac(
+                                    pageRoot.activeWifiTargetId(),
+                                    NetworkService.netDevice,
+                                    "preserve"
+                                )
+                            }
 
-                        CompactPillBtn {
-                            text: "Random"
-                            highlighted: NetworkService.wifiActiveDetails.clonedMac === "random"
-                            activeEnabled: !NetworkService.wifiBusy
-                            onClicked: NetworkService.setWifiClonedMac(
-                                pageRoot.activeWifiTargetId(),
-                                NetworkService.netDevice,
-                                "random"
-                            )
-                        }
+                            CompactPillBtn {
+                                inTrack: true
+                                text: "Random"
+                                highlighted: NetworkService.wifiActiveDetails.clonedMac === "random"
+                                activeEnabled: !NetworkService.wifiBusy
+                                onClicked: NetworkService.setWifiClonedMac(
+                                    pageRoot.activeWifiTargetId(),
+                                    NetworkService.netDevice,
+                                    "random"
+                                )
+                            }
 
-                        CompactPillBtn {
-                            text: "Stable"
-                            highlighted: NetworkService.wifiActiveDetails.clonedMac === "stable"
-                            activeEnabled: !NetworkService.wifiBusy
-                            onClicked: NetworkService.setWifiClonedMac(
-                                pageRoot.activeWifiTargetId(),
-                                NetworkService.netDevice,
-                                "stable"
-                            )
+                            CompactPillBtn {
+                                inTrack: true
+                                text: "Stable"
+                                highlighted: NetworkService.wifiActiveDetails.clonedMac === "stable"
+                                activeEnabled: !NetworkService.wifiBusy
+                                onClicked: NetworkService.setWifiClonedMac(
+                                    pageRoot.activeWifiTargetId(),
+                                    NetworkService.netDevice,
+                                    "stable"
+                                )
+                            }
                         }
                     }
 
@@ -3509,9 +3504,10 @@ Flickable {
                         icon: "󰩺"
                         iconColor: Theme.red
                         title: "Forget Network"
+                        helperText: "Remove saved credentials and disconnect from this network."
                         subtitle: pageRoot.armedForgetWifi === NetworkService.netConnection
                             ? "Click Confirm within 4s to remove this saved profile"
-                            : "Remove saved credentials and disconnect"
+                            : ""
 
                         CompactPillBtn {
                             text: pageRoot.armedForgetWifi === NetworkService.netConnection ? "Confirm?" : "Forget"
@@ -3552,7 +3548,7 @@ Flickable {
                             implicitHeight: 26
                             radius: 8
                             color: svRefMouse.containsMouse ? Theme.surfaceHover : Theme.surfaceElevated
-                            border.width: Theme.borderWidth
+                            border.width: 0
                             border.color: Theme.glassBorder
 
                             Text {
@@ -3586,10 +3582,10 @@ Flickable {
                             anchors.rightMargin: 16
                             anchors.topMargin: 8
                             anchors.bottomMargin: 8
-                            radius: 8
-                            color: Theme.surfaceElevated
-                            border.width: Theme.borderWidth
-                            border.color: savedFilterInput.activeFocus ? Theme.accent : Theme.glassBorder
+                            radius: 10
+                            color: Qt.rgba(Theme.mantle.r, Theme.mantle.g, Theme.mantle.b, 0.72)
+                            border.width: savedFilterInput.activeFocus ? 1.5 : 0
+                            border.color: Theme.accent
 
                             RowLayout {
                                 anchors.fill: parent
@@ -3714,10 +3710,10 @@ Flickable {
                             Rectangle {
                                 Layout.fillWidth: true
                                 implicitHeight: 34
-                                radius: 8
-                                color: Theme.surfaceElevated
-                                border.width: Theme.borderWidth
-                                border.color: hiddenSsidInput.activeFocus ? Theme.accent : Theme.glassBorder
+                                radius: 10
+                                color: Qt.rgba(Theme.mantle.r, Theme.mantle.g, Theme.mantle.b, 0.72)
+                                border.width: hiddenSsidInput.activeFocus ? 1.5 : 0
+                                border.color: Theme.accent
 
                                 TextInput {
                                     id: hiddenSsidInput
@@ -3745,10 +3741,10 @@ Flickable {
                             Rectangle {
                                 Layout.fillWidth: true
                                 implicitHeight: 34
-                                radius: 8
-                                color: Theme.surfaceElevated
-                                border.width: Theme.borderWidth
-                                border.color: hiddenPassInput.activeFocus ? Theme.accent : Theme.glassBorder
+                                radius: 10
+                                color: Qt.rgba(Theme.mantle.r, Theme.mantle.g, Theme.mantle.b, 0.72)
+                                border.width: hiddenPassInput.activeFocus ? 1.5 : 0
+                                border.color: Theme.accent
 
                                 TextInput {
                                     id: hiddenPassInput
@@ -3804,7 +3800,8 @@ Flickable {
                                     implicitHeight: 32
                                     radius: 8
                                     opacity: (hiddenSsidInput.text.trim().length > 0 && !NetworkService.wifiBusy && NetworkService.wifiEnabled) ? 1.0 : 0.45
-                                    color: hiddenConnectMouse.containsMouse ? Theme.accentActive : Theme.accent
+                                    border.width: 0
+                                    color: hiddenConnectMouse.containsMouse ? Qt.rgba(Theme.accent.r, Theme.accent.g, Theme.accent.b, 0.30) : Qt.rgba(Theme.accent.r, Theme.accent.g, Theme.accent.b, 0.20)
 
                                     Text {
                                         id: hiddenConnectLbl
@@ -3813,7 +3810,7 @@ Flickable {
                                         font.family: Theme.fontFamilySans
                                         font.pixelSize: 12
                                         font.weight: Font.DemiBold
-                                        color: Theme.accentForeground
+                                        color: Theme.accent
                                     }
 
                                     MouseArea {
@@ -3862,7 +3859,7 @@ Flickable {
                     implicitHeight: btErrBannerRow.implicitHeight + 18
                     radius: Theme.radiusMd
                     color: Qt.rgba(Theme.red.r, Theme.red.g, Theme.red.b, 0.14)
-                    border.width: Theme.borderWidth
+                    border.width: 0
                     border.color: Qt.rgba(Theme.red.r, Theme.red.g, Theme.red.b, 0.55)
 
                     RowLayout {
@@ -3915,7 +3912,7 @@ Flickable {
                             implicitHeight: 26
                             radius: 8
                             color: btAdvRefMouse.containsMouse ? Theme.surfaceHover : Theme.surfaceElevated
-                            border.width: Theme.borderWidth
+                            border.width: 0
                             border.color: Theme.glassBorder
 
                             Text {
@@ -3945,7 +3942,7 @@ Flickable {
                             radius: 8
                             opacity: NetworkService.btScanning ? 0.6 : 1.0
                             color: btAdvScanMouse.containsMouse ? Theme.surfaceHover : Theme.surfaceElevated
-                            border.width: Theme.borderWidth
+                            border.width: 0
                             border.color: NetworkService.btScanning ? Theme.accent : Theme.glassBorder
 
                             Text {
@@ -3992,8 +3989,10 @@ Flickable {
                             anchors.top: parent.top
                             anchors.left: parent.left
                             anchors.right: parent.right
+                            anchors.leftMargin: 16
+                            anchors.rightMargin: 16
                             height: 1
-                            color: Theme.glassBorder
+                            color: Qt.rgba(Theme.text.r, Theme.text.g, Theme.text.b, 0.055)
                         }
 
                         ColumnLayout {
@@ -4021,10 +4020,10 @@ Flickable {
                                 Rectangle {
                                     Layout.fillWidth: true
                                     implicitHeight: 34
-                                    radius: 8
-                                    color: Theme.surfaceElevated
-                                    border.width: Theme.borderWidth
-                                    border.color: btAliasInput.activeFocus ? Theme.accent : Theme.glassBorder
+                                    radius: 10
+                                    color: Qt.rgba(Theme.mantle.r, Theme.mantle.g, Theme.mantle.b, 0.72)
+                                    border.width: btAliasInput.activeFocus ? 1.5 : 0
+                                    border.color: Theme.accent
 
                                     TextInput {
                                         id: btAliasInput
@@ -4068,9 +4067,9 @@ Flickable {
                                     opacity: applyAliasBtn.canApply ? 1.0 : 0.45
                                     scale: (applyAliasBtn.canApply && applyAliasMouse.pressed) ? Theme.pressScale : 1.0
                                     color: applyAliasBtn.canApply
-                                        ? (applyAliasMouse.containsMouse ? Theme.accentActive : Theme.accent)
+                                        ? (applyAliasMouse.containsMouse ? Qt.rgba(Theme.accent.r, Theme.accent.g, Theme.accent.b, 0.30) : Qt.rgba(Theme.accent.r, Theme.accent.g, Theme.accent.b, 0.20))
                                         : Theme.surfaceElevated
-                                    border.width: applyAliasBtn.canApply ? 0 : Theme.borderWidth
+                                    border.width: 0
                                     border.color: Theme.glassBorder
 
                                     Behavior on scale { Anim { kind: "spatialFast" } }
@@ -4290,8 +4289,10 @@ Flickable {
                             anchors.top: parent.top
                             anchors.left: parent.left
                             anchors.right: parent.right
+                            anchors.leftMargin: 16
+                            anchors.rightMargin: 16
                             height: 1
-                            color: Theme.glassBorder
+                            color: Qt.rgba(Theme.text.r, Theme.text.g, Theme.text.b, 0.055)
                         }
 
                         ColumnLayout {
@@ -4315,10 +4316,10 @@ Flickable {
                             Rectangle {
                                 Layout.fillWidth: true
                                 implicitHeight: 34
-                                radius: 8
-                                color: Theme.surfaceElevated
-                                border.width: Theme.borderWidth
-                                border.color: hsSsidInput.activeFocus ? Theme.accent : Theme.glassBorder
+                                radius: 10
+                                color: Qt.rgba(Theme.mantle.r, Theme.mantle.g, Theme.mantle.b, 0.72)
+                                border.width: hsSsidInput.activeFocus ? 1.5 : 0
+                                border.color: Theme.accent
 
                                 TextInput {
                                     id: hsSsidInput
@@ -4365,10 +4366,10 @@ Flickable {
                                 Rectangle {
                                     Layout.fillWidth: true
                                     implicitHeight: 34
-                                    radius: 8
-                                    color: Theme.surfaceElevated
-                                    border.width: Theme.borderWidth
-                                    border.color: hsPassInput.activeFocus ? Theme.accent : Theme.glassBorder
+                                    radius: 10
+                                    color: Qt.rgba(Theme.mantle.r, Theme.mantle.g, Theme.mantle.b, 0.72)
+                                    border.width: hsPassInput.activeFocus ? 1.5 : 0
+                                    border.color: Theme.accent
 
                                     TextInput {
                                         id: hsPassInput
@@ -4462,8 +4463,8 @@ Flickable {
                                     scale: hsSaveMouse.pressed ? Theme.pressScale : 1.0
                                     color: NetworkService.hotspotActive
                                         ? (hsSaveMouse.containsMouse ? Theme.surfaceHover : Theme.surfaceElevated)
-                                        : (hsSaveMouse.containsMouse ? Theme.accentActive : Theme.accent)
-                                    border.width: NetworkService.hotspotActive ? Theme.borderWidth : 0
+                                        : (hsSaveMouse.containsMouse ? Qt.rgba(Theme.accent.r, Theme.accent.g, Theme.accent.b, 0.30) : Qt.rgba(Theme.accent.r, Theme.accent.g, Theme.accent.b, 0.20))
+                                    border.width: 0
                                     border.color: hsSaveMouse.containsMouse ? Theme.accent : Theme.glassBorder
 
                                     Behavior on scale { Anim { kind: "spatialFast" } }
@@ -4476,7 +4477,7 @@ Flickable {
                                         font.family: Theme.fontFamilySans
                                         font.pixelSize: Theme.fontSizeSm
                                         font.weight: Font.DemiBold
-                                        color: NetworkService.hotspotActive ? Theme.text : Theme.accentForeground
+                                        color: NetworkService.hotspotActive ? Theme.text : Theme.accent
                                     }
 
                                     MouseArea {
@@ -4496,7 +4497,8 @@ Flickable {
                                     radius: 8
                                     opacity: NetworkService.hotspotSaving ? 0.6 : 1.0
                                     scale: hsSaveRestartMouse.pressed ? Theme.pressScale : 1.0
-                                    color: hsSaveRestartMouse.containsMouse ? Theme.accentActive : Theme.accent
+                                    border.width: 0
+                                    color: hsSaveRestartMouse.containsMouse ? Qt.rgba(Theme.accent.r, Theme.accent.g, Theme.accent.b, 0.30) : Qt.rgba(Theme.accent.r, Theme.accent.g, Theme.accent.b, 0.20)
 
                                     Behavior on scale { Anim { kind: "spatialFast" } }
                                     Behavior on color { CAnim { kind: "effectsFast" } }
@@ -4508,7 +4510,7 @@ Flickable {
                                         font.family: Theme.fontFamilySans
                                         font.pixelSize: Theme.fontSizeSm
                                         font.weight: Font.DemiBold
-                                        color: Theme.accentForeground
+                                        color: Theme.accent
                                     }
 
                                     MouseArea {
@@ -4544,7 +4546,7 @@ Flickable {
                             implicitHeight: 26
                             radius: 8
                             color: hsSubRefMouse.containsMouse ? Theme.surfaceHover : Theme.surfaceElevated
-                            border.width: Theme.borderWidth
+                            border.width: 0
                             border.color: Theme.glassBorder
 
                             Text {
@@ -4588,8 +4590,10 @@ Flickable {
                             anchors.top: parent.top
                             anchors.left: parent.left
                             anchors.right: parent.right
+                            anchors.leftMargin: 16
+                            anchors.rightMargin: 16
                             height: 1
-                            color: Theme.glassBorder
+                            color: Qt.rgba(Theme.text.r, Theme.text.g, Theme.text.b, 0.055)
                         }
 
                         ColumnLayout {
@@ -4656,6 +4660,7 @@ Flickable {
                         : []
 
                     title: "Connected Clients"
+                    inlineDescription: true
                     description: NetworkService.hotspotActive
                         ? (hsClientsGroup.clientList.length + (hsClientsGroup.clientList.length === 1 ? " connected device" : " connected devices"))
                         : "Start the Access Point to view connected clients."

@@ -20,7 +20,7 @@ Rectangle {
     readonly property bool canDec: root.value > root.from + 0.0001
     readonly property bool canInc: root.value < root.to - 0.0001
 
-    function applyDelta(delta) {
+    function applyDelta(delta: real): void {
         const raw = root.value + delta;
         const clamped = Math.max(root.from, Math.min(root.to, raw));
         const factor = Math.pow(10, root.decimals);
@@ -28,22 +28,54 @@ Rectangle {
         root.valueModified(rounded);
     }
 
-    implicitWidth: stepperRow.implicitWidth
+    implicitWidth: stepperRow.implicitWidth + 6
     implicitHeight: 32
-    radius: 8
-    color: Theme.surfaceElevated
-    border.width: Theme.borderWidth
-    border.color: Theme.glassBorder
-    clip: true
+    radius: 10
+    border.width: 0
+    color: Qt.rgba(Theme.surface1.r, Theme.surface1.g, Theme.surface1.b, 0.42)
 
     RowLayout {
         id: stepperRow
         anchors.fill: parent
-        spacing: 0
+        anchors.margins: 3
+        spacing: 2
 
-        // Value readout
+        // Minus button (transparent at rest, soft tonal highlight on hover)
+        Rectangle {
+            implicitWidth: 26
+            Layout.fillHeight: true
+            radius: 7
+            border.width: 0
+            color: (root.enabled && root.canDec && decMouse.containsMouse)
+                ? Qt.rgba(Theme.surface2.r, Theme.surface2.g, Theme.surface2.b, 0.62)
+                : "transparent"
+
+            Behavior on color { CAnim { kind: "effectsFast" } }
+
+            Text {
+                anchors.centerIn: parent
+                text: "−"
+                font.family: Theme.fontFamilySans
+                font.pixelSize: 15
+                font.weight: Font.Medium
+                color: root.canDec
+                    ? (decMouse.containsMouse ? Theme.text : Theme.subtext1)
+                    : Theme.overlay0
+            }
+
+            MouseArea {
+                id: decMouse
+                anchors.fill: parent
+                enabled: root.enabled && root.canDec
+                hoverEnabled: true
+                cursorShape: root.canDec ? Qt.PointingHandCursor : Qt.ArrowCursor
+                onClicked: root.applyDelta(-root.step)
+            }
+        }
+
+        // Centered monospace value readout
         Item {
-            implicitWidth: Math.max(48, valText.implicitWidth + 20)
+            implicitWidth: Math.max(44, valText.implicitWidth + 14)
             Layout.fillHeight: true
 
             Text {
@@ -57,50 +89,15 @@ Rectangle {
             }
         }
 
+        // Plus button (transparent at rest, soft tonal highlight on hover)
         Rectangle {
+            implicitWidth: 26
             Layout.fillHeight: true
-            implicitWidth: 1
-            color: Theme.glassBorder
-        }
-
-        // Minus button
-        Rectangle {
-            implicitWidth: 32
-            Layout.fillHeight: true
-            color: (root.canDec && decMouse.containsMouse) ? Theme.surfaceHover : "transparent"
-
-            Behavior on color { CAnim { kind: "effectsFast" } }
-
-            Text {
-                anchors.centerIn: parent
-                text: "−"
-                font.family: Theme.fontFamilySans
-                font.pixelSize: 15
-                font.weight: Font.Medium
-                color: root.canDec ? Theme.text : Theme.overlay0
-            }
-
-            MouseArea {
-                id: decMouse
-                anchors.fill: parent
-                enabled: root.enabled && root.canDec
-                hoverEnabled: true
-                cursorShape: root.canDec ? Qt.PointingHandCursor : Qt.ArrowCursor
-                onClicked: root.applyDelta(-root.step)
-            }
-        }
-
-        Rectangle {
-            Layout.fillHeight: true
-            implicitWidth: 1
-            color: Theme.glassBorder
-        }
-
-        // Plus button
-        Rectangle {
-            implicitWidth: 32
-            Layout.fillHeight: true
-            color: (root.canInc && incMouse.containsMouse) ? Theme.surfaceHover : "transparent"
+            radius: 7
+            border.width: 0
+            color: (root.enabled && root.canInc && incMouse.containsMouse)
+                ? Qt.rgba(Theme.surface2.r, Theme.surface2.g, Theme.surface2.b, 0.62)
+                : "transparent"
 
             Behavior on color { CAnim { kind: "effectsFast" } }
 
@@ -110,7 +107,9 @@ Rectangle {
                 font.family: Theme.fontFamilySans
                 font.pixelSize: 15
                 font.weight: Font.Medium
-                color: root.canInc ? Theme.text : Theme.overlay0
+                color: root.canInc
+                    ? (incMouse.containsMouse ? Theme.text : Theme.subtext1)
+                    : Theme.overlay0
             }
 
             MouseArea {

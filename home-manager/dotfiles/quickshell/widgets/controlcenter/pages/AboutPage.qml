@@ -502,7 +502,7 @@ Flickable {
             implicitHeight: heroRow.implicitHeight + 36
             radius: Theme.radiusLg
             color: Theme.surfaceTranslucent
-            border.width: Theme.borderWidth
+            border.width: 0
             border.color: Theme.glassBorder
 
             RowLayout {
@@ -519,7 +519,7 @@ Flickable {
                     implicitHeight: 52
                     radius: Theme.radiusMd
                     color: Qt.rgba(Theme.accent.r, Theme.accent.g, Theme.accent.b, 0.16)
-                    border.width: Theme.borderWidth
+                    border.width: 0
                     border.color: Qt.rgba(Theme.accent.r, Theme.accent.g, Theme.accent.b, 0.45)
 
                     Text {
@@ -565,7 +565,7 @@ Flickable {
                     color: pageRoot.copied
                         ? Qt.rgba(Theme.green.r, Theme.green.g, Theme.green.b, 0.18)
                         : (copyMouse.containsMouse ? Theme.surfaceHover : Theme.surfaceElevated)
-                    border.width: Theme.borderWidth
+                    border.width: 0
                     border.color: pageRoot.copied
                         ? Theme.green
                         : (copyMouse.containsMouse ? Theme.accent : Theme.glassBorder)
@@ -601,7 +601,7 @@ Flickable {
                     opacity: pageRoot.loading ? 0.6 : 1.0
                     scale: refreshMouse.pressed ? Theme.pressScale : 1.0
                     color: refreshMouse.containsMouse ? Theme.surfaceHover : Theme.surfaceElevated
-                    border.width: Theme.borderWidth
+                    border.width: 0
                     border.color: refreshMouse.containsMouse ? Theme.accent : Theme.glassBorder
 
                     Behavior on scale { Anim { kind: "spatialFast" } }

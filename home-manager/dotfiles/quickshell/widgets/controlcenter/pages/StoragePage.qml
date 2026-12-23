@@ -696,7 +696,7 @@ Flickable {
             }
             return Theme.surfaceElevated;
         }
-        border.width: Theme.borderWidth
+        border.width: 0
         border.color: {
             if (btnRoot.activeEnabled && btnMouse.containsMouse)
                 return btnRoot.danger ? Theme.red : Theme.accent;
@@ -766,7 +766,7 @@ Flickable {
             implicitHeight: 22
             radius: Theme.radiusPill
             color: Qt.rgba(meterRoot.fillColor.r, meterRoot.fillColor.g, meterRoot.fillColor.b, 0.14)
-            border.width: Theme.borderWidth
+            border.width: 0
             border.color: Qt.rgba(meterRoot.fillColor.r, meterRoot.fillColor.g, meterRoot.fillColor.b, 0.45)
 
             Text {
@@ -930,7 +930,7 @@ Flickable {
                 opacity: pageRoot.loading ? 0.6 : 1.0
                 scale: refreshMouse.pressed ? Theme.pressScale : 1.0
                 color: refreshMouse.containsMouse ? Theme.surfaceHover : Theme.surfaceElevated
-                border.width: Theme.borderWidth
+                border.width: 0
                 border.color: refreshMouse.containsMouse ? Theme.accent : Theme.glassBorder
 
                 Behavior on scale { Anim { kind: "spatialFast" } }
@@ -966,7 +966,7 @@ Flickable {
             implicitHeight: errBannerRow.implicitHeight + 18
             radius: Theme.radiusMd
             color: Qt.rgba(Theme.red.r, Theme.red.g, Theme.red.b, 0.14)
-            border.width: Theme.borderWidth
+            border.width: 0
             border.color: Qt.rgba(Theme.red.r, Theme.red.g, Theme.red.b, 0.55)
 
             RowLayout {
@@ -1078,6 +1078,7 @@ Flickable {
         // ---------------------------------------------------------------------
         PrefGroup {
             title: "Removable & External Drives"
+            inlineDescription: true
             description: pageRoot.hasUdisksctl
                 ? "External media and unmounted partitions managed safely via udisks2."
                 : "External media and unmounted partitions (read-only; udisksctl not found)."
@@ -1174,7 +1175,7 @@ Flickable {
                     implicitHeight: 22
                     radius: Theme.radiusPill
                     color: Qt.rgba(Theme.accent.r, Theme.accent.g, Theme.accent.b, 0.14)
-                    border.width: Theme.borderWidth
+                    border.width: 0
                     border.color: Qt.rgba(Theme.accent.r, Theme.accent.g, Theme.accent.b, 0.45)
 
                     Text {
@@ -1217,7 +1218,7 @@ Flickable {
                         implicitHeight: 22
                         radius: Theme.radiusPill
                         color: Theme.surfaceElevated
-                        border.width: Theme.borderWidth
+                        border.width: 0
                         border.color: Theme.glassBorder
 
                         Text {
@@ -1273,7 +1274,7 @@ Flickable {
                             opacity: pageRoot.cleanupScanning ? 0.6 : 1.0
                             scale: scanMouse.pressed ? Theme.pressScale : 1.0
                             color: scanMouse.containsMouse ? Theme.surfaceHover : Theme.surfaceElevated
-                            border.width: Theme.borderWidth
+                            border.width: 0
                             border.color: scanMouse.containsMouse ? Theme.accent : Theme.glassBorder
 
                             Behavior on scale { Anim { kind: "spatialFast" } }
@@ -1340,7 +1341,7 @@ Flickable {
                                 implicitHeight: 22
                                 radius: Theme.radiusPill
                                 color: Theme.surfaceElevated
-                                border.width: Theme.borderWidth
+                                border.width: 0
                                 border.color: Theme.glassBorder
 
                                 Text {
@@ -1387,7 +1388,7 @@ Flickable {
                                     font.family: Theme.fontFamilySans
                                     font.pixelSize: Theme.fontSizeXs
                                     font.weight: Font.DemiBold
-                                    color: Theme.accentForeground
+                                    color: Theme.accent
                                 }
 
                                 MouseArea {

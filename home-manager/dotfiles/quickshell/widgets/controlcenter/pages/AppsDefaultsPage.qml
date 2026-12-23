@@ -456,7 +456,7 @@ Flickable {
             implicitHeight: errRow.implicitHeight + 18
             radius: Theme.radiusMd
             color: Qt.rgba(Theme.red.r, Theme.red.g, Theme.red.b, 0.14)
-            border.width: Theme.borderWidth
+            border.width: 0
             border.color: Qt.rgba(Theme.red.r, Theme.red.g, Theme.red.b, 0.55)
 
             RowLayout {
@@ -517,6 +517,7 @@ Flickable {
 
                 PrefGroup {
                     title: "Default Apps"
+                    inlineDescription: true
                     description: pageRoot.hasXdgMime
                         ? "Manage default desktop handlers via xdg-mime."
                         : "xdg-mime not found in PATH; default app editing is unavailable."
@@ -529,7 +530,7 @@ Flickable {
                             opacity: pageRoot.defaultsLoading ? 0.6 : 1.0
                             scale: defRefMouse.pressed ? Theme.pressScale : 1.0
                             color: defRefMouse.containsMouse ? Theme.surfaceHover : Theme.surfaceElevated
-                            border.width: Theme.borderWidth
+                            border.width: 0
                             border.color: defRefMouse.containsMouse ? Theme.accent : Theme.glassBorder
 
                             Behavior on scale { Anim { kind: "spatialFast" } }
@@ -600,7 +601,7 @@ Flickable {
                                     color: roleDelegate.isExpanded
                                         ? Qt.rgba(Theme.accent.r, Theme.accent.g, Theme.accent.b, 0.18)
                                         : (changeMouse.containsMouse ? Theme.surfaceHover : Theme.surfaceElevated)
-                                    border.width: Theme.borderWidth
+                                    border.width: 0
                                     border.color: (roleDelegate.isExpanded || changeMouse.containsMouse)
                                         ? Theme.accent
                                         : Theme.glassBorder
@@ -656,8 +657,10 @@ Flickable {
                                     anchors.top: parent.top
                                     anchors.left: parent.left
                                     anchors.right: parent.right
+                                    anchors.leftMargin: 16
+                                    anchors.rightMargin: 16
                                     height: 1
-                                    color: Theme.glassBorder
+                                    color: Qt.rgba(Theme.text.r, Theme.text.g, Theme.text.b, 0.055)
                                 }
 
                                 ColumnLayout {
@@ -685,7 +688,7 @@ Flickable {
                                             color: candItem.isCurrent
                                                 ? Qt.rgba(Theme.accent.r, Theme.accent.g, Theme.accent.b, 0.16)
                                                 : (candMouse.containsMouse ? Theme.surfaceHover : "transparent")
-                                            border.width: Theme.borderWidth
+                                            border.width: 0
                                             border.color: candItem.isCurrent
                                                 ? Qt.rgba(Theme.accent.r, Theme.accent.g, Theme.accent.b, 0.50)
                                                 : "transparent"
@@ -754,7 +757,7 @@ Flickable {
                             opacity: pageRoot.updatesChecking ? 0.6 : 1.0
                             scale: chkBtnMouse.pressed ? Theme.pressScale : 1.0
                             color: chkBtnMouse.containsMouse ? Theme.surfaceHover : Theme.surfaceElevated
-                            border.width: Theme.borderWidth
+                            border.width: 0
                             border.color: chkBtnMouse.containsMouse ? Theme.accent : Theme.glassBorder
 
                             Behavior on scale { Anim { kind: "spatialFast" } }
@@ -806,7 +809,8 @@ Flickable {
                             implicitHeight: 28
                             radius: Theme.radiusSm
                             scale: upgMouse.pressed ? Theme.pressScale : 1.0
-                            color: upgMouse.containsMouse ? Theme.accentActive : Theme.accent
+                            border.width: 0
+                            color: upgMouse.containsMouse ? Qt.rgba(Theme.accent.r, Theme.accent.g, Theme.accent.b, 0.30) : Qt.rgba(Theme.accent.r, Theme.accent.g, Theme.accent.b, 0.20)
 
                             Behavior on scale { Anim { kind: "spatialFast" } }
                             Behavior on color { CAnim { kind: "effectsFast" } }
@@ -818,7 +822,7 @@ Flickable {
                                 font.family: Theme.fontFamily
                                 font.pixelSize: Theme.fontSizeXs
                                 font.weight: Font.DemiBold
-                                color: Theme.accentForeground
+                                color: Theme.accent
                             }
 
                             MouseArea {
@@ -864,8 +868,10 @@ Flickable {
                             anchors.top: parent.top
                             anchors.left: parent.left
                             anchors.right: parent.right
+                            anchors.leftMargin: 16
+                            anchors.rightMargin: 16
                             height: 1
-                            color: Theme.glassBorder
+                            color: Qt.rgba(Theme.text.r, Theme.text.g, Theme.text.b, 0.055)
                         }
 
                         ColumnLayout {

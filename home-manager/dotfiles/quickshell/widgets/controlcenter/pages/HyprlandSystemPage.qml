@@ -53,7 +53,7 @@ Flickable {
                     implicitHeight: 26
                     radius: 8
                     color: refMouse.containsMouse ? Theme.surfaceHover : Theme.surfaceElevated
-                    border.width: Theme.borderWidth
+                    border.width: 0
                     border.color: Theme.glassBorder
 
                     Text {
@@ -162,7 +162,7 @@ Flickable {
                     color: (StateOverrides.hasOverrides && resetMouse.containsMouse)
                         ? Qt.rgba(Theme.red.r, Theme.red.g, Theme.red.b, 0.18)
                         : Theme.surfaceElevated
-                    border.width: Theme.borderWidth
+                    border.width: 0
                     border.color: (StateOverrides.hasOverrides && resetMouse.containsMouse)
                         ? Theme.red
                         : Theme.glassBorder
@@ -231,7 +231,7 @@ Flickable {
                     opacity: ThemeHyprService.rcloneSyncing ? 0.6 : 1.0
                     scale: syncMouse.pressed ? Theme.pressScale : 1.0
                     color: syncMouse.containsMouse ? Theme.surfaceHover : Theme.surfaceElevated
-                    border.width: Theme.borderWidth
+                    border.width: 0
                     border.color: syncMouse.containsMouse ? Theme.accent : Theme.glassBorder
 
                     Behavior on scale { Anim { kind: "spatialFast" } }

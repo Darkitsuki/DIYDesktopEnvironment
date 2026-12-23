@@ -120,7 +120,7 @@ Flickable {
             implicitHeight: revertBannerRow.implicitHeight + 22
             radius: Theme.radiusMd
             color: Qt.rgba(Theme.yellow.r, Theme.yellow.g, Theme.yellow.b, 0.14)
-            border.width: Theme.borderWidth
+            border.width: 0
             border.color: Qt.rgba(Theme.yellow.r, Theme.yellow.g, Theme.yellow.b, 0.50)
 
             Flow {
@@ -160,7 +160,8 @@ Flickable {
                         implicitHeight: 26
                         radius: Theme.radiusSm
                         scale: keepMouse.pressed ? Theme.pressScale : 1.0
-                        color: keepMouse.containsMouse ? Theme.accentActive : Theme.accent
+                        border.width: 0
+                        color: keepMouse.containsMouse ? Qt.rgba(Theme.accent.r, Theme.accent.g, Theme.accent.b, 0.30) : Qt.rgba(Theme.accent.r, Theme.accent.g, Theme.accent.b, 0.20)
 
                         Behavior on scale { Anim { kind: "spatialFast" } }
                         Behavior on color { CAnim { kind: "effectsFast" } }
@@ -172,7 +173,7 @@ Flickable {
                             font.family: Theme.fontFamilySans
                             font.pixelSize: Theme.fontSizeXs
                             font.weight: Font.DemiBold
-                            color: Theme.accentForeground
+                            color: Theme.accent
                         }
 
                         MouseArea {
@@ -192,7 +193,7 @@ Flickable {
                         color: revertMouse.containsMouse
                             ? Qt.rgba(Theme.red.r, Theme.red.g, Theme.red.b, 0.22)
                             : Theme.surfaceElevated
-                        border.width: Theme.borderWidth
+                        border.width: 0
                         border.color: revertMouse.containsMouse ? Theme.red : Theme.glassBorder
 
                         Behavior on scale { Anim { kind: "spatialFast" } }
@@ -247,7 +248,7 @@ Flickable {
                             implicitHeight: 26
                             radius: 8
                             color: monRefMouse.containsMouse ? Theme.surfaceHover : Theme.surfaceElevated
-                            border.width: Theme.borderWidth
+                            border.width: 0
                             border.color: Theme.glassBorder
 
                             Text {
@@ -316,7 +317,7 @@ Flickable {
                                 radius: 8
                                 scale: cfgBtnMouse.pressed ? Theme.pressScale : 1.0
                                 color: cfgBtnMouse.containsMouse ? Theme.surfaceHover : Theme.surfaceElevated
-                                border.width: Theme.borderWidth
+                                border.width: 0
                                 border.color: cfgBtnMouse.containsMouse ? Theme.accent : Theme.glassBorder
 
                                 Behavior on scale { Anim { kind: "spatialFast" } }
@@ -487,7 +488,7 @@ Flickable {
                             radius: 8
                             opacity: DisplayService.ddcBusy ? 0.6 : 1.0
                             color: ddcRefMouse.containsMouse ? Theme.surfaceHover : Theme.surfaceElevated
-                            border.width: Theme.borderWidth
+                            border.width: 0
                             border.color: Theme.glassBorder
 
                             Text {
@@ -626,6 +627,7 @@ Flickable {
 
                 PrefGroup {
                     title: "Display Mode"
+                    inlineDescription: true
                     description: pageRoot.targetMonitor
                         ? (pageRoot.targetMonitor.name + " · " + pageRoot.targetMonitor.description)
                         : "Select a connected display to configure."
@@ -683,7 +685,7 @@ Flickable {
                                         color: monSelPill.isSelected
                                             ? Qt.rgba(Theme.accent.r, Theme.accent.g, Theme.accent.b, 0.22)
                                             : (monSelMouse.containsMouse ? Theme.surfaceHover : Theme.surfaceElevated)
-                                        border.width: Theme.borderWidth
+                                        border.width: 0
                                         border.color: monSelPill.isSelected ? Theme.accent : Theme.glassBorder
 
                                         Behavior on scale { Anim { kind: "spatialFast" } }
@@ -724,8 +726,10 @@ Flickable {
                             anchors.top: parent.top
                             anchors.left: parent.left
                             anchors.right: parent.right
+                            anchors.leftMargin: 16
+                            anchors.rightMargin: 16
                             height: 1
-                            color: Theme.glassBorder
+                            color: Qt.rgba(Theme.text.r, Theme.text.g, Theme.text.b, 0.055)
                         }
 
                         ColumnLayout {
@@ -774,7 +778,7 @@ Flickable {
                                             color: resPill.isActive
                                                 ? Qt.rgba(Theme.accent.r, Theme.accent.g, Theme.accent.b, 0.22)
                                                 : (resMouse.containsMouse ? Theme.surfaceHover : Theme.surfaceElevated)
-                                            border.width: Theme.borderWidth
+                                            border.width: 0
                                             border.color: resPill.isActive ? Theme.accent : Theme.glassBorder
 
                                             Behavior on scale { Anim { kind: "spatialFast" } }
@@ -851,7 +855,7 @@ Flickable {
                                             color: hzPill.isActive
                                                 ? Qt.rgba(Theme.accent.r, Theme.accent.g, Theme.accent.b, 0.22)
                                                 : (hzMouse.containsMouse ? Theme.surfaceHover : Theme.surfaceElevated)
-                                            border.width: Theme.borderWidth
+                                            border.width: 0
                                             border.color: hzPill.isActive ? Theme.accent : Theme.glassBorder
 
                                             Behavior on scale { Anim { kind: "spatialFast" } }
@@ -920,7 +924,7 @@ Flickable {
                                             color: scalePill.isActive
                                                 ? Qt.rgba(Theme.accent.r, Theme.accent.g, Theme.accent.b, 0.22)
                                                 : (scaleMouse.containsMouse ? Theme.surfaceHover : Theme.surfaceElevated)
-                                            border.width: Theme.borderWidth
+                                            border.width: 0
                                             border.color: scalePill.isActive ? Theme.accent : Theme.glassBorder
 
                                             Behavior on scale { Anim { kind: "spatialFast" } }
@@ -1020,7 +1024,7 @@ Flickable {
                                             color: rotPill.isActive
                                                 ? Qt.rgba(Theme.accent.r, Theme.accent.g, Theme.accent.b, 0.22)
                                                 : (rotMouse.containsMouse ? Theme.surfaceHover : Theme.surfaceElevated)
-                                            border.width: Theme.borderWidth
+                                            border.width: 0
                                             border.color: rotPill.isActive ? Theme.accent : Theme.glassBorder
 
                                             Behavior on scale { Anim { kind: "spatialFast" } }
@@ -1089,7 +1093,7 @@ Flickable {
                                             color: vrrPill.isActive
                                                 ? Qt.rgba(Theme.accent.r, Theme.accent.g, Theme.accent.b, 0.22)
                                                 : (vrrMouse.containsMouse ? Theme.surfaceHover : Theme.surfaceElevated)
-                                            border.width: Theme.borderWidth
+                                            border.width: 0
                                             border.color: vrrPill.isActive ? Theme.accent : Theme.glassBorder
 
                                             Behavior on scale { Anim { kind: "spatialFast" } }

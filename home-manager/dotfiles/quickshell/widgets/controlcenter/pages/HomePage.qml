@@ -222,7 +222,7 @@ Flickable {
                         implicitHeight: 22
                         radius: Theme.radiusPill
                         color: Qt.rgba(ovPill.pillColor.r, ovPill.pillColor.g, ovPill.pillColor.b, 0.14)
-                        border.width: Theme.borderWidth
+                        border.width: 0
                         border.color: Qt.rgba(ovPill.pillColor.r, ovPill.pillColor.g, ovPill.pillColor.b, 0.45)
 
                         Text {
@@ -337,7 +337,7 @@ Flickable {
                         implicitHeight: 22
                         radius: Theme.radiusPill
                         color: Qt.rgba(homeHealthPill.healthColor.r, homeHealthPill.healthColor.g, homeHealthPill.healthColor.b, 0.14)
-                        border.width: Theme.borderWidth
+                        border.width: 0
                         border.color: Qt.rgba(homeHealthPill.healthColor.r, homeHealthPill.healthColor.g, homeHealthPill.healthColor.b, 0.45)
 
                         Text {
@@ -378,7 +378,7 @@ Flickable {
                                 color: profBtn.selected
                                     ? Qt.rgba(Theme.accent.r, Theme.accent.g, Theme.accent.b, 0.20)
                                     : (profMouse.containsMouse ? Theme.surfaceHover : Theme.surfaceElevated)
-                                border.width: Theme.borderWidth
+                                border.width: 0
                                 border.color: profBtn.selected ? Theme.accent : Theme.glassBorder
 
                                 Behavior on scale { Anim { kind: "spatialFast" } }
@@ -547,7 +547,7 @@ Flickable {
                             radius: Theme.radiusSm
                             scale: lockBtnMouse.pressed ? Theme.pressScale : 1.0
                             color: lockBtnMouse.containsMouse ? Theme.surfaceHover : Theme.surfaceElevated
-                            border.width: Theme.borderWidth
+                            border.width: 0
                             border.color: lockBtnMouse.containsMouse ? Theme.accent : Theme.glassBorder
 
                             Behavior on scale { Anim { kind: "spatialFast" } }
@@ -583,7 +583,7 @@ Flickable {
                             color: pageRoot.hyprReloaded
                                 ? Qt.rgba(Theme.green.r, Theme.green.g, Theme.green.b, 0.18)
                                 : (reloadBtnMouse.containsMouse ? Theme.surfaceHover : Theme.surfaceElevated)
-                            border.width: Theme.borderWidth
+                            border.width: 0
                             border.color: pageRoot.hyprReloaded
                                 ? Theme.green
                                 : (reloadBtnMouse.containsMouse ? Theme.accent : Theme.glassBorder)

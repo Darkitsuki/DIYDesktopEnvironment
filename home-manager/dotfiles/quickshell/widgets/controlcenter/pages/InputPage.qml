@@ -600,7 +600,7 @@ Flickable {
             implicitHeight: errRow.implicitHeight + 18
             radius: Theme.radiusMd
             color: Qt.rgba(Theme.red.r, Theme.red.g, Theme.red.b, 0.14)
-            border.width: Theme.borderWidth
+            border.width: 0
             border.color: Qt.rgba(Theme.red.r, Theme.red.g, Theme.red.b, 0.55)
 
             RowLayout {
@@ -675,7 +675,7 @@ Flickable {
                     opacity: pageRoot.loading ? 0.6 : 1.0
                     scale: refreshMouse.pressed ? Theme.pressScale : 1.0
                     color: refreshMouse.containsMouse ? Theme.surfaceHover : Theme.surfaceElevated
-                    border.width: Theme.borderWidth
+                    border.width: 0
                     border.color: refreshMouse.containsMouse ? Theme.accent : Theme.glassBorder
 
                     Behavior on scale { Anim { kind: "spatialFast" } }
@@ -713,7 +713,7 @@ Flickable {
                     implicitHeight: 24
                     radius: Theme.radiusPill
                     color: Theme.surfaceElevated
-                    border.width: Theme.borderWidth
+                    border.width: 0
                     border.color: Theme.glassBorder
 
                     Text {
@@ -734,7 +734,7 @@ Flickable {
                     radius: 8
                     scale: switchMouse.pressed ? Theme.pressScale : 1.0
                     color: switchMouse.containsMouse ? Theme.surfaceHover : Theme.surfaceElevated
-                    border.width: Theme.borderWidth
+                    border.width: 0
                     border.color: switchMouse.containsMouse ? Theme.accent : Theme.glassBorder
 
                     Behavior on scale { Anim { kind: "spatialFast" } }
@@ -844,7 +844,7 @@ Flickable {
                             color: accelPill.selected
                                 ? Qt.rgba(Theme.accent.r, Theme.accent.g, Theme.accent.b, 0.18)
                                 : (accelMouse.containsMouse ? Theme.surfaceHover : Theme.surfaceElevated)
-                            border.width: Theme.borderWidth
+                            border.width: 0
                             border.color: accelPill.selected ? Theme.accent : Theme.glassBorder
 
                             Behavior on scale { Anim { kind: "spatialFast" } }
@@ -980,7 +980,7 @@ Flickable {
                             color: tpAccelPill.selected
                                 ? Qt.rgba(Theme.accent.r, Theme.accent.g, Theme.accent.b, 0.18)
                                 : (tpAccelMouse.containsMouse ? Theme.surfaceHover : Theme.surfaceElevated)
-                            border.width: Theme.borderWidth
+                            border.width: 0
                             border.color: tpAccelPill.selected ? Theme.accent : Theme.glassBorder
 
                             Behavior on scale { Anim { kind: "spatialFast" } }
@@ -1046,7 +1046,7 @@ Flickable {
                     implicitHeight: 22
                     radius: Theme.radiusPill
                     color: Qt.rgba(Theme.accent.r, Theme.accent.g, Theme.accent.b, 0.14)
-                    border.width: Theme.borderWidth
+                    border.width: 0
                     border.color: Qt.rgba(Theme.accent.r, Theme.accent.g, Theme.accent.b, 0.45)
 
                     Text {
@@ -1068,6 +1068,7 @@ Flickable {
         PrefGroup {
             visible: pageRoot.connectedDevices.length > 0
             title: "Connected Devices"
+            inlineDescription: true
             description: pageRoot.connectedDevices.length + (pageRoot.connectedDevices.length === 1 ? " detected input device" : " detected input devices")
 
             Repeater {
@@ -1091,7 +1092,7 @@ Flickable {
                         color: devRow.modelData.isPrimary
                             ? Qt.rgba(Theme.accent.r, Theme.accent.g, Theme.accent.b, 0.14)
                             : Theme.surfaceElevated
-                        border.width: Theme.borderWidth
+                        border.width: 0
                         border.color: devRow.modelData.isPrimary
                             ? Qt.rgba(Theme.accent.r, Theme.accent.g, Theme.accent.b, 0.45)
                             : Theme.glassBorder
@@ -1179,7 +1180,7 @@ Flickable {
                             color: (resetAllRulesBtn.canReset && resetAllRulesMouse.containsMouse)
                                 ? Theme.surfaceHover
                                 : Theme.surfaceElevated
-                            border.width: Theme.borderWidth
+                            border.width: 0
                             border.color: (resetAllRulesBtn.canReset && resetAllRulesMouse.containsMouse)
                                 ? Theme.accent
                                 : Theme.glassBorder
@@ -1237,7 +1238,7 @@ Flickable {
                                 radius: 8
                                 scale: resetRuleMouse.pressed ? Theme.pressScale : 1.0
                                 color: resetRuleMouse.containsMouse ? Theme.surfaceHover : Theme.surfaceElevated
-                                border.width: Theme.borderWidth
+                                border.width: 0
                                 border.color: resetRuleMouse.containsMouse ? Theme.accent : Theme.glassBorder
 
                                 Behavior on scale { Anim { kind: "spatialFast" } }
@@ -1319,7 +1320,7 @@ Flickable {
                             implicitHeight: 22
                             radius: Theme.radiusPill
                             color: Theme.surfaceElevated
-                            border.width: Theme.borderWidth
+                            border.width: 0
                             border.color: Theme.glassBorder
 
                             Text {

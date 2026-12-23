@@ -627,7 +627,7 @@ Flickable {
             }
             return Theme.surfaceElevated;
         }
-        border.width: Theme.borderWidth
+        border.width: 0
         border.color: {
             if (pillRoot.highlighted)
                 return pillRoot.accentColor;
@@ -698,7 +698,7 @@ Flickable {
                 implicitHeight: 22
                 radius: Theme.radiusPill
                 color: Qt.rgba(Theme.accent.r, Theme.accent.g, Theme.accent.b, 0.14)
-                border.width: Theme.borderWidth
+                border.width: 0
                 border.color: Qt.rgba(Theme.accent.r, Theme.accent.g, Theme.accent.b, 0.45)
 
                 Text {
@@ -720,7 +720,7 @@ Flickable {
                 color: entryRoot.svc.stateGroup === "Inactive"
                     ? Theme.surfaceElevated
                     : Qt.rgba(entryRoot.statusColor.r, entryRoot.statusColor.g, entryRoot.statusColor.b, 0.14)
-                border.width: Theme.borderWidth
+                border.width: 0
                 border.color: entryRoot.svc.stateGroup === "Inactive"
                     ? Theme.glassBorder
                     : Qt.rgba(entryRoot.statusColor.r, entryRoot.statusColor.g, entryRoot.statusColor.b, 0.45)
@@ -924,7 +924,7 @@ Flickable {
                     implicitHeight: 36
                     radius: Theme.radiusMd
                     color: Theme.surfaceElevated
-                    border.width: Theme.borderWidth
+                    border.width: 0
                     border.color: searchField.activeFocus ? Theme.accent : Theme.glassBorder
 
                     Behavior on border.color { CAnim { kind: "effectsFast" } }
@@ -986,7 +986,7 @@ Flickable {
                     implicitHeight: 36
                     radius: Theme.radiusMd
                     color: Theme.surfaceTranslucent
-                    border.width: Theme.borderWidth
+                    border.width: 0
                     border.color: Theme.glassBorder
 
                     Text {
@@ -1010,7 +1010,7 @@ Flickable {
                     opacity: pageRoot.loading ? 0.6 : 1.0
                     scale: refreshMouse.pressed ? Theme.pressScale : 1.0
                     color: refreshMouse.containsMouse ? Theme.surfaceHover : Theme.surfaceElevated
-                    border.width: Theme.borderWidth
+                    border.width: 0
                     border.color: refreshMouse.containsMouse ? Theme.accent : Theme.glassBorder
 
                     Behavior on scale { Anim { kind: "spatialFast" } }
@@ -1059,7 +1059,7 @@ Flickable {
                         color: (filterPill.active || filterPill.isFailedHighlight)
                             ? Qt.rgba(filterPill.pillAccent.r, filterPill.pillAccent.g, filterPill.pillAccent.b, filterPill.active ? 0.18 : 0.10)
                             : (filterMouse.containsMouse ? Theme.surfaceHover : Theme.surfaceElevated)
-                        border.width: Theme.borderWidth
+                        border.width: 0
                         border.color: (filterPill.active || filterPill.isFailedHighlight)
                             ? filterPill.pillAccent
                             : Theme.glassBorder
@@ -1101,7 +1101,7 @@ Flickable {
             implicitHeight: errBannerRow.implicitHeight + 18
             radius: Theme.radiusMd
             color: Qt.rgba(Theme.red.r, Theme.red.g, Theme.red.b, 0.14)
-            border.width: Theme.borderWidth
+            border.width: 0
             border.color: Qt.rgba(Theme.red.r, Theme.red.g, Theme.red.b, 0.55)
 
             RowLayout {
@@ -1150,6 +1150,7 @@ Flickable {
         PrefGroup {
             visible: pageRoot.failedServices.length > 0
             title: "Failed"
+            inlineDescription: true
             description: pageRoot.failedServices.length + (pageRoot.failedServices.length === 1 ? " failed unit" : " failed units")
 
             Repeater {
@@ -1171,6 +1172,7 @@ Flickable {
         PrefGroup {
             visible: pageRoot.activeServices.length > 0
             title: "Active"
+            inlineDescription: true
             description: pageRoot.activeServices.length + (pageRoot.activeServices.length === 1 ? " active service" : " active services")
 
             Repeater {
@@ -1192,6 +1194,7 @@ Flickable {
         PrefGroup {
             visible: pageRoot.inactiveServices.length > 0
             title: "Inactive"
+            inlineDescription: true
             description: pageRoot.inactiveServices.length + (pageRoot.inactiveServices.length === 1 ? " inactive service" : " inactive services")
 
             Repeater {
@@ -1260,7 +1263,7 @@ Flickable {
                         implicitHeight: 22
                         radius: Theme.radiusPill
                         color: Theme.surfaceElevated
-                        border.width: Theme.borderWidth
+                        border.width: 0
                         border.color: Theme.glassBorder
 
                         Text {
@@ -1323,7 +1326,7 @@ Flickable {
                 implicitHeight: errBannerRow2.implicitHeight + 18
                 radius: Theme.radiusMd
                 color: Qt.rgba(Theme.red.r, Theme.red.g, Theme.red.b, 0.14)
-                border.width: Theme.borderWidth
+                border.width: 0
                 border.color: Qt.rgba(Theme.red.r, Theme.red.g, Theme.red.b, 0.55)
 
                 RowLayout {
@@ -1369,6 +1372,7 @@ Flickable {
             // Unit Status & Quick Actions Card
             PrefGroup {
                 title: pageRoot.activeLogDisplayName.length > 0 ? pageRoot.activeLogDisplayName : "Service"
+                inlineDescription: true
                 description: pageRoot.activeLogUnit
 
                 PrefRow {
@@ -1395,7 +1399,7 @@ Flickable {
                         implicitHeight: 22
                         radius: Theme.radiusPill
                         color: Qt.rgba(Theme.accent.r, Theme.accent.g, Theme.accent.b, 0.14)
-                        border.width: Theme.borderWidth
+                        border.width: 0
                         border.color: Qt.rgba(Theme.accent.r, Theme.accent.g, Theme.accent.b, 0.45)
 
                         Text {
@@ -1436,6 +1440,7 @@ Flickable {
             // Full-Pane Monospace Journal Output Card
             PrefGroup {
                 title: "Journal Output"
+                inlineDescription: true
                 description: "journalctl --user -u " + pageRoot.activeLogUnit + " -n " + pageRoot.logLineCount
 
                 headerAction: [
@@ -1494,7 +1499,7 @@ Flickable {
                                 : pageRoot.logText
                             color: pageRoot.logLoading ? Theme.overlay1 : Theme.subtext1
                             selectionColor: Theme.accent
-                            selectedTextColor: Theme.accentForeground
+                            selectedTextColor: Theme.accent
                             font.family: Theme.fontFamily
                             font.pixelSize: Theme.fontSizeXs
                         }

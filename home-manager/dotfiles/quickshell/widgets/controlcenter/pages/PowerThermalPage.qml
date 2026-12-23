@@ -646,7 +646,7 @@ Flickable {
                         implicitHeight: 22
                         radius: Theme.radiusPill
                         color: Qt.rgba(healthMeterRow.healthColor.r, healthMeterRow.healthColor.g, healthMeterRow.healthColor.b, 0.14)
-                        border.width: Theme.borderWidth
+                        border.width: 0
                         border.color: Qt.rgba(healthMeterRow.healthColor.r, healthMeterRow.healthColor.g, healthMeterRow.healthColor.b, 0.45)
 
                         Text {
@@ -738,7 +738,7 @@ Flickable {
                             color: profBtn.selected
                                 ? Qt.rgba(Theme.accent.r, Theme.accent.g, Theme.accent.b, 0.20)
                                 : (profMouse.containsMouse ? Theme.surfaceHover : Theme.surfaceElevated)
-                            border.width: Theme.borderWidth
+                            border.width: 0
                             border.color: profBtn.selected ? Theme.accent : Theme.glassBorder
 
                             Behavior on scale { Anim { kind: "spatialFast" } }
@@ -840,7 +840,7 @@ Flickable {
                     implicitHeight: 22
                     radius: Theme.radiusPill
                     color: Qt.rgba(idleStatusPill.pillColor.r, idleStatusPill.pillColor.g, idleStatusPill.pillColor.b, 0.14)
-                    border.width: Theme.borderWidth
+                    border.width: 0
                     border.color: Qt.rgba(idleStatusPill.pillColor.r, idleStatusPill.pillColor.g, idleStatusPill.pillColor.b, 0.45)
 
                     Text {
@@ -894,7 +894,7 @@ Flickable {
                         color: actRow.isArmed
                             ? Theme.red
                             : (actMouse.containsMouse ? Theme.surfaceHover : Theme.surfaceElevated)
-                        border.width: Theme.borderWidth
+                        border.width: 0
                         border.color: actRow.isArmed
                             ? Theme.red
                             : (actRow.modelData.danger ? Qt.rgba(Theme.red.r, Theme.red.g, Theme.red.b, 0.4) : Theme.glassBorder)
@@ -964,7 +964,7 @@ Flickable {
                             opacity: pageRoot.idleStatusLoading ? 0.6 : 1.0
                             scale: idleRefMouse.pressed ? Theme.pressScale : 1.0
                             color: idleRefMouse.containsMouse ? Theme.surfaceHover : Theme.surfaceElevated
-                            border.width: Theme.borderWidth
+                            border.width: 0
                             border.color: idleRefMouse.containsMouse ? Theme.accent : Theme.glassBorder
 
                             Behavior on scale { Anim { kind: "spatialFast" } }
@@ -1009,7 +1009,7 @@ Flickable {
                                         : Qt.rgba(Theme.accent.r, Theme.accent.g, Theme.accent.b, 0.20);
                                 return Theme.surfaceElevated;
                             }
-                            border.width: Theme.borderWidth
+                            border.width: 0
                             border.color: {
                                 if (pageRoot.idleSaved)
                                     return Theme.green;
@@ -1150,7 +1150,7 @@ Flickable {
                             implicitHeight: 22
                             radius: Theme.radiusPill
                             color: Qt.rgba(dpmsPill.pillColor.r, dpmsPill.pillColor.g, dpmsPill.pillColor.b, 0.14)
-                            border.width: Theme.borderWidth
+                            border.width: 0
                             border.color: Qt.rgba(dpmsPill.pillColor.r, dpmsPill.pillColor.g, dpmsPill.pillColor.b, 0.45)
 
                             Text {
@@ -1183,7 +1183,7 @@ Flickable {
                             implicitHeight: 22
                             radius: Theme.radiusPill
                             color: Qt.rgba(suspPill.pillColor.r, suspPill.pillColor.g, suspPill.pillColor.b, 0.14)
-                            border.width: Theme.borderWidth
+                            border.width: 0
                             border.color: Qt.rgba(suspPill.pillColor.r, suspPill.pillColor.g, suspPill.pillColor.b, 0.45)
 
                             Text {

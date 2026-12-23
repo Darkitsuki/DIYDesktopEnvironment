@@ -368,9 +368,9 @@ Flickable {
                     Layout.fillWidth: true
                     implicitHeight: 36
                     radius: 10
-                    color: Theme.surfaceElevated
-                    border.width: Theme.borderWidth
-                    border.color: searchField.activeFocus ? Theme.accent : Theme.glassBorder
+                    color: Qt.rgba(Theme.mantle.r, Theme.mantle.g, Theme.mantle.b, 0.72)
+                    border.width: searchField.activeFocus ? 1.5 : 0
+                    border.color: Theme.accent
 
                     Behavior on border.color { CAnim { kind: "effectsFast" } }
 
@@ -431,7 +431,7 @@ Flickable {
                     implicitHeight: 36
                     radius: 10
                     color: Theme.surfaceTranslucent
-                    border.width: Theme.borderWidth
+                    border.width: 0
                     border.color: Theme.glassBorder
 
                     Text {
@@ -455,7 +455,7 @@ Flickable {
                     opacity: pageRoot.loading ? 0.6 : 1.0
                     scale: refreshMouse.pressed ? Theme.pressScale : 1.0
                     color: refreshMouse.containsMouse ? Theme.surfaceHover : Theme.surfaceElevated
-                    border.width: Theme.borderWidth
+                    border.width: 0
                     border.color: refreshMouse.containsMouse ? Theme.accent : Theme.glassBorder
 
                     Behavior on scale { Anim { kind: "spatialFast" } }
@@ -502,7 +502,7 @@ Flickable {
                         color: catPill.active
                             ? Qt.rgba(Theme.accent.r, Theme.accent.g, Theme.accent.b, 0.18)
                             : (catMouse.containsMouse ? Theme.surfaceHover : Theme.surfaceElevated)
-                        border.width: Theme.borderWidth
+                        border.width: 0
                         border.color: catPill.active
                             ? Theme.accent
                             : Theme.glassBorder
@@ -544,6 +544,7 @@ Flickable {
                 required property var modelData
 
                 title: groupCard.modelData.name
+                inlineDescription: true
                 description: groupCard.modelData.items.length + (groupCard.modelData.items.length === 1 ? " shortcut" : " shortcuts")
 
                 Repeater {
@@ -572,7 +573,7 @@ Flickable {
                                     implicitHeight: 24
                                     radius: 6
                                     color: Theme.surfaceElevated
-                                    border.width: Theme.borderWidth
+                                    border.width: 0
                                     border.color: Theme.glassBorder
 
                                     Text {
