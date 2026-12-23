@@ -77,7 +77,7 @@ Flickable {
 
             PrefRow {
                 title: "Inner Gaps"
-                subtitle: "Gaps between tiled windows (general:gaps_in)"
+                helperText: "Gaps between tiled windows (general:gaps_in)"
 
                 PrefStepper {
                     value: ThemeHyprService.gapsIn
@@ -92,7 +92,7 @@ Flickable {
             PrefRow {
                 showDivider: true
                 title: "Corner Rounding"
-                subtitle: "Window corner radius (decoration:rounding)"
+                helperText: "Window corner radius (decoration:rounding)"
 
                 PrefStepper {
                     value: ThemeHyprService.rounding
@@ -114,7 +114,7 @@ Flickable {
 
             PrefRow {
                 title: "Inactive Window Opacity"
-                subtitle: "Opacity of unfocused windows (decoration:inactive_opacity)"
+                helperText: "Opacity of unfocused windows (decoration:inactive_opacity)"
 
                 PrefStepper {
                     value: ThemeHyprService.inactiveOpacity
@@ -129,7 +129,7 @@ Flickable {
             PrefRow {
                 showDivider: true
                 title: "Compositor Blur"
-                subtitle: "Enable Kawase blur behind transparent surfaces (decoration:blur:enabled)"
+                helperText: "Enable Kawase blur behind transparent surfaces (decoration:blur:enabled)"
 
                 PrefSwitch {
                     checked: ThemeHyprService.blurEnabled
@@ -206,7 +206,7 @@ Flickable {
                 icon: "󰒓"
                 iconColor: Theme.accent
                 title: "Advanced Hyprland Settings (HyprMod)"
-                subtitle: "Launch HyprMod to edit persistent hyprland-gui.lua overrides"
+                helperText: "Launch HyprMod to edit persistent hyprland-gui.lua overrides"
                 clickable: true
                 onClicked: {
                     ThemeHyprService.launchHyprmod();

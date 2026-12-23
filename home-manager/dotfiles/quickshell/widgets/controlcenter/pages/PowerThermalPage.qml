@@ -692,7 +692,7 @@ Flickable {
                     ? Theme.red
                     : (PowerThermalService.cpuTempC >= 70 ? Theme.yellow : Theme.accent)
                 title: "CPU Package Temperature"
-                subtitle: "Dynamic hwmon / thermal_zone sensor"
+                helperText: "Dynamic hwmon / thermal_zone sensor"
 
                 Text {
                     text: PowerThermalService.cpuTempC >= 0 ? (PowerThermalService.cpuTempC + " °C") : "Unavailable"
@@ -719,9 +719,7 @@ Flickable {
                 title: "Active Profile"
                 subtitle: pageRoot.profileLabel(PowerThermalService.activeProfile)
 
-                RowLayout {
-                    spacing: 6
-
+                SegmentedTrack {
                     Repeater {
                         model: PowerThermalService.availableProfiles
 
@@ -730,16 +728,17 @@ Flickable {
                             required property var modelData
                             readonly property bool selected: PowerThermalService.activeProfile === profBtn.modelData
 
-                            implicitWidth: profRowInner.implicitWidth + 20
-                            implicitHeight: 32
-                            radius: 8
+                            implicitWidth: profRowInner.implicitWidth + 16
+                            implicitHeight: 28
+                            radius: 7
+                            border.width: 0
                             opacity: PowerThermalService.profileBusy ? 0.6 : 1.0
                             scale: profMouse.pressed ? Theme.pressScale : 1.0
                             color: profBtn.selected
                                 ? Qt.rgba(Theme.accent.r, Theme.accent.g, Theme.accent.b, 0.20)
-                                : (profMouse.containsMouse ? Theme.surfaceHover : Theme.surfaceElevated)
-                            border.width: 0
-                            border.color: profBtn.selected ? Theme.accent : Theme.glassBorder
+                                : (profMouse.containsMouse
+                                    ? Qt.rgba(Theme.surface1.r, Theme.surface1.g, Theme.surface1.b, 0.50)
+                                    : "transparent")
 
                             Behavior on scale { Anim { kind: "spatialFast" } }
                             Behavior on color { CAnim { kind: "effectsFast" } }
@@ -759,9 +758,9 @@ Flickable {
                                 Text {
                                     text: pageRoot.profileLabel(profBtn.modelData)
                                     font.family: Theme.fontFamilySans
-                                    font.pixelSize: 12
-                                    font.weight: profBtn.selected ? Font.DemiBold : Font.Normal
-                                    color: profBtn.selected ? Theme.accent : Theme.text
+                                    font.pixelSize: Theme.fontSizeSm
+                                    font.weight: profBtn.selected ? Font.DemiBold : Font.Medium
+                                    color: profBtn.selected ? Theme.accent : (profMouse.containsMouse ? Theme.text : Theme.subtext1)
                                 }
                             }
 
@@ -884,7 +883,8 @@ Flickable {
                     icon: actRow.modelData.icon
                     iconColor: actRow.isArmed ? Theme.red : (actRow.modelData.danger ? Theme.red : Theme.accent)
                     title: actRow.modelData.label
-                    subtitle: actRow.isArmed ? "Click Confirm within 4 seconds to proceed" : actRow.modelData.desc
+                    helperText: actRow.modelData.desc
+                    subtitle: actRow.isArmed ? "Click Confirm within 4 seconds to proceed" : ""
 
                     Rectangle {
                         implicitWidth: actBtnText.implicitWidth + 24

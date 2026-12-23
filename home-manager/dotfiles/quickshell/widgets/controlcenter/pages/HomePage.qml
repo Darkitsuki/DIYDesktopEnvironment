@@ -359,9 +359,7 @@ Flickable {
                     title: "Power Profile"
                     subtitle: pageRoot.profileLabel(PowerThermalService.activeProfile)
 
-                    Flow {
-                        spacing: 6
-
+                    SegmentedTrack {
                         Repeater {
                             model: PowerThermalService.availableProfiles
 
@@ -370,16 +368,17 @@ Flickable {
                                 required property var modelData
                                 readonly property bool selected: PowerThermalService.activeProfile === profBtn.modelData
 
-                                implicitWidth: profRowInner.implicitWidth + 16
-                                implicitHeight: 28
-                                radius: 8
+                                implicitWidth: profRowInner.implicitWidth + 14
+                                implicitHeight: 26
+                                radius: 7
+                                border.width: 0
                                 opacity: PowerThermalService.profileBusy ? 0.6 : 1.0
                                 scale: profMouse.pressed ? Theme.pressScale : 1.0
                                 color: profBtn.selected
                                     ? Qt.rgba(Theme.accent.r, Theme.accent.g, Theme.accent.b, 0.20)
-                                    : (profMouse.containsMouse ? Theme.surfaceHover : Theme.surfaceElevated)
-                                border.width: 0
-                                border.color: profBtn.selected ? Theme.accent : Theme.glassBorder
+                                    : (profMouse.containsMouse
+                                        ? Qt.rgba(Theme.surface1.r, Theme.surface1.g, Theme.surface1.b, 0.50)
+                                        : "transparent")
 
                                 Behavior on scale { Anim { kind: "spatialFast" } }
                                 Behavior on color { CAnim { kind: "effectsFast" } }
@@ -400,8 +399,8 @@ Flickable {
                                         text: pageRoot.profileLabel(profBtn.modelData)
                                         font.family: Theme.fontFamilySans
                                         font.pixelSize: Theme.fontSizeSm
-                                        font.weight: profBtn.selected ? Font.DemiBold : Font.Normal
-                                        color: profBtn.selected ? Theme.accent : Theme.text
+                                        font.weight: profBtn.selected ? Font.DemiBold : Font.Medium
+                                        color: profBtn.selected ? Theme.accent : (profMouse.containsMouse ? Theme.text : Theme.subtext1)
                                     }
                                 }
 
@@ -536,7 +535,7 @@ Flickable {
                     icon: "󰌾"
                     iconColor: Theme.subtext1
                     title: "Quick Actions"
-                    subtitle: "Lock session or reload compositor"
+                    helperText: "Lock session or reload compositor"
 
                     Row {
                         spacing: 8

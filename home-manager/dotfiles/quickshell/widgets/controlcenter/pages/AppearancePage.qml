@@ -77,11 +77,9 @@ Flickable {
                 icon: "󰏘"
                 iconColor: Theme.accent
                 title: "Color Mode"
-                subtitle: "Switch between static Mocha and wallpaper-derived Matugen"
+                helperText: "Switch between static Mocha and wallpaper-derived Matugen"
 
-                RowLayout {
-                    spacing: 6
-
+                SegmentedTrack {
                     Repeater {
                         model: [
                             { id: "static", label: "Static Catppuccin" },
@@ -93,15 +91,16 @@ Flickable {
                             required property var modelData
                             readonly property bool active: ThemeHyprService.themeMode === modeBtn.modelData.id
 
-                            implicitWidth: modeLbl.implicitWidth + 20
-                            implicitHeight: 30
-                            radius: 8
+                            implicitWidth: modeLbl.implicitWidth + 18
+                            implicitHeight: 26
+                            radius: 7
+                            border.width: 0
                             scale: modeMouse.pressed ? Theme.pressScale : 1.0
                             color: modeBtn.active
                                 ? Qt.rgba(Theme.accent.r, Theme.accent.g, Theme.accent.b, 0.20)
-                                : (modeMouse.containsMouse ? Theme.surfaceHover : Theme.surfaceElevated)
-                            border.width: 0
-                            border.color: modeBtn.active ? Theme.accent : Theme.glassBorder
+                                : (modeMouse.containsMouse
+                                    ? Qt.rgba(Theme.surface1.r, Theme.surface1.g, Theme.surface1.b, 0.50)
+                                    : "transparent")
 
                             Behavior on scale { Anim { kind: "spatialFast" } }
                             Behavior on color { CAnim { kind: "effectsFast" } }
@@ -111,9 +110,9 @@ Flickable {
                                 anchors.centerIn: parent
                                 text: modeBtn.modelData.label
                                 font.family: Theme.fontFamilySans
-                                font.pixelSize: 12
-                                font.weight: modeBtn.active ? Font.DemiBold : Font.Normal
-                                color: modeBtn.active ? Theme.accent : Theme.text
+                                font.pixelSize: Theme.fontSizeSm
+                                font.weight: modeBtn.active ? Font.DemiBold : Font.Medium
+                                color: modeBtn.active ? Theme.accent : (modeMouse.containsMouse ? Theme.text : Theme.subtext1)
                             }
 
                             MouseArea {
@@ -133,7 +132,7 @@ Flickable {
                 icon: "󰸉"
                 iconColor: Theme.accent
                 title: "Wallpaper Picker"
-                subtitle: "Browse wallpapers, Matugen schemes, and rotation interval"
+                helperText: "Browse wallpapers, Matugen schemes, and rotation interval"
                 clickable: true
                 onClicked: {
                     pageRoot.closeWindow();
@@ -162,7 +161,7 @@ Flickable {
                     icon: modRow.modelData.icon
                     iconColor: modRow.enabledVal ? Theme.accent : Theme.overlay1
                     title: modRow.modelData.label
-                    subtitle: modRow.modelData.desc
+                    helperText: modRow.modelData.desc
 
                     PrefSwitch {
                         checked: modRow.enabledVal
@@ -183,7 +182,7 @@ Flickable {
                 icon: "󰖲"
                 iconColor: Theme.accent
                 title: "Surface Opacity"
-                subtitle: "Adjustable from 70% to 100%"
+                helperText: "Adjustable from 70% to 100%"
 
                 PrefStepper {
                     value: Math.round(ShellConfig.surfaceOpacity * 100)
@@ -216,9 +215,8 @@ Flickable {
                     implicitWidth: roLabel.implicitWidth + 14
                     implicitHeight: 22
                     radius: Theme.radiusPill
+                    border.width: 0
                     color: Qt.rgba(Theme.green.r, Theme.green.g, Theme.green.b, 0.16)
-                    border.width: 1
-                    border.color: Qt.rgba(Theme.green.r, Theme.green.g, Theme.green.b, 0.4)
 
                     Text {
                         id: roLabel

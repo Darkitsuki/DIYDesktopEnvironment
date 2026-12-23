@@ -570,7 +570,7 @@ Flickable {
                         icon: "󰢮"
                         iconColor: DisplayService.dgpuStatus === "suspended" ? Theme.green : Theme.yellow
                         title: "Discrete GPU Power State"
-                        subtitle: "Dynamic PCI sysfs discovery"
+                        helperText: "Dynamic PCI sysfs discovery"
 
                         Rectangle {
                             id: gpuStatusPill
@@ -581,9 +581,8 @@ Flickable {
                             implicitWidth: gpuPillText.implicitWidth + 16
                             implicitHeight: 24
                             radius: Theme.radiusPill
+                            border.width: 0
                             color: Qt.rgba(gpuStatusPill.pillColor.r, gpuStatusPill.pillColor.g, gpuStatusPill.pillColor.b, 0.16)
-                            border.width: 1
-                            border.color: Qt.rgba(gpuStatusPill.pillColor.r, gpuStatusPill.pillColor.g, gpuStatusPill.pillColor.b, 0.45)
 
                             Text {
                                 id: gpuPillText
@@ -665,9 +664,9 @@ Flickable {
                                 color: Theme.subtext1
                             }
 
-                            Flow {
-                                Layout.fillWidth: true
-                                spacing: 6
+                            SegmentedTrack {
+                                wrap: true
+                                maxWidth: monSwitchCol.width
 
                                 Repeater {
                                     model: DisplayService.monitors
@@ -678,15 +677,16 @@ Flickable {
                                         readonly property bool isSelected: pageRoot.targetMonitor
                                             && pageRoot.targetMonitor.name === monSelPill.modelData.name
 
-                                        implicitWidth: monSelLbl.implicitWidth + 18
-                                        implicitHeight: 28
-                                        radius: Theme.radiusPill
+                                        implicitWidth: monSelLbl.implicitWidth + 16
+                                        implicitHeight: 26
+                                        radius: 7
+                                        border.width: 0
                                         scale: monSelMouse.pressed ? Theme.pressScale : 1.0
                                         color: monSelPill.isSelected
-                                            ? Qt.rgba(Theme.accent.r, Theme.accent.g, Theme.accent.b, 0.22)
-                                            : (monSelMouse.containsMouse ? Theme.surfaceHover : Theme.surfaceElevated)
-                                        border.width: 0
-                                        border.color: monSelPill.isSelected ? Theme.accent : Theme.glassBorder
+                                            ? Qt.rgba(Theme.accent.r, Theme.accent.g, Theme.accent.b, 0.20)
+                                            : (monSelMouse.containsMouse
+                                                ? Qt.rgba(Theme.surface1.r, Theme.surface1.g, Theme.surface1.b, 0.50)
+                                                : "transparent")
 
                                         Behavior on scale { Anim { kind: "spatialFast" } }
                                         Behavior on color { CAnim { kind: "effectsFast" } }
@@ -697,8 +697,8 @@ Flickable {
                                             text: monSelPill.modelData.name
                                             font.family: Theme.fontFamily
                                             font.pixelSize: Theme.fontSizeXs
-                                            font.weight: monSelPill.isSelected ? Font.DemiBold : Font.Normal
-                                            color: monSelPill.isSelected ? Theme.accent : Theme.text
+                                            font.weight: monSelPill.isSelected ? Font.DemiBold : Font.Medium
+                                            color: monSelPill.isSelected ? Theme.accent : (monSelMouse.containsMouse ? Theme.text : Theme.subtext1)
                                         }
 
                                         MouseArea {
@@ -755,9 +755,9 @@ Flickable {
                                     color: Theme.subtext1
                                 }
 
-                                Flow {
-                                    Layout.fillWidth: true
-                                    spacing: 6
+                                SegmentedTrack {
+                                    wrap: true
+                                    maxWidth: modeControlsCol.width
 
                                     Repeater {
                                         model: (pageRoot.targetMonitor && pageRoot.targetMonitor.resolutions)
@@ -770,16 +770,17 @@ Flickable {
                                                 && pageRoot.targetMonitor.width === resPill.modelData.width
                                                 && pageRoot.targetMonitor.height === resPill.modelData.height
 
-                                            implicitWidth: resLbl.implicitWidth + 18
-                                            implicitHeight: 28
-                                            radius: Theme.radiusPill
+                                            implicitWidth: resLbl.implicitWidth + 16
+                                            implicitHeight: 26
+                                            radius: 7
+                                            border.width: 0
                                             opacity: DisplayService.modeApplying ? 0.6 : 1.0
                                             scale: resMouse.pressed ? Theme.pressScale : 1.0
                                             color: resPill.isActive
-                                                ? Qt.rgba(Theme.accent.r, Theme.accent.g, Theme.accent.b, 0.22)
-                                                : (resMouse.containsMouse ? Theme.surfaceHover : Theme.surfaceElevated)
-                                            border.width: 0
-                                            border.color: resPill.isActive ? Theme.accent : Theme.glassBorder
+                                                ? Qt.rgba(Theme.accent.r, Theme.accent.g, Theme.accent.b, 0.20)
+                                                : (resMouse.containsMouse
+                                                    ? Qt.rgba(Theme.surface1.r, Theme.surface1.g, Theme.surface1.b, 0.50)
+                                                    : "transparent")
 
                                             Behavior on scale { Anim { kind: "spatialFast" } }
                                             Behavior on color { CAnim { kind: "effectsFast" } }
@@ -790,8 +791,8 @@ Flickable {
                                                 text: resPill.modelData.label
                                                 font.family: Theme.fontFamily
                                                 font.pixelSize: Theme.fontSizeXs
-                                                font.weight: resPill.isActive ? Font.DemiBold : Font.Normal
-                                                color: resPill.isActive ? Theme.accent : Theme.text
+                                                font.weight: resPill.isActive ? Font.DemiBold : Font.Medium
+                                                color: resPill.isActive ? Theme.accent : (resMouse.containsMouse ? Theme.text : Theme.subtext1)
                                             }
 
                                             MouseArea {
@@ -834,9 +835,9 @@ Flickable {
                                     color: Theme.subtext1
                                 }
 
-                                Flow {
-                                    Layout.fillWidth: true
-                                    spacing: 6
+                                SegmentedTrack {
+                                    wrap: true
+                                    maxWidth: modeControlsCol.width
 
                                     Repeater {
                                         model: pageRoot.targetRefreshModes
@@ -847,16 +848,17 @@ Flickable {
                                             readonly property bool isActive: pageRoot.targetMonitor
                                                 && Math.abs(pageRoot.targetMonitor.exactRefreshRate - hzPill.modelData.hz) < 1.0
 
-                                            implicitWidth: hzLbl.implicitWidth + 18
-                                            implicitHeight: 28
-                                            radius: Theme.radiusPill
+                                            implicitWidth: hzLbl.implicitWidth + 16
+                                            implicitHeight: 26
+                                            radius: 7
+                                            border.width: 0
                                             opacity: DisplayService.modeApplying ? 0.6 : 1.0
                                             scale: hzMouse.pressed ? Theme.pressScale : 1.0
                                             color: hzPill.isActive
-                                                ? Qt.rgba(Theme.accent.r, Theme.accent.g, Theme.accent.b, 0.22)
-                                                : (hzMouse.containsMouse ? Theme.surfaceHover : Theme.surfaceElevated)
-                                            border.width: 0
-                                            border.color: hzPill.isActive ? Theme.accent : Theme.glassBorder
+                                                ? Qt.rgba(Theme.accent.r, Theme.accent.g, Theme.accent.b, 0.20)
+                                                : (hzMouse.containsMouse
+                                                    ? Qt.rgba(Theme.surface1.r, Theme.surface1.g, Theme.surface1.b, 0.50)
+                                                    : "transparent")
 
                                             Behavior on scale { Anim { kind: "spatialFast" } }
                                             Behavior on color { CAnim { kind: "effectsFast" } }
@@ -867,8 +869,8 @@ Flickable {
                                                 text: hzPill.modelData.label
                                                 font.family: Theme.fontFamily
                                                 font.pixelSize: Theme.fontSizeXs
-                                                font.weight: hzPill.isActive ? Font.DemiBold : Font.Normal
-                                                color: hzPill.isActive ? Theme.accent : Theme.text
+                                                font.weight: hzPill.isActive ? Font.DemiBold : Font.Medium
+                                                color: hzPill.isActive ? Theme.accent : (hzMouse.containsMouse ? Theme.text : Theme.subtext1)
                                             }
 
                                             MouseArea {
@@ -903,9 +905,9 @@ Flickable {
                                     color: Theme.subtext1
                                 }
 
-                                Flow {
-                                    Layout.fillWidth: true
-                                    spacing: 6
+                                SegmentedTrack {
+                                    wrap: true
+                                    maxWidth: modeControlsCol.width
 
                                     Repeater {
                                         model: pageRoot.scalePresets
@@ -916,16 +918,17 @@ Flickable {
                                             readonly property bool isActive: pageRoot.targetMonitor
                                                 && Math.abs(pageRoot.targetMonitor.scale - scalePill.modelData) < 0.03
 
-                                            implicitWidth: scaleLbl.implicitWidth + 18
-                                            implicitHeight: 28
-                                            radius: Theme.radiusPill
+                                            implicitWidth: scaleLbl.implicitWidth + 16
+                                            implicitHeight: 26
+                                            radius: 7
+                                            border.width: 0
                                             opacity: DisplayService.modeApplying ? 0.6 : 1.0
                                             scale: scaleMouse.pressed ? Theme.pressScale : 1.0
                                             color: scalePill.isActive
-                                                ? Qt.rgba(Theme.accent.r, Theme.accent.g, Theme.accent.b, 0.22)
-                                                : (scaleMouse.containsMouse ? Theme.surfaceHover : Theme.surfaceElevated)
-                                            border.width: 0
-                                            border.color: scalePill.isActive ? Theme.accent : Theme.glassBorder
+                                                ? Qt.rgba(Theme.accent.r, Theme.accent.g, Theme.accent.b, 0.20)
+                                                : (scaleMouse.containsMouse
+                                                    ? Qt.rgba(Theme.surface1.r, Theme.surface1.g, Theme.surface1.b, 0.50)
+                                                    : "transparent")
 
                                             Behavior on scale { Anim { kind: "spatialFast" } }
                                             Behavior on color { CAnim { kind: "effectsFast" } }
@@ -936,8 +939,8 @@ Flickable {
                                                 text: pageRoot.formatScale(scalePill.modelData)
                                                 font.family: Theme.fontFamily
                                                 font.pixelSize: Theme.fontSizeXs
-                                                font.weight: scalePill.isActive ? Font.DemiBold : Font.Normal
-                                                color: scalePill.isActive ? Theme.accent : Theme.text
+                                                font.weight: scalePill.isActive ? Font.DemiBold : Font.Medium
+                                                color: scalePill.isActive ? Theme.accent : (scaleMouse.containsMouse ? Theme.text : Theme.subtext1)
                                             }
 
                                             MouseArea {
@@ -1003,9 +1006,9 @@ Flickable {
                                     color: Theme.subtext1
                                 }
 
-                                Flow {
-                                    Layout.fillWidth: true
-                                    spacing: 6
+                                SegmentedTrack {
+                                    wrap: true
+                                    maxWidth: orientCol.width
 
                                     Repeater {
                                         model: pageRoot.rotationPresets
@@ -1016,16 +1019,17 @@ Flickable {
                                             readonly property bool isActive: pageRoot.targetMonitor
                                                 && pageRoot.targetMonitor.transform === rotPill.modelData.value
 
-                                            implicitWidth: rotLbl.implicitWidth + 18
-                                            implicitHeight: 28
-                                            radius: Theme.radiusPill
+                                            implicitWidth: rotLbl.implicitWidth + 16
+                                            implicitHeight: 26
+                                            radius: 7
+                                            border.width: 0
                                             opacity: DisplayService.modeApplying ? 0.6 : 1.0
                                             scale: rotMouse.pressed ? Theme.pressScale : 1.0
                                             color: rotPill.isActive
-                                                ? Qt.rgba(Theme.accent.r, Theme.accent.g, Theme.accent.b, 0.22)
-                                                : (rotMouse.containsMouse ? Theme.surfaceHover : Theme.surfaceElevated)
-                                            border.width: 0
-                                            border.color: rotPill.isActive ? Theme.accent : Theme.glassBorder
+                                                ? Qt.rgba(Theme.accent.r, Theme.accent.g, Theme.accent.b, 0.20)
+                                                : (rotMouse.containsMouse
+                                                    ? Qt.rgba(Theme.surface1.r, Theme.surface1.g, Theme.surface1.b, 0.50)
+                                                    : "transparent")
 
                                             Behavior on scale { Anim { kind: "spatialFast" } }
                                             Behavior on color { CAnim { kind: "effectsFast" } }
@@ -1036,8 +1040,8 @@ Flickable {
                                                 text: rotPill.modelData.label
                                                 font.family: Theme.fontFamilySans
                                                 font.pixelSize: Theme.fontSizeXs
-                                                font.weight: rotPill.isActive ? Font.DemiBold : Font.Normal
-                                                color: rotPill.isActive ? Theme.accent : Theme.text
+                                                font.weight: rotPill.isActive ? Font.DemiBold : Font.Medium
+                                                color: rotPill.isActive ? Theme.accent : (rotMouse.containsMouse ? Theme.text : Theme.subtext1)
                                             }
 
                                             MouseArea {
@@ -1072,9 +1076,9 @@ Flickable {
                                     color: Theme.subtext1
                                 }
 
-                                Flow {
-                                    Layout.fillWidth: true
-                                    spacing: 6
+                                SegmentedTrack {
+                                    wrap: true
+                                    maxWidth: orientCol.width
 
                                     Repeater {
                                         model: pageRoot.vrrPresets
@@ -1085,16 +1089,17 @@ Flickable {
                                             readonly property bool isActive: pageRoot.targetMonitor
                                                 && pageRoot.targetMonitor.vrr === vrrPill.modelData.value
 
-                                            implicitWidth: vrrLbl.implicitWidth + 18
-                                            implicitHeight: 28
-                                            radius: Theme.radiusPill
+                                            implicitWidth: vrrLbl.implicitWidth + 16
+                                            implicitHeight: 26
+                                            radius: 7
+                                            border.width: 0
                                             opacity: DisplayService.modeApplying ? 0.6 : 1.0
                                             scale: vrrMouse.pressed ? Theme.pressScale : 1.0
                                             color: vrrPill.isActive
-                                                ? Qt.rgba(Theme.accent.r, Theme.accent.g, Theme.accent.b, 0.22)
-                                                : (vrrMouse.containsMouse ? Theme.surfaceHover : Theme.surfaceElevated)
-                                            border.width: 0
-                                            border.color: vrrPill.isActive ? Theme.accent : Theme.glassBorder
+                                                ? Qt.rgba(Theme.accent.r, Theme.accent.g, Theme.accent.b, 0.20)
+                                                : (vrrMouse.containsMouse
+                                                    ? Qt.rgba(Theme.surface1.r, Theme.surface1.g, Theme.surface1.b, 0.50)
+                                                    : "transparent")
 
                                             Behavior on scale { Anim { kind: "spatialFast" } }
                                             Behavior on color { CAnim { kind: "effectsFast" } }

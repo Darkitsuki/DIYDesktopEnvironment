@@ -453,7 +453,7 @@ Flickable {
                 icon: "󰕾"
                 iconColor: Theme.accent
                 title: "Open Pavucontrol"
-                subtitle: "Full PulseAudio / PipeWire volume mixer and port routing"
+                helperText: "Full PulseAudio / PipeWire volume mixer and port routing"
                 clickable: true
                 onClicked: {
                     AudioService.openPavucontrol();

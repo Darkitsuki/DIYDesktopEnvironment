@@ -763,7 +763,7 @@ Flickable {
             PrefRow {
                 showDivider: true
                 title: "Repeat Rate"
-                subtitle: "Key repeats per second while held (input:repeat_rate)"
+                helperText: "Key repeats per second while held (input:repeat_rate)"
 
                 PrefStepper {
                     enabled: !pageRoot.writing
@@ -779,7 +779,7 @@ Flickable {
             PrefRow {
                 showDivider: true
                 title: "Repeat Delay"
-                subtitle: "Delay before held keys begin repeating (input:repeat_delay)"
+                helperText: "Delay before held keys begin repeating (input:repeat_delay)"
 
                 PrefStepper {
                     enabled: !pageRoot.writing
@@ -802,7 +802,7 @@ Flickable {
 
             PrefRow {
                 title: "Pointer Speed"
-                subtitle: "Global pointer sensitivity from -1.0 to 1.0 (input:sensitivity)"
+                helperText: "Global pointer sensitivity from -1.0 to 1.0 (input:sensitivity)"
 
                 PrefStepper {
                     enabled: !pageRoot.writing
@@ -819,11 +819,9 @@ Flickable {
                 showDivider: true
                 stackOnCompact: true
                 title: "Acceleration Profile"
-                subtitle: "libinput pointer acceleration curve (input:accel_profile)"
+                helperText: "libinput pointer acceleration curve (input:accel_profile)"
 
-                Row {
-                    spacing: 6
-
+                SegmentedTrack {
                     Repeater {
                         model: pageRoot.accelOptions
 
@@ -836,20 +834,20 @@ Flickable {
                                 return pageRoot.accelProfile === accelPill.modelData.id;
                             }
 
-                            implicitWidth: accelLbl.implicitWidth + 18
-                            implicitHeight: 28
-                            radius: Theme.radiusPill
+                            implicitWidth: accelLbl.implicitWidth + 16
+                            implicitHeight: 26
+                            radius: 7
+                            border.width: 0
                             opacity: pageRoot.writing ? 0.6 : 1.0
                             scale: accelMouse.pressed ? Theme.pressScale : 1.0
                             color: accelPill.selected
-                                ? Qt.rgba(Theme.accent.r, Theme.accent.g, Theme.accent.b, 0.18)
-                                : (accelMouse.containsMouse ? Theme.surfaceHover : Theme.surfaceElevated)
-                            border.width: 0
-                            border.color: accelPill.selected ? Theme.accent : Theme.glassBorder
+                                ? Qt.rgba(Theme.accent.r, Theme.accent.g, Theme.accent.b, 0.20)
+                                : (accelMouse.containsMouse
+                                    ? Qt.rgba(Theme.surface1.r, Theme.surface1.g, Theme.surface1.b, 0.50)
+                                    : "transparent")
 
                             Behavior on scale { Anim { kind: "spatialFast" } }
                             Behavior on color { CAnim { kind: "effectsFast" } }
-                            Behavior on border.color { CAnim { kind: "effectsFast" } }
 
                             Text {
                                 id: accelLbl
@@ -857,8 +855,8 @@ Flickable {
                                 text: accelPill.modelData.label
                                 font.family: Theme.fontFamilySans
                                 font.pixelSize: Theme.fontSizeSm
-                                font.weight: accelPill.selected ? Font.DemiBold : Font.Normal
-                                color: accelPill.selected ? Theme.accent : Theme.subtext1
+                                font.weight: accelPill.selected ? Font.DemiBold : Font.Medium
+                                color: accelPill.selected ? Theme.accent : (accelMouse.containsMouse ? Theme.text : Theme.subtext1)
                             }
 
                             MouseArea {
@@ -877,7 +875,7 @@ Flickable {
             PrefRow {
                 showDivider: true
                 title: "Natural Scroll"
-                subtitle: "Invert mouse wheel scroll direction (input:natural_scroll)"
+                helperText: "Invert mouse wheel scroll direction (input:natural_scroll)"
 
                 PrefSwitch {
                     busy: pageRoot.writing
@@ -904,7 +902,7 @@ Flickable {
 
             PrefRow {
                 title: "Natural Scroll"
-                subtitle: "Scroll content in the direction of finger movement (input:touchpad:natural_scroll)"
+                helperText: "Scroll content in the direction of finger movement (input:touchpad:natural_scroll)"
 
                 PrefSwitch {
                     busy: pageRoot.writing
@@ -916,7 +914,7 @@ Flickable {
             PrefRow {
                 showDivider: true
                 title: "Tap to Click"
-                subtitle: "Tap the touchpad surface to register clicks (input:touchpad:tap-to-click)"
+                helperText: "Tap the touchpad surface to register clicks (input:touchpad:tap-to-click)"
 
                 PrefSwitch {
                     busy: pageRoot.writing
@@ -928,7 +926,7 @@ Flickable {
             PrefRow {
                 showDivider: true
                 title: "Disable While Typing"
-                subtitle: "Ignore accidental touchpad input while typing (input:touchpad:disable_while_typing)"
+                helperText: "Ignore accidental touchpad input while typing (input:touchpad:disable_while_typing)"
 
                 PrefSwitch {
                     busy: pageRoot.writing
@@ -941,7 +939,7 @@ Flickable {
                 visible: pageRoot.hasTouchpadDevice
                 showDivider: true
                 title: "Pointer Speed"
-                subtitle: "Per-device touchpad sensitivity from -1.0 to 1.0"
+                helperText: "Per-device touchpad sensitivity from -1.0 to 1.0"
 
                 PrefStepper {
                     enabled: !pageRoot.writing
@@ -959,11 +957,9 @@ Flickable {
                 showDivider: true
                 stackOnCompact: true
                 title: "Acceleration Profile"
-                subtitle: "Per-device touchpad pointer acceleration curve"
+                helperText: "Per-device touchpad pointer acceleration curve"
 
-                Row {
-                    spacing: 6
-
+                SegmentedTrack {
                     Repeater {
                         model: pageRoot.touchpadAccelOptions
 
@@ -972,20 +968,20 @@ Flickable {
                             required property var modelData
                             readonly property bool selected: pageRoot.touchpadAccelProfile === tpAccelPill.modelData.id
 
-                            implicitWidth: tpAccelLbl.implicitWidth + 18
-                            implicitHeight: 28
-                            radius: Theme.radiusPill
+                            implicitWidth: tpAccelLbl.implicitWidth + 16
+                            implicitHeight: 26
+                            radius: 7
+                            border.width: 0
                             opacity: pageRoot.writing ? 0.6 : 1.0
                             scale: tpAccelMouse.pressed ? Theme.pressScale : 1.0
                             color: tpAccelPill.selected
-                                ? Qt.rgba(Theme.accent.r, Theme.accent.g, Theme.accent.b, 0.18)
-                                : (tpAccelMouse.containsMouse ? Theme.surfaceHover : Theme.surfaceElevated)
-                            border.width: 0
-                            border.color: tpAccelPill.selected ? Theme.accent : Theme.glassBorder
+                                ? Qt.rgba(Theme.accent.r, Theme.accent.g, Theme.accent.b, 0.20)
+                                : (tpAccelMouse.containsMouse
+                                    ? Qt.rgba(Theme.surface1.r, Theme.surface1.g, Theme.surface1.b, 0.50)
+                                    : "transparent")
 
                             Behavior on scale { Anim { kind: "spatialFast" } }
                             Behavior on color { CAnim { kind: "effectsFast" } }
-                            Behavior on border.color { CAnim { kind: "effectsFast" } }
 
                             Text {
                                 id: tpAccelLbl
@@ -993,8 +989,8 @@ Flickable {
                                 text: tpAccelPill.modelData.label
                                 font.family: Theme.fontFamilySans
                                 font.pixelSize: Theme.fontSizeSm
-                                font.weight: tpAccelPill.selected ? Font.DemiBold : Font.Normal
-                                color: tpAccelPill.selected ? Theme.accent : Theme.subtext1
+                                font.weight: tpAccelPill.selected ? Font.DemiBold : Font.Medium
+                                color: tpAccelPill.selected ? Theme.accent : (tpAccelMouse.containsMouse ? Theme.text : Theme.subtext1)
                             }
 
                             MouseArea {
@@ -1013,7 +1009,7 @@ Flickable {
             PrefRow {
                 showDivider: true
                 title: "Scroll Factor"
-                subtitle: "Touchpad scroll speed multiplier & scroll-sync scaling (input:touchpad:scroll_factor)"
+                helperText: "Touchpad scroll speed multiplier & scroll-sync scaling (input:touchpad:scroll_factor)"
 
                 PrefStepper {
                     enabled: !pageRoot.writing
@@ -1135,7 +1131,7 @@ Flickable {
                 icon: "󰒓"
                 iconColor: Theme.accent
                 title: "Edit Input in HyprMod"
-                subtitle: "Open HyprMod to save persistent input overrides across restarts"
+                helperText: "Open HyprMod to save persistent input overrides across restarts"
                 clickable: true
                 onClicked: {
                     ThemeHyprService.launchHyprmod();
@@ -1294,7 +1290,7 @@ Flickable {
                         icon: "󰟸"
                         iconColor: Theme.accent
                         title: "Base Touchpad Scroll Factor"
-                        subtitle: "Scales all scroll-sync rules proportionally (input:touchpad:scroll_factor)"
+                        helperText: "Scales all scroll-sync rules proportionally (input:touchpad:scroll_factor)"
 
                         PrefStepper {
                             enabled: !pageRoot.writing
@@ -1340,7 +1336,7 @@ Flickable {
                         icon: "󰒓"
                         iconColor: Theme.subtext1
                         title: "Persistence"
-                        subtitle: "Custom ratios are saved sparsely in overrides.json and re-applied atomically on login and Reload Hyprland."
+                        helperText: "Custom ratios are saved sparsely in overrides.json and re-applied atomically on login and Reload Hyprland."
                     }
                 }
             } // end Level-2 Right Column
