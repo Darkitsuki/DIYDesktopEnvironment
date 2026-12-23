@@ -801,40 +801,6 @@ Flickable {
                         subtitle: pageRoot.updatesSummarySubtitle()
 
                         Rectangle {
-                            visible: !pageRoot.updatesCheckedOnce || pageRoot.totalUpdates === 0
-                            implicitWidth: checkRowLbl.implicitWidth + 18
-                            implicitHeight: 28
-                            radius: Theme.radiusSm
-                            opacity: pageRoot.updatesChecking ? 0.6 : 1.0
-                            scale: checkRowMouse.pressed ? Theme.pressScale : 1.0
-                            color: checkRowMouse.containsMouse ? Theme.surfaceHover : Theme.surfaceElevated
-                            border.width: Theme.borderWidth
-                            border.color: checkRowMouse.containsMouse ? Theme.accent : Theme.glassBorder
-
-                            Behavior on scale { Anim { kind: "spatialFast" } }
-                            Behavior on color { CAnim { kind: "effectsFast" } }
-
-                            Text {
-                                id: checkRowLbl
-                                anchors.centerIn: parent
-                                text: pageRoot.updatesChecking ? "Checking..." : "Check Updates"
-                                font.family: Theme.fontFamilySans
-                                font.pixelSize: Theme.fontSizeXs
-                                font.weight: Font.Medium
-                                color: Theme.text
-                            }
-
-                            MouseArea {
-                                id: checkRowMouse
-                                anchors.fill: parent
-                                enabled: !pageRoot.updatesChecking
-                                hoverEnabled: true
-                                cursorShape: Qt.PointingHandCursor
-                                onClicked: pageRoot.checkUpdates()
-                            }
-                        }
-
-                        Rectangle {
                             visible: pageRoot.totalUpdates > 0 && pageRoot.terminalBin.length > 0
                             implicitWidth: upgLbl.implicitWidth + 18
                             implicitHeight: 28

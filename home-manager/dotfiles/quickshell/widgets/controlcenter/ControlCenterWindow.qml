@@ -176,7 +176,7 @@ Scope {
             icon: "󰁹",
             label: "Power & Thermal",
             pageFile: "PowerThermalPage.qml",
-            keywords: "power battery thermal cpu temp profile performance balanced saver fan boost cooling lock suspend logout reboot shutdown idle screen dim timeout hypridle",
+            keywords: "power battery thermal cpu temp profile performance balanced saver fan boost cooling lock suspend logout reboot shutdown idle screen dim dpms timeout hypridle",
             sections: [
                 {
                     label: "Battery Health & Power",
@@ -201,7 +201,9 @@ Scope {
                 {
                     label: "Screen Lock & Idle",
                     groupTitle: "Screen Lock & Idle",
-                    keywords: "hypridle idle lock dim timeout screen sleep daemon"
+                    subPage: "power-idle",
+                    subPageTitle: "Screen Lock & Idle",
+                    keywords: "idle lock hypridle suspend dpms screen lock timeout dim sleep daemon"
                 },
                 {
                     label: "Session Actions",
@@ -251,7 +253,7 @@ Scope {
             icon: "󰋊",
             label: "Storage",
             pageFile: "StoragePage.qml",
-            keywords: "storage disk drive mount unmount eject usb sd card nvme partition space usage lsblk cleanup cache",
+            keywords: "storage disk drive mount unmount eject usb sd card nvme partition space usage lsblk cleanup clean cache pacman yay aur trash journal thumbnails",
             sections: [
                 {
                     label: "Mounted Volumes",
@@ -264,9 +266,11 @@ Scope {
                     keywords: "usb sd card removable external drive mount unmount eject udisks"
                 },
                 {
-                    label: "Quick Cleanup",
-                    groupTitle: "Quick Cleanup",
-                    keywords: "cleanup storage sense cache thumbnails trash aur yay paru pacman paccache journal vacuum logs"
+                    label: "Storage Cleanup",
+                    groupTitle: "Storage Cleanup",
+                    subPage: "storage-cleanup",
+                    subPageTitle: "Storage Cleanup",
+                    keywords: "cleanup clean cache pacman yay paru aur trash journal thumbnails paccache vacuum logs storage sense"
                 },
                 {
                     label: "Physical Disks",

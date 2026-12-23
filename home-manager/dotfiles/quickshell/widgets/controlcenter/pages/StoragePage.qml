@@ -13,6 +13,12 @@ Flickable {
 
     required property var closeWindow
 
+    // 2-level navigation properties (wired dynamically by ControlCenterWindow)
+    property string activeSubPage: ""
+    property var activeSubPageContext: ({})
+    property var openSubPage: null
+    property var closeSubPage: null
+
     property bool loading: false
     property string loadError: ""
     property string actionError: ""
@@ -28,6 +34,9 @@ Flickable {
 
     // Quick Cleanup (Storage Sense — strictly on-demand, zero background polling)
     property bool cleanupScanning: false
+    property bool cleanupScannedOnce: false
+    property real lastCleanupBytes: 0
+    property string lastJournalSize: ""
     property string armedCleanupId: ""
     property string busyCleanupId: ""
     property string _activeCleanupId: ""
@@ -35,6 +44,15 @@ Flickable {
     property bool hasPkexec: false
     property bool hasJournalctl: false
     property var cleanupItems: []
+
+    // Hoisted Process + StdioCollector sync state for cleanup scan/exec
+    property string _cleanupScanBuf: ""
+    property bool _cleanupScanStreamDone: false
+    property bool _cleanupScanExited: false
+    property string _cleanupExecErrBuf: ""
+    property bool _cleanupExecStreamDone: false
+    property bool _cleanupExecExited: false
+    property int _cleanupExecExitCode: -1
 
     readonly property bool isTwoCol: pageRoot.width >= 940
     readonly property int sidePad: pageRoot.width < 680 ? 16 : (pageRoot.width >= 1060 ? 32 : 24)
@@ -48,7 +66,27 @@ Flickable {
         udisksProbe.running = true;
         xdgOpenProbe.running = true;
         pageRoot.refreshStorage();
-        pageRoot.scanCleanup();
+    }
+
+    onActiveSubPageChanged: {
+        if (pageRoot.activeSubPage !== "storage-cleanup")
+            pageRoot.cancelCleanup();
+    }
+
+    function openCleanupSubPage(): void {
+        if (typeof pageRoot.openSubPage === "function")
+            pageRoot.openSubPage("storage-cleanup", "Storage Cleanup", {});
+    }
+
+    function cleanupSummarySubtitle(): string {
+        if (pageRoot.cleanupScanning)
+            return "Scanning caches and logs...";
+        if (!pageRoot.cleanupScannedOnce)
+            return "Scan & clean caches on demand";
+        const base = "Last scan: " + pageRoot.formatBytes(pageRoot.lastCleanupBytes) + " in caches";
+        return pageRoot.lastJournalSize.length > 0
+            ? (base + " · Journal " + pageRoot.lastJournalSize)
+            : base;
     }
 
     function refreshStorage(): void {
@@ -391,7 +429,22 @@ Flickable {
         if (cleanupScanProc.running)
             return;
         pageRoot.cleanupScanning = true;
+        pageRoot._cleanupScanBuf = "";
+        pageRoot._cleanupScanStreamDone = false;
+        pageRoot._cleanupScanExited = false;
         cleanupScanProc.running = true;
+    }
+
+    function _maybeFinishCleanupScan(): void {
+        if (!pageRoot._cleanupScanStreamDone || !pageRoot._cleanupScanExited)
+            return;
+        const buf = pageRoot._cleanupScanBuf;
+        pageRoot._cleanupScanBuf = "";
+        pageRoot._cleanupScanStreamDone = false;
+        pageRoot._cleanupScanExited = false;
+        pageRoot.cleanupScanning = false;
+        pageRoot.parseCleanupScan(buf);
+        pageRoot.cleanupScannedOnce = true;
     }
 
     function armCleanup(itemId): void {
@@ -451,7 +504,9 @@ Flickable {
         pageRoot.hasPaccache = hasPac;
         pageRoot.hasPkexec = hasPk;
         pageRoot.hasJournalctl = hasJ;
+        pageRoot.lastCleanupBytes = thumbBytes + trashBytes + yayBytes + paruBytes + pacmanBytes;
 
+        let journalSizeStr = "";
         const items = [];
         items.push({
             id: "thumbnails",
@@ -515,6 +570,7 @@ Flickable {
         if (hasJ) {
             const jMatch = journalRaw.match(/take up\s+([0-9.]+\s*[KMGTP]?i?B?)/i);
             const jSize = (jMatch && jMatch[1]) ? jMatch[1].trim() : "Unknown";
+            journalSizeStr = (jMatch && jMatch[1]) ? jMatch[1].trim() : "";
             items.push({
                 id: "journal",
                 icon: "󱂅",
@@ -529,6 +585,7 @@ Flickable {
             });
         }
 
+        pageRoot.lastJournalSize = journalSizeStr;
         pageRoot.cleanupItems = items;
     }
 
@@ -575,8 +632,39 @@ Flickable {
 
         pageRoot.busyCleanupId = itemId;
         pageRoot._activeCleanupId = itemId;
+        pageRoot._cleanupExecErrBuf = "";
+        pageRoot._cleanupExecStreamDone = false;
+        pageRoot._cleanupExecExited = false;
+        pageRoot._cleanupExecExitCode = -1;
         cleanupExecProc.command = cmd;
         cleanupExecProc.running = true;
+    }
+
+    function _maybeFinishCleanupExec(): void {
+        if (!pageRoot._cleanupExecStreamDone || !pageRoot._cleanupExecExited)
+            return;
+        const doneId = pageRoot._activeCleanupId;
+        const errText = (pageRoot._cleanupExecErrBuf || "").trim();
+        const exitCode = pageRoot._cleanupExecExitCode;
+        pageRoot._cleanupExecErrBuf = "";
+        pageRoot._cleanupExecStreamDone = false;
+        pageRoot._cleanupExecExited = false;
+        pageRoot._cleanupExecExitCode = -1;
+        pageRoot.busyCleanupId = "";
+        pageRoot._activeCleanupId = "";
+
+        if (exitCode !== 0) {
+            if ((doneId === "pacman" || doneId === "journal") && (exitCode === 126 || exitCode === 127)) {
+                pageRoot.actionError = "Cleanup authorization cancelled for " + doneId + ".";
+            } else {
+                const detail = errText.length > 0 ? errText.split("\n")[0] : ("exit code " + exitCode);
+                pageRoot.actionError = "Cleanup failed (" + doneId + "): " + detail;
+            }
+        } else {
+            pageRoot.actionError = "";
+        }
+        pageRoot.scanCleanup();
+        pageRoot.refreshStorage();
     }
 
     Timer {
@@ -777,34 +865,32 @@ Flickable {
         ]
         stdout: StdioCollector {
             id: cleanupScanOut
-            onStreamFinished: pageRoot.parseCleanupScan(cleanupScanOut.text)
+            onStreamFinished: {
+                pageRoot._cleanupScanBuf = cleanupScanOut.text;
+                pageRoot._cleanupScanStreamDone = true;
+                pageRoot._maybeFinishCleanupScan();
+            }
         }
-        onExited: pageRoot.cleanupScanning = false
+        onExited: {
+            pageRoot._cleanupScanExited = true;
+            pageRoot._maybeFinishCleanupScan();
+        }
     }
 
     Process {
         id: cleanupExecProc
         stderr: StdioCollector {
             id: cleanupExecErr
+            onStreamFinished: {
+                pageRoot._cleanupExecErrBuf = cleanupExecErr.text;
+                pageRoot._cleanupExecStreamDone = true;
+                pageRoot._maybeFinishCleanupExec();
+            }
         }
         onExited: function(exitCode) {
-            const doneId = pageRoot._activeCleanupId;
-            const errText = (cleanupExecErr.text || "").trim();
-            pageRoot.busyCleanupId = "";
-            pageRoot._activeCleanupId = "";
-
-            if (exitCode !== 0) {
-                if ((doneId === "pacman" || doneId === "journal") && (exitCode === 126 || exitCode === 127)) {
-                    pageRoot.actionError = "Cleanup authorization cancelled for " + doneId + ".";
-                } else {
-                    const detail = errText.length > 0 ? errText.split("\n")[0] : ("exit code " + exitCode);
-                    pageRoot.actionError = "Cleanup failed (" + doneId + "): " + detail;
-                }
-            } else {
-                pageRoot.actionError = "";
-            }
-            pageRoot.scanCleanup();
-            pageRoot.refreshStorage();
+            pageRoot._cleanupExecExitCode = exitCode;
+            pageRoot._cleanupExecExited = true;
+            pageRoot._maybeFinishCleanupExec();
         }
     }
 
@@ -817,9 +903,10 @@ Flickable {
         spacing: 20
 
         // ---------------------------------------------------------------------
-        // Compact Summary Header + Refresh
+        // Compact Summary Header + Refresh (Level 1 Only)
         // ---------------------------------------------------------------------
         RowLayout {
+            visible: pageRoot.activeSubPage === ""
             Layout.fillWidth: true
             spacing: Theme.spaceSm
 
@@ -925,7 +1012,11 @@ Flickable {
             }
         }
 
+        // =====================================================================
+        // LEVEL 1: Storage Overview
+        // =====================================================================
         GridLayout {
+            visible: pageRoot.activeSubPage === ""
             Layout.fillWidth: true
             columns: pageRoot.isTwoCol ? 2 : 1
             columnSpacing: 24
@@ -1054,7 +1145,7 @@ Flickable {
         }
             } // end Left Column
 
-            // Right Column: Quick Cleanup & Physical Disks
+            // Right Column: Storage Cleanup Navigation Summary & Physical Disks
             ColumnLayout {
                 Layout.fillWidth: true
                 Layout.preferredWidth: 1
@@ -1062,142 +1153,38 @@ Flickable {
                 spacing: 20
 
         // ---------------------------------------------------------------------
-        // 3. Quick Cleanup (Storage Sense)
+        // 3. Storage Cleanup (Level-2 Navigation Summary Row)
         // ---------------------------------------------------------------------
         PrefGroup {
-            title: "Quick Cleanup"
-            description: "On-demand cache and log cleanup with 2-step confirmation (no background polling)."
-
-            headerAction: [
-                Rectangle {
-                    implicitWidth: scanLbl.implicitWidth + 18
-                    implicitHeight: 26
-                    radius: 8
-                    opacity: pageRoot.cleanupScanning ? 0.6 : 1.0
-                    scale: scanMouse.pressed ? Theme.pressScale : 1.0
-                    color: scanMouse.containsMouse ? Theme.surfaceHover : Theme.surfaceElevated
-                    border.width: Theme.borderWidth
-                    border.color: scanMouse.containsMouse ? Theme.accent : Theme.glassBorder
-
-                    Behavior on scale { Anim { kind: "spatialFast" } }
-                    Behavior on color { CAnim { kind: "effectsFast" } }
-                    Behavior on border.color { CAnim { kind: "effectsFast" } }
-
-                    Text {
-                        id: scanLbl
-                        anchors.centerIn: parent
-                        text: pageRoot.cleanupScanning ? "Scanning..." : "󰑐 Scan"
-                        font.family: Theme.fontFamily
-                        font.pixelSize: Theme.fontSizeXs
-                        color: Theme.subtext1
-                    }
-
-                    MouseArea {
-                        id: scanMouse
-                        anchors.fill: parent
-                        enabled: !pageRoot.cleanupScanning && !cleanupExecProc.running
-                        hoverEnabled: true
-                        cursorShape: Qt.PointingHandCursor
-                        onClicked: pageRoot.scanCleanup()
-                    }
-                }
-            ]
+            title: "Cleanup & Caches"
+            description: "Inspect and reclaim space from user caches, Trash, package cache, and journal."
 
             PrefRow {
-                visible: pageRoot.cleanupScanning && pageRoot.cleanupItems.length === 0
+                clickable: true
+                showChevron: true
                 icon: "󰃢"
-                iconColor: Theme.subtext0
-                title: "Measuring cache and log directories..."
-                titleColor: Theme.subtext0
-            }
+                iconColor: Theme.accent
+                title: "Storage Cleanup"
+                subtitle: pageRoot.cleanupSummarySubtitle()
+                onClicked: pageRoot.openCleanupSubPage()
 
-            Repeater {
-                model: pageRoot.cleanupItems
-
-                delegate: PrefRow {
-                    id: cleanRow
-                    required property var modelData
-                    required property int index
-                    readonly property bool isArmed: pageRoot.armedCleanupId === cleanRow.modelData.id
-                    readonly property bool isBusy: pageRoot.busyCleanupId === cleanRow.modelData.id
-
-                    showDivider: cleanRow.index > 0
-                    stackOnCompact: true
-                    icon: cleanRow.modelData.icon
-                    iconColor: cleanRow.isArmed ? Theme.red : Theme.accent
-                    title: cleanRow.modelData.title
-                    subtitle: cleanRow.isArmed
-                        ? "Click Confirm within 5 seconds to clean"
-                        : cleanRow.modelData.subtitle
-
-                    Rectangle {
-                        implicitWidth: szLbl.implicitWidth + 14
-                        implicitHeight: 22
-                        radius: Theme.radiusPill
-                        color: Theme.surfaceElevated
-                        border.width: Theme.borderWidth
-                        border.color: Theme.glassBorder
-
-                        Text {
-                            id: szLbl
-                            anchors.centerIn: parent
-                            text: cleanRow.modelData.sizeText
-                            font.family: Theme.fontFamily
-                            font.pixelSize: Theme.fontSizeXs
-                            font.weight: Font.DemiBold
-                            color: Theme.subtext1
-                        }
-                    }
+                Rectangle {
+                    visible: pageRoot.cleanupScannedOnce
+                    implicitWidth: cleanupBadgeLbl.implicitWidth + 14
+                    implicitHeight: 22
+                    radius: Theme.radiusPill
+                    color: Qt.rgba(Theme.accent.r, Theme.accent.g, Theme.accent.b, 0.14)
+                    border.width: Theme.borderWidth
+                    border.color: Qt.rgba(Theme.accent.r, Theme.accent.g, Theme.accent.b, 0.45)
 
                     Text {
-                        visible: cleanRow.modelData.readOnly
-                        text: "Read-only"
-                        font.family: Theme.fontFamilySans
+                        id: cleanupBadgeLbl
+                        anchors.centerIn: parent
+                        text: pageRoot.formatBytes(pageRoot.lastCleanupBytes)
+                        font.family: Theme.fontFamily
                         font.pixelSize: Theme.fontSizeXs
-                        color: Theme.subtext0
-                    }
-
-                    ActionButton {
-                        visible: cleanRow.modelData.canClean && !cleanRow.isArmed
-                        text: cleanRow.isBusy ? "Cleaning..." : cleanRow.modelData.actionLabel
-                        danger: true
-                        activeEnabled: !cleanRow.isBusy && !cleanupExecProc.running && !pageRoot.cleanupScanning
-                        onClicked: pageRoot.armCleanup(cleanRow.modelData.id)
-                    }
-
-                    Rectangle {
-                        visible: cleanRow.isArmed
-                        implicitWidth: confirmCleanLbl.implicitWidth + 16
-                        implicitHeight: 26
-                        radius: Theme.radiusSm
-                        scale: confirmCleanMouse.pressed ? Theme.pressScale : 1.0
-                        color: Theme.red
-
-                        Behavior on scale { Anim { kind: "spatialFast" } }
-
-                        Text {
-                            id: confirmCleanLbl
-                            anchors.centerIn: parent
-                            text: "Confirm"
-                            font.family: Theme.fontFamilySans
-                            font.pixelSize: Theme.fontSizeXs
-                            font.weight: Font.DemiBold
-                            color: Theme.accentForeground
-                        }
-
-                        MouseArea {
-                            id: confirmCleanMouse
-                            anchors.fill: parent
-                            hoverEnabled: true
-                            cursorShape: Qt.PointingHandCursor
-                            onClicked: pageRoot.executeCleanup(cleanRow.modelData.id)
-                        }
-                    }
-
-                    ActionButton {
-                        visible: cleanRow.isArmed
-                        text: "Cancel"
-                        onClicked: pageRoot.cancelCleanup()
+                        font.weight: Font.DemiBold
+                        color: Theme.accent
                     }
                 }
             }
@@ -1255,6 +1242,231 @@ Flickable {
             }
         }
             } // end Right Column
-        } // end Adaptive GridLayout
+        } // end Level 1 Adaptive GridLayout
+
+        // =====================================================================
+        // LEVEL 2: Storage Cleanup ("storage-cleanup")
+        // =====================================================================
+        GridLayout {
+            visible: pageRoot.activeSubPage === "storage-cleanup"
+            Layout.fillWidth: true
+            columns: pageRoot.isTwoCol ? 2 : 1
+            columnSpacing: 24
+            rowSpacing: 20
+
+            // Left Column: On-Demand Cache & Log Cleanup Controls
+            ColumnLayout {
+                Layout.fillWidth: true
+                Layout.preferredWidth: 1
+                Layout.alignment: Qt.AlignTop
+                spacing: 20
+
+                PrefGroup {
+                    title: "Storage Cleanup"
+                    description: "On-demand cache and log cleanup with 2-step 5-second confirmation (zero background polling)."
+
+                    headerAction: [
+                        Rectangle {
+                            implicitWidth: scanLbl.implicitWidth + 18
+                            implicitHeight: 26
+                            radius: 8
+                            opacity: pageRoot.cleanupScanning ? 0.6 : 1.0
+                            scale: scanMouse.pressed ? Theme.pressScale : 1.0
+                            color: scanMouse.containsMouse ? Theme.surfaceHover : Theme.surfaceElevated
+                            border.width: Theme.borderWidth
+                            border.color: scanMouse.containsMouse ? Theme.accent : Theme.glassBorder
+
+                            Behavior on scale { Anim { kind: "spatialFast" } }
+                            Behavior on color { CAnim { kind: "effectsFast" } }
+                            Behavior on border.color { CAnim { kind: "effectsFast" } }
+
+                            Text {
+                                id: scanLbl
+                                anchors.centerIn: parent
+                                text: pageRoot.cleanupScanning ? "Scanning..." : "󰑐 Scan"
+                                font.family: Theme.fontFamily
+                                font.pixelSize: Theme.fontSizeXs
+                                color: Theme.subtext1
+                            }
+
+                            MouseArea {
+                                id: scanMouse
+                                anchors.fill: parent
+                                enabled: !pageRoot.cleanupScanning && !cleanupExecProc.running
+                                hoverEnabled: true
+                                cursorShape: Qt.PointingHandCursor
+                                onClicked: pageRoot.scanCleanup()
+                            }
+                        }
+                    ]
+
+                    PrefRow {
+                        visible: !pageRoot.cleanupScannedOnce && !pageRoot.cleanupScanning
+                        icon: "󰃢"
+                        iconColor: Theme.accent
+                        title: "Ready to scan"
+                        subtitle: "Strictly on-demand · Click Scan above to measure Thumbnails, Trash, AUR, Pacman cache, and Systemd Journal."
+                    }
+
+                    PrefRow {
+                        visible: pageRoot.cleanupScanning && pageRoot.cleanupItems.length === 0
+                        icon: "󰃢"
+                        iconColor: Theme.subtext0
+                        title: "Measuring cache and log directories..."
+                        titleColor: Theme.subtext0
+                    }
+
+                    Repeater {
+                        model: pageRoot.cleanupItems
+
+                        delegate: PrefRow {
+                            id: cleanRow
+                            required property var modelData
+                            required property int index
+                            readonly property bool isArmed: pageRoot.armedCleanupId === cleanRow.modelData.id
+                            readonly property bool isBusy: pageRoot.busyCleanupId === cleanRow.modelData.id
+
+                            showDivider: cleanRow.index > 0
+                            stackOnCompact: true
+                            icon: cleanRow.modelData.icon
+                            iconColor: cleanRow.isArmed ? Theme.red : Theme.accent
+                            title: cleanRow.modelData.title
+                            subtitle: cleanRow.isArmed
+                                ? "Click Confirm within 5 seconds to clean"
+                                : cleanRow.modelData.subtitle
+
+                            Rectangle {
+                                implicitWidth: szLbl.implicitWidth + 14
+                                implicitHeight: 22
+                                radius: Theme.radiusPill
+                                color: Theme.surfaceElevated
+                                border.width: Theme.borderWidth
+                                border.color: Theme.glassBorder
+
+                                Text {
+                                    id: szLbl
+                                    anchors.centerIn: parent
+                                    text: cleanRow.modelData.sizeText
+                                    font.family: Theme.fontFamily
+                                    font.pixelSize: Theme.fontSizeXs
+                                    font.weight: Font.DemiBold
+                                    color: Theme.subtext1
+                                }
+                            }
+
+                            Text {
+                                visible: cleanRow.modelData.readOnly
+                                text: "Read-only"
+                                font.family: Theme.fontFamilySans
+                                font.pixelSize: Theme.fontSizeXs
+                                color: Theme.subtext0
+                            }
+
+                            ActionButton {
+                                visible: cleanRow.modelData.canClean && !cleanRow.isArmed
+                                text: cleanRow.isBusy ? "Cleaning..." : cleanRow.modelData.actionLabel
+                                danger: true
+                                activeEnabled: !cleanRow.isBusy && !cleanupExecProc.running && !pageRoot.cleanupScanning
+                                onClicked: pageRoot.armCleanup(cleanRow.modelData.id)
+                            }
+
+                            Rectangle {
+                                visible: cleanRow.isArmed
+                                implicitWidth: confirmCleanLbl.implicitWidth + 16
+                                implicitHeight: 26
+                                radius: Theme.radiusSm
+                                scale: confirmCleanMouse.pressed ? Theme.pressScale : 1.0
+                                color: Theme.red
+
+                                Behavior on scale { Anim { kind: "spatialFast" } }
+
+                                Text {
+                                    id: confirmCleanLbl
+                                    anchors.centerIn: parent
+                                    text: "Confirm"
+                                    font.family: Theme.fontFamilySans
+                                    font.pixelSize: Theme.fontSizeXs
+                                    font.weight: Font.DemiBold
+                                    color: Theme.accentForeground
+                                }
+
+                                MouseArea {
+                                    id: confirmCleanMouse
+                                    anchors.fill: parent
+                                    hoverEnabled: true
+                                    cursorShape: Qt.PointingHandCursor
+                                    onClicked: pageRoot.executeCleanup(cleanRow.modelData.id)
+                                }
+                            }
+
+                            ActionButton {
+                                visible: cleanRow.isArmed
+                                text: "Cancel"
+                                onClicked: pageRoot.cancelCleanup()
+                            }
+                        }
+                    }
+                }
+            } // end Level-2 Left Column
+
+            // Right Column: Cleanup Summary & Safety Info
+            ColumnLayout {
+                Layout.fillWidth: true
+                Layout.preferredWidth: 1
+                Layout.alignment: Qt.AlignTop
+                spacing: 20
+
+                PrefGroup {
+                    title: "Scan Summary & Safety"
+                    description: "Overview of last measured caches and confirmation safeguards."
+
+                    PrefRow {
+                        icon: "󰋊"
+                        iconColor: pageRoot.cleanupScannedOnce ? Theme.accent : Theme.subtext1
+                        title: "Measured Cache Footprint"
+                        subtitle: pageRoot.cleanupScanning
+                            ? "Scanning user and package cache directories..."
+                            : (pageRoot.cleanupScannedOnce
+                                ? "Total across Thumbnails, Trash, AUR, and Pacman cache"
+                                : "Not scanned yet · Run Scan to measure reclaimable space")
+
+                        Text {
+                            text: pageRoot.cleanupScannedOnce
+                                ? pageRoot.formatBytes(pageRoot.lastCleanupBytes)
+                                : "—"
+                            font.family: Theme.fontFamily
+                            font.pixelSize: Theme.fontSizeMd
+                            font.weight: Font.DemiBold
+                            color: pageRoot.cleanupScannedOnce ? Theme.accent : Theme.subtext0
+                        }
+                    }
+
+                    PrefRow {
+                        visible: pageRoot.cleanupScannedOnce && pageRoot.lastJournalSize.length > 0
+                        showDivider: true
+                        icon: "󱂅"
+                        iconColor: Theme.subtext1
+                        title: "Systemd Journal Size"
+                        subtitle: "Vacuum retains the most recent 200M of system logs"
+
+                        Text {
+                            text: pageRoot.lastJournalSize
+                            font.family: Theme.fontFamily
+                            font.pixelSize: Theme.fontSizeSm
+                            font.weight: Font.DemiBold
+                            color: Theme.text
+                        }
+                    }
+
+                    PrefRow {
+                        showDivider: true
+                        icon: "󰒃"
+                        iconColor: Theme.subtext1
+                        title: "2-Step Confirmation"
+                        subtitle: "Every cleanup target arms a 5-second confirmation prompt. Pacman cache and journal actions prompt via pkexec."
+                    }
+                }
+            } // end Level-2 Right Column
+        } // end Level-2 GridLayout
     }
 }
