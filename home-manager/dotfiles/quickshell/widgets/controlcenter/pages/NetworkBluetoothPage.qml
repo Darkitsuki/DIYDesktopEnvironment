@@ -56,6 +56,17 @@ Flickable {
     property string armedForgetWifi: ""
     property string armedRemoveBt: ""
 
+    // Level-2 Bluetooth Adapter Settings state
+    property string btAliasDraft: ""
+    property bool btAliasDirty: false
+    property string btAliasValidationError: ""
+    readonly property var btTimeoutPresets: [
+        { sec: 120, label: "2m" },
+        { sec: 180, label: "3m" },
+        { sec: 300, label: "5m" },
+        { sec: 0, label: "Always" }
+    ]
+
     // Copy capability & feedback
     property bool hasWlCopy: false
     property bool ipCopied: false
@@ -125,6 +136,8 @@ Flickable {
             pageRoot.syncIpv4FromDetails();
         } else if (pageRoot.activeSubPage === "hotspot-config") {
             pageRoot.enterHotspotConfig();
+        } else if (pageRoot.activeSubPage === "bluetooth-advanced") {
+            pageRoot.enterBluetoothAdvanced();
         }
     }
 
@@ -149,6 +162,10 @@ Flickable {
             pageRoot.hsSavedNotice = "";
             NetworkService.hotspotError = "";
         }
+        if (pageRoot.activeSubPage !== "bluetooth-advanced") {
+            pageRoot.btAliasDirty = false;
+            pageRoot.btAliasValidationError = "";
+        }
 
         if (pageRoot.activeSubPage === "wifi-details") {
             NetworkService.refreshActiveWifiDetails();
@@ -159,7 +176,7 @@ Flickable {
         } else if (pageRoot.activeSubPage === "hotspot-config") {
             pageRoot.enterHotspotConfig();
         } else if (pageRoot.activeSubPage === "bluetooth-advanced") {
-            NetworkService.refreshBluetooth();
+            pageRoot.enterBluetoothAdvanced();
         }
     }
 
@@ -187,6 +204,46 @@ Flickable {
                 : "Configuration saved";
             hsSavedTimer.restart();
         }
+        function onBtAliasChanged() {
+            if (!pageRoot.btAliasDirty)
+                pageRoot.btAliasDraft = NetworkService.btAlias;
+        }
+    }
+
+    function enterBluetoothAdvanced(): void {
+        pageRoot.btAliasDirty = false;
+        pageRoot.btAliasValidationError = "";
+        pageRoot.btAliasDraft = NetworkService.btAlias;
+        NetworkService.refreshBluetooth();
+        NetworkService.refreshBtAudioCards();
+    }
+
+    function formatBtTimeoutLabel(sec): string {
+        const s = Math.max(0, Math.round(Number(sec) || 0));
+        if (s === 0)
+            return "Always visible (no timeout)";
+        const mins = Math.floor(s / 60);
+        const rem = s % 60;
+        if (mins === 0)
+            return s + " seconds";
+        if (rem === 0)
+            return mins + (mins === 1 ? " minute" : " minutes");
+        return mins + "m " + rem + "s";
+    }
+
+    function applyBluetoothAlias(): void {
+        const clean = pageRoot.btAliasDraft.trim();
+        if (clean.length < 1 || clean.length > 64) {
+            pageRoot.btAliasValidationError = "Adapter alias must be 1–64 characters.";
+            return;
+        }
+        if (/[\x00-\x1F\x7F]/.test(clean)) {
+            pageRoot.btAliasValidationError = "Adapter alias cannot contain control characters.";
+            return;
+        }
+        pageRoot.btAliasValidationError = "";
+        pageRoot.btAliasDirty = false;
+        NetworkService.setBluetoothAlias(clean);
     }
 
     function openSub(subId, subTitle, ctx): void {
@@ -706,6 +763,250 @@ Flickable {
             armed: btRow.isRemoveArmed
             activeEnabled: !NetworkService.btBusy
             onClicked: pageRoot.armOrRemoveBt(btRow.devData.mac)
+        }
+    }
+
+    component BtAdvancedDeviceItem: ColumnLayout {
+        id: btAdvItem
+        required property var devData
+        required property int itemIndex
+        readonly property bool isRemoveArmed: pageRoot.armedRemoveBt === btAdvItem.devData.mac
+        readonly property bool showManageStrip: Boolean(btAdvItem.devData.paired || btAdvItem.devData.connected || btAdvItem.devData.blocked)
+        readonly property var audioCard: btAdvItem.devData.connected
+            ? NetworkService.btAudioCardForMac(btAdvItem.devData.mac)
+            : null
+        readonly property var audioProfiles: (btAdvItem.audioCard
+            && btAdvItem.audioCard.profiles
+            && typeof btAdvItem.audioCard.profiles.length === "number")
+            ? btAdvItem.audioCard.profiles
+            : []
+
+        Layout.fillWidth: true
+        spacing: 0
+
+        PrefRow {
+            showDivider: btAdvItem.itemIndex > 0
+            highlighted: btAdvItem.devData.connected
+            stackOnCompact: true
+            icon: btAdvItem.devData.blocked ? "󰂭" : (btAdvItem.devData.connected ? "󰂱" : "󰂯")
+            iconColor: btAdvItem.devData.blocked
+                ? Theme.red
+                : (btAdvItem.devData.connected ? Theme.accent : Theme.subtext1)
+            title: btAdvItem.devData.name
+            subtitle: btAdvItem.isRemoveArmed
+                ? "Click Confirm within 4s to remove this device"
+                : ((btAdvItem.devData.connected ? "Connected" : (btAdvItem.devData.paired ? "Paired" : "Discovered")) +
+                    (btAdvItem.devData.trusted ? " · Trusted" : "") +
+                    (btAdvItem.devData.blocked ? " · Blocked" : "") +
+                    " · " + btAdvItem.devData.mac)
+
+            Rectangle {
+                visible: btAdvItem.devData.battery >= 0
+                implicitWidth: advBatLbl.implicitWidth + 12
+                implicitHeight: 22
+                radius: Theme.radiusPill
+                color: btAdvItem.devData.battery <= 20
+                    ? Qt.rgba(Theme.red.r, Theme.red.g, Theme.red.b, 0.16)
+                    : Qt.rgba(Theme.green.r, Theme.green.g, Theme.green.b, 0.14)
+                border.width: Theme.borderWidth
+                border.color: btAdvItem.devData.battery <= 20
+                    ? Qt.rgba(Theme.red.r, Theme.red.g, Theme.red.b, 0.5)
+                    : Qt.rgba(Theme.green.r, Theme.green.g, Theme.green.b, 0.45)
+
+                Text {
+                    id: advBatLbl
+                    anchors.centerIn: parent
+                    text: "󰥉 " + btAdvItem.devData.battery + "%"
+                    font.family: Theme.fontFamily
+                    font.pixelSize: Theme.fontSizeXs
+                    font.weight: Font.DemiBold
+                    color: btAdvItem.devData.battery <= 20 ? Theme.red : Theme.green
+                }
+            }
+
+            Rectangle {
+                visible: btAdvItem.devData.blocked
+                implicitWidth: advBlkBadgeLbl.implicitWidth + 12
+                implicitHeight: 22
+                radius: Theme.radiusPill
+                color: Qt.rgba(Theme.red.r, Theme.red.g, Theme.red.b, 0.16)
+                border.width: Theme.borderWidth
+                border.color: Qt.rgba(Theme.red.r, Theme.red.g, Theme.red.b, 0.45)
+
+                Text {
+                    id: advBlkBadgeLbl
+                    anchors.centerIn: parent
+                    text: "Blocked"
+                    font.family: Theme.fontFamilySans
+                    font.pixelSize: Theme.fontSizeXs
+                    font.weight: Font.DemiBold
+                    color: Theme.red
+                }
+            }
+
+            Rectangle {
+                visible: btAdvItem.devData.trusted && !btAdvItem.devData.blocked
+                implicitWidth: advTrustBadgeLbl.implicitWidth + 12
+                implicitHeight: 22
+                radius: Theme.radiusPill
+                color: Qt.rgba(Theme.accent.r, Theme.accent.g, Theme.accent.b, 0.14)
+                border.width: Theme.borderWidth
+                border.color: Qt.rgba(Theme.accent.r, Theme.accent.g, Theme.accent.b, 0.45)
+
+                Text {
+                    id: advTrustBadgeLbl
+                    anchors.centerIn: parent
+                    text: "Trusted"
+                    font.family: Theme.fontFamilySans
+                    font.pixelSize: Theme.fontSizeXs
+                    font.weight: Font.DemiBold
+                    color: Theme.accent
+                }
+            }
+
+            Rectangle {
+                visible: !btAdvItem.devData.blocked || btAdvItem.devData.connected
+                implicitWidth: advActLbl.implicitWidth + 20
+                implicitHeight: 28
+                radius: 8
+                opacity: NetworkService.btBusy ? 0.6 : 1.0
+                scale: advActMouse.pressed ? Theme.pressScale : 1.0
+                color: btAdvItem.devData.connected
+                    ? Theme.surfaceElevated
+                    : (advActMouse.containsMouse ? Theme.accentActive : Theme.accent)
+                border.width: btAdvItem.devData.connected ? Theme.borderWidth : 0
+                border.color: Theme.glassBorder
+
+                Behavior on scale { Anim { kind: "spatialFast" } }
+
+                Text {
+                    id: advActLbl
+                    anchors.centerIn: parent
+                    text: btAdvItem.devData.connected ? "Disconnect" : (btAdvItem.devData.paired ? "Connect" : "Pair")
+                    font.family: Theme.fontFamilySans
+                    font.pixelSize: 12
+                    font.weight: Font.Medium
+                    color: btAdvItem.devData.connected ? Theme.text : Theme.accentForeground
+                }
+
+                MouseArea {
+                    id: advActMouse
+                    anchors.fill: parent
+                    enabled: !NetworkService.btBusy
+                    hoverEnabled: true
+                    cursorShape: Qt.PointingHandCursor
+                    onClicked: {
+                        if (btAdvItem.devData.connected)
+                            NetworkService.disconnectBtDevice(btAdvItem.devData.mac);
+                        else if (btAdvItem.devData.paired)
+                            NetworkService.connectBtDevice(btAdvItem.devData.mac);
+                        else
+                            NetworkService.pairBtDevice(btAdvItem.devData.mac);
+                    }
+                }
+            }
+
+            CompactPillBtn {
+                visible: !btAdvItem.showManageStrip
+                text: "Block"
+                danger: true
+                activeEnabled: !NetworkService.btBusy
+                onClicked: NetworkService.setBluetoothBlocked(btAdvItem.devData.mac, true)
+            }
+        }
+
+        // Inline per-device management & on-demand Audio Profile switcher (Depth = 2 Max)
+        Rectangle {
+            visible: btAdvItem.showManageStrip
+            Layout.fillWidth: true
+            implicitHeight: btAdvItem.showManageStrip ? (advManageCol.implicitHeight + 18) : 0
+            color: Qt.rgba(Theme.mantle.r, Theme.mantle.g, Theme.mantle.b, 0.35)
+
+            ColumnLayout {
+                id: advManageCol
+                anchors.left: parent.left
+                anchors.right: parent.right
+                anchors.top: parent.top
+                anchors.leftMargin: 44
+                anchors.rightMargin: 16
+                anchors.topMargin: 8
+                spacing: 8
+
+                Flow {
+                    Layout.fillWidth: true
+                    spacing: 6
+
+                    CompactPillBtn {
+                        visible: btAdvItem.devData.paired || btAdvItem.devData.connected
+                        text: btAdvItem.devData.trusted ? "Untrust" : "Trust"
+                        highlighted: btAdvItem.devData.trusted
+                        activeEnabled: !NetworkService.btBusy
+                        onClicked: NetworkService.setBluetoothTrusted(btAdvItem.devData.mac, !btAdvItem.devData.trusted)
+                    }
+
+                    CompactPillBtn {
+                        text: btAdvItem.devData.blocked ? "Unblock" : "Block"
+                        danger: !btAdvItem.devData.blocked
+                        highlighted: btAdvItem.devData.blocked
+                        activeEnabled: !NetworkService.btBusy
+                        onClicked: NetworkService.setBluetoothBlocked(btAdvItem.devData.mac, !btAdvItem.devData.blocked)
+                    }
+
+                    CompactPillBtn {
+                        visible: btAdvItem.devData.paired || btAdvItem.devData.connected
+                        text: btAdvItem.isRemoveArmed ? "Confirm?" : "Remove"
+                        danger: true
+                        armed: btAdvItem.isRemoveArmed
+                        activeEnabled: !NetworkService.btBusy
+                        onClicked: pageRoot.armOrRemoveBt(btAdvItem.devData.mac)
+                    }
+                }
+
+                // Audio Profile Switcher (A2DP / HFP-HSP via pactl, strictly on-demand)
+                ColumnLayout {
+                    visible: btAdvItem.devData.connected
+                        && Boolean(btAdvItem.audioCard)
+                        && btAdvItem.audioProfiles.length > 0
+                    Layout.fillWidth: true
+                    spacing: 6
+
+                    Text {
+                        text: "Audio Profile"
+                        font.family: Theme.fontFamilySans
+                        font.pixelSize: Theme.fontSizeXs
+                        font.weight: Font.DemiBold
+                        color: Theme.subtext1
+                    }
+
+                    Flow {
+                        Layout.fillWidth: true
+                        spacing: 6
+
+                        Repeater {
+                            model: btAdvItem.audioProfiles
+
+                            delegate: CompactPillBtn {
+                                id: profPillBtn
+                                required property var modelData
+                                readonly property bool isActive: Boolean(btAdvItem.audioCard)
+                                    && btAdvItem.audioCard.activeProfile === profPillBtn.modelData.name
+
+                                text: profPillBtn.modelData.description
+                                highlighted: profPillBtn.isActive
+                                activeEnabled: !NetworkService.btBusy && !profPillBtn.isActive
+                                onClicked: {
+                                    if (btAdvItem.audioCard) {
+                                        NetworkService.setBluetoothAudioProfile(
+                                            btAdvItem.audioCard.cardName,
+                                            profPillBtn.modelData.name
+                                        );
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
         }
     }
 
@@ -2312,18 +2613,96 @@ Flickable {
             columnSpacing: 24
             rowSpacing: 20
 
-            // Left Column: Adapter Settings & BLE Filter
+            // Left Column: Adapter Settings, Alias, Discoverable Timeout & BLE Filter
             ColumnLayout {
                 Layout.fillWidth: true
                 Layout.preferredWidth: 1
                 Layout.alignment: Qt.AlignTop
                 spacing: 20
 
+                // Inline Bluetooth / pactl Error Banner
+                Rectangle {
+                    visible: NetworkService.btError.length > 0
+                    Layout.fillWidth: true
+                    implicitHeight: btErrBannerRow.implicitHeight + 18
+                    radius: Theme.radiusMd
+                    color: Qt.rgba(Theme.red.r, Theme.red.g, Theme.red.b, 0.14)
+                    border.width: Theme.borderWidth
+                    border.color: Qt.rgba(Theme.red.r, Theme.red.g, Theme.red.b, 0.55)
+
+                    RowLayout {
+                        id: btErrBannerRow
+                        anchors.left: parent.left
+                        anchors.right: parent.right
+                        anchors.verticalCenter: parent.verticalCenter
+                        anchors.leftMargin: 14
+                        anchors.rightMargin: 12
+                        spacing: Theme.spaceSm
+
+                        Text {
+                            text: "󰀦"
+                            font.family: Theme.fontFamily
+                            font.pixelSize: Theme.fontSizeMd
+                            color: Theme.red
+                        }
+
+                        Text {
+                            Layout.fillWidth: true
+                            wrapMode: Text.WordWrap
+                            text: NetworkService.btError
+                            font.family: Theme.fontFamilySans
+                            font.pixelSize: Theme.fontSizeSm
+                            color: Theme.text
+                        }
+
+                        Text {
+                            text: "✕"
+                            font.family: Theme.fontFamilySans
+                            font.pixelSize: Theme.fontSizeSm
+                            color: Theme.subtext1
+
+                            MouseArea {
+                                anchors.fill: parent
+                                cursorShape: Qt.PointingHandCursor
+                                onClicked: NetworkService.btError = ""
+                            }
+                        }
+                    }
+                }
+
                 PrefGroup {
                     title: "Adapter Settings"
-                    description: "Bluetooth controller visibility, pairing permissions, and BLE noise filter."
+                    description: "Bluetooth controller alias, discoverable timeout, visibility, and BLE noise filter."
 
                     headerAction: [
+                        Rectangle {
+                            implicitWidth: btAdvRefLbl.implicitWidth + 16
+                            implicitHeight: 26
+                            radius: 8
+                            color: btAdvRefMouse.containsMouse ? Theme.surfaceHover : Theme.surfaceElevated
+                            border.width: Theme.borderWidth
+                            border.color: Theme.glassBorder
+
+                            Text {
+                                id: btAdvRefLbl
+                                anchors.centerIn: parent
+                                text: "󰑐"
+                                font.family: Theme.fontFamily
+                                font.pixelSize: Theme.fontSizeSm
+                                color: Theme.subtext1
+                            }
+
+                            MouseArea {
+                                id: btAdvRefMouse
+                                anchors.fill: parent
+                                hoverEnabled: true
+                                cursorShape: Qt.PointingHandCursor
+                                onClicked: {
+                                    NetworkService.refreshBluetooth();
+                                    NetworkService.refreshBtAudioCards();
+                                }
+                            }
+                        },
                         Rectangle {
                             visible: NetworkService.btPowered
                             implicitWidth: btAdvScanLbl.implicitWidth + 18
@@ -2358,14 +2737,140 @@ Flickable {
                         icon: NetworkService.btPowered ? "󰂯" : "󰂲"
                         iconColor: NetworkService.btPowered ? Theme.accent : Theme.subtext0
                         title: "Bluetooth Power"
-                        subtitle: NetworkService.btError.length > 0
-                            ? NetworkService.btError
-                            : (NetworkService.btPowered ? "Powered on" : "Powered off")
+                        subtitle: NetworkService.btPowered ? "Powered on" : "Powered off"
 
                         PrefSwitch {
                             checked: NetworkService.btPowered
                             busy: NetworkService.btBusy
                             onToggled: NetworkService.toggleBluetooth()
+                        }
+                    }
+
+                    // Editable Adapter Name (Alias)
+                    Rectangle {
+                        visible: NetworkService.btPowered
+                        Layout.fillWidth: true
+                        implicitHeight: btAliasCol.implicitHeight + 24
+                        color: "transparent"
+
+                        Rectangle {
+                            anchors.top: parent.top
+                            anchors.left: parent.left
+                            anchors.right: parent.right
+                            height: 1
+                            color: Theme.glassBorder
+                        }
+
+                        ColumnLayout {
+                            id: btAliasCol
+                            anchors.left: parent.left
+                            anchors.right: parent.right
+                            anchors.top: parent.top
+                            anchors.leftMargin: 16
+                            anchors.rightMargin: 16
+                            anchors.topMargin: 12
+                            spacing: 8
+
+                            Text {
+                                text: "Adapter Name (Alias)"
+                                font.family: Theme.fontFamilySans
+                                font.pixelSize: Theme.fontSizeXs
+                                font.weight: Font.DemiBold
+                                color: Theme.subtext1
+                            }
+
+                            RowLayout {
+                                Layout.fillWidth: true
+                                spacing: Theme.spaceSm
+
+                                Rectangle {
+                                    Layout.fillWidth: true
+                                    implicitHeight: 34
+                                    radius: 8
+                                    color: Theme.surfaceElevated
+                                    border.width: Theme.borderWidth
+                                    border.color: btAliasInput.activeFocus ? Theme.accent : Theme.glassBorder
+
+                                    TextInput {
+                                        id: btAliasInput
+                                        anchors.fill: parent
+                                        anchors.leftMargin: 10
+                                        anchors.rightMargin: 10
+                                        verticalAlignment: Text.AlignVCenter
+                                        color: Theme.text
+                                        selectionColor: Theme.accent
+                                        font.family: Theme.fontFamilySans
+                                        font.pixelSize: Theme.fontSizeSm
+                                        clip: true
+                                        text: pageRoot.btAliasDraft
+                                        onTextEdited: {
+                                            pageRoot.btAliasDraft = btAliasInput.text;
+                                            pageRoot.btAliasDirty = (btAliasInput.text.trim() !== NetworkService.btAlias);
+                                            pageRoot.btAliasValidationError = "";
+                                        }
+                                        Keys.onReturnPressed: pageRoot.applyBluetoothAlias()
+
+                                        Text {
+                                            anchors.verticalCenter: parent.verticalCenter
+                                            visible: btAliasInput.text.length === 0
+                                            text: "Bluetooth controller name"
+                                            font.family: Theme.fontFamilySans
+                                            font.pixelSize: Theme.fontSizeSm
+                                            color: Theme.overlay1
+                                        }
+                                    }
+                                }
+
+                                Rectangle {
+                                    id: applyAliasBtn
+                                    readonly property bool canApply: pageRoot.btAliasDirty
+                                        && pageRoot.btAliasDraft.trim().length > 0
+                                        && !NetworkService.btBusy
+
+                                    implicitWidth: applyAliasLbl.implicitWidth + 20
+                                    implicitHeight: 34
+                                    radius: 8
+                                    opacity: applyAliasBtn.canApply ? 1.0 : 0.45
+                                    scale: (applyAliasBtn.canApply && applyAliasMouse.pressed) ? Theme.pressScale : 1.0
+                                    color: applyAliasBtn.canApply
+                                        ? (applyAliasMouse.containsMouse ? Theme.accentActive : Theme.accent)
+                                        : Theme.surfaceElevated
+                                    border.width: applyAliasBtn.canApply ? 0 : Theme.borderWidth
+                                    border.color: Theme.glassBorder
+
+                                    Behavior on scale { Anim { kind: "spatialFast" } }
+                                    Behavior on color { CAnim { kind: "effectsFast" } }
+
+                                    Text {
+                                        id: applyAliasLbl
+                                        anchors.centerIn: parent
+                                        text: NetworkService.btBusy ? "Saving..." : "Apply"
+                                        font.family: Theme.fontFamilySans
+                                        font.pixelSize: Theme.fontSizeSm
+                                        font.weight: Font.DemiBold
+                                        color: applyAliasBtn.canApply ? Theme.accentForeground : Theme.subtext1
+                                    }
+
+                                    MouseArea {
+                                        id: applyAliasMouse
+                                        anchors.fill: parent
+                                        enabled: applyAliasBtn.canApply
+                                        hoverEnabled: true
+                                        cursorShape: applyAliasBtn.canApply ? Qt.PointingHandCursor : Qt.ArrowCursor
+                                        onClicked: pageRoot.applyBluetoothAlias()
+                                    }
+                                }
+                            }
+
+                            Text {
+                                visible: pageRoot.btAliasValidationError.length > 0
+                                Layout.fillWidth: true
+                                wrapMode: Text.WordWrap
+                                text: pageRoot.btAliasValidationError
+                                font.family: Theme.fontFamilySans
+                                font.pixelSize: Theme.fontSizeXs
+                                color: Theme.red
+                            }
                         }
                     }
 
@@ -2381,6 +2886,29 @@ Flickable {
                             checked: NetworkService.btDiscoverable
                             busy: NetworkService.btBusy
                             onToggled: NetworkService.toggleBtDiscoverable()
+                        }
+                    }
+
+                    PrefRow {
+                        visible: NetworkService.btPowered
+                        showDivider: true
+                        stackOnCompact: true
+                        icon: "󰔟"
+                        iconColor: Theme.subtext1
+                        title: "Discoverable Timeout"
+                        subtitle: pageRoot.formatBtTimeoutLabel(NetworkService.btDiscoverableTimeout)
+
+                        Repeater {
+                            model: pageRoot.btTimeoutPresets
+
+                            delegate: CompactPillBtn {
+                                id: btTimeoutBtn
+                                required property var modelData
+                                text: btTimeoutBtn.modelData.label
+                                highlighted: NetworkService.btDiscoverableTimeout === btTimeoutBtn.modelData.sec
+                                activeEnabled: !NetworkService.btBusy
+                                onClicked: NetworkService.setBluetoothDiscoverableTimeout(btTimeoutBtn.modelData.sec)
+                            }
                         }
                     }
 
@@ -2441,9 +2969,11 @@ Flickable {
                     Repeater {
                         model: NetworkService.btPowered ? pageRoot.visibleBtDevices : []
 
-                        delegate: BtDeviceRow {
+                        delegate: BtAdvancedDeviceItem {
                             required property var modelData
+                            required property int index
                             devData: modelData
+                            itemIndex: index
                         }
                     }
                 }

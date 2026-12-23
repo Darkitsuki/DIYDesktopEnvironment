@@ -63,7 +63,7 @@ Scope {
             icon: "󰤨",
             label: "Network & Bluetooth",
             pageFile: "NetworkBluetoothPage.qml",
-            keywords: "network wifi wi-fi bluetooth hotspot nmtui wireless internet devices dns saved ble static dhcp ipv4 ipv6 mac privacy random cloned password psk priority ssid 5ghz 2.4ghz clients",
+            keywords: "network wifi wi-fi bluetooth hotspot nmtui wireless internet devices dns saved ble static dhcp ipv4 ipv6 mac privacy random cloned password psk priority ssid 5ghz 2.4ghz clients alias rename timeout block a2dp hfp hsp handsfree headset codec",
             sections: [
                 {
                     label: "Wi-Fi",
@@ -106,7 +106,7 @@ Scope {
                     groupTitle: "Adapter Settings",
                     subPage: "bluetooth-advanced",
                     subPageTitle: "Bluetooth Adapter & Devices",
-                    keywords: "bluetooth adapter discoverable pairable unnamed ble hide pair trust remove"
+                    keywords: "bluetooth adapter alias rename timeout discoverable pairable trust untrust block unblock remove forget a2dp hfp hsp handsfree headset audio profile codec unnamed ble hide pair"
                 }
             ]
         },

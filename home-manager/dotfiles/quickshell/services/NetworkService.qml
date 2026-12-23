@@ -91,11 +91,16 @@ QtObject {
     property bool btPowered: false
     property bool btDiscoverable: false
     property bool btPairable: false
+    property string btAlias: ""
+    property int btDiscoverableTimeout: 180
     property bool btScanning: false
     property bool btBusy: false
     property string btError: ""
     property var btDevices: []
     property bool hideUnnamedBle: true
+    property bool pactlAvailable: false
+    property bool btAudioCardsLoading: false
+    property var btAudioCards: ({})
 
     // Hoisted helper state for Process callbacks (Qt6 qmllint safe)
     property string _wifiActionLabel: ""
@@ -153,8 +158,20 @@ QtObject {
     property bool _hsRestartExited: false
     property int _hsRestartExitCode: -1
     property string _btActionLabel: ""
+    property string _btActionErrBuf: ""
+    property bool _btActionErrDone: false
+    property bool _btActionExited: false
+    property int _btActionExitCode: -1
+    property bool _btActionRefreshAudio: false
     property bool _btPendingPowerActive: false
     property bool _btPendingPowerTarget: false
+    property string _btRefreshBuf: ""
+    property bool _btRefreshOutDone: false
+    property bool _btRefreshExited: false
+    property string _btAudioBuf: ""
+    property bool _btAudioOutDone: false
+    property bool _btAudioExited: false
+    property int _btAudioExitCode: -1
 
     function _isUuid(val): bool {
         return /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(String(val || "").trim());
@@ -874,23 +891,220 @@ QtObject {
     // -------------------------------------------------------------------------
     // On-Demand Bluetooth Actions (graceful degradation when absent)
     // -------------------------------------------------------------------------
+    function _parseBtTimeout(raw): int {
+        const s = String(raw || "").trim();
+        if (s.length === 0)
+            return 180;
+        const paren = s.match(/\((\d+)\)/);
+        if (paren && paren[1]) {
+            const parsed = parseInt(paren[1], 10);
+            if (!isNaN(parsed) && parsed >= 0)
+                return parsed;
+        }
+        if (/^\d+$/.test(s)) {
+            const dec = parseInt(s, 10);
+            if (!isNaN(dec) && dec >= 0)
+                return dec;
+        }
+        if (/^0x[0-9a-f]+$/i.test(s)) {
+            const hexVal = parseInt(s, 16);
+            if (!isNaN(hexVal) && hexVal >= 0)
+                return hexVal;
+        }
+        return 180;
+    }
+
+    function _startBtAction(label, cmd, refreshAudio): void {
+        root.btBusy = true;
+        root.btError = "";
+        root._btActionLabel = label;
+        root._btActionErrBuf = "";
+        root._btActionErrDone = false;
+        root._btActionExited = false;
+        root._btActionExitCode = -1;
+        root._btActionRefreshAudio = Boolean(refreshAudio);
+        root.btActionProc.command = cmd;
+        root.btActionProc.running = true;
+    }
+
+    function _maybeFinishBtAction(): void {
+        if (!root._btActionErrDone || !root._btActionExited)
+            return;
+        const wasPower = root._btPendingPowerActive;
+        const powerTarget = root._btPendingPowerTarget;
+        const code = root._btActionExitCode;
+        const errText = (root._btActionErrBuf || "").trim();
+        const label = root._btActionLabel;
+        const shouldRefreshAudio = root._btActionRefreshAudio;
+
+        root._btPendingPowerActive = false;
+        root._btActionErrBuf = "";
+        root._btActionErrDone = false;
+        root._btActionExited = false;
+        root._btActionExitCode = -1;
+        root._btActionRefreshAudio = false;
+        root.btBusy = false;
+
+        if (code !== 0) {
+            const firstLine = errText.length > 0 ? errText.split("\n")[0].trim() : "";
+            root.btError = firstLine.length > 0
+                ? firstLine
+                : ((label.length > 0 ? label : "Bluetooth action") + " failed.");
+        } else {
+            root.btError = "";
+            if (wasPower)
+                StateOverrides.setNetwork("bluetoothPowered", powerTarget);
+        }
+        root.refreshBluetooth();
+        if (shouldRefreshAudio)
+            root.refreshBtAudioCards();
+    }
+
     function refreshBluetooth() {
         if (root.btRefreshProc.running)
             return;
+        root._btRefreshBuf = "";
+        root._btRefreshOutDone = false;
+        root._btRefreshExited = false;
         root.btRefreshProc.running = true;
+    }
+
+    function _maybeFinishBtRefresh(): void {
+        if (!root._btRefreshOutDone || !root._btRefreshExited)
+            return;
+        const raw = (root._btRefreshBuf || "").trim();
+        root._btRefreshBuf = "";
+        root._btRefreshOutDone = false;
+        root._btRefreshExited = false;
+
+        if (raw.indexOf("BT_MISSING") === 0 || raw.indexOf("BT_NO_CTRL") === 0 || raw.length === 0) {
+            root.btAvailable = false;
+            root.btPowered = false;
+            root.btDiscoverable = false;
+            root.btPairable = false;
+            root.btAlias = "";
+            root.btDiscoverableTimeout = 180;
+            root.btDevices = [];
+            root.btAudioCards = ({});
+            return;
+        }
+
+        root.btAvailable = true;
+        const pairedSplit = raw.split("---PAIRED---");
+        const connSplit = (pairedSplit[1] || "").split("---CONNECTED---");
+        const allSplit = (connSplit[1] || "").split("---ALL---");
+        const infoSplit = (allSplit[1] || "").split("---INFO---");
+
+        const headerLines = (pairedSplit[0] || "").split("\n");
+        let parsedAlias = root.btAlias;
+        let parsedTimeout = root.btDiscoverableTimeout;
+        let parsedPowered = false;
+        let parsedDisc = false;
+        let parsedPair = false;
+        for (let h = 0; h < headerLines.length; h++) {
+            const hl = headerLines[h].trim();
+            if (hl.indexOf("POWERED:") === 0)
+                parsedPowered = (hl.slice(8).trim() === "1");
+            else if (hl.indexOf("DISCOVERABLE:") === 0)
+                parsedDisc = (hl.slice(13).trim() === "1");
+            else if (hl.indexOf("PAIRABLE:") === 0)
+                parsedPair = (hl.slice(9).trim() === "1");
+            else if (hl.indexOf("ALIAS:") === 0)
+                parsedAlias = hl.slice(6).trim();
+            else if (hl.indexOf("DISC_TIMEOUT:") === 0)
+                parsedTimeout = root._parseBtTimeout(hl.slice(13).trim());
+        }
+        root.btPowered = parsedPowered;
+        root.btDiscoverable = parsedDisc;
+        root.btPairable = parsedPair;
+        root.btAlias = parsedAlias;
+        root.btDiscoverableTimeout = parsedTimeout;
+
+        const pairedSet = {};
+        const connSet = {};
+        const deviceMap = {};
+        const trustedMap = {};
+        const blockedMap = {};
+        const batteryMap = {};
+
+        function parseDeviceLines(section, targetSet) {
+            const lines = (section || "").trim().split("\n");
+            for (let i = 0; i < lines.length; i++) {
+                const line = lines[i].trim();
+                if (line.indexOf("Device ") !== 0)
+                    continue;
+                const rest = line.slice(7);
+                const sp = rest.indexOf(" ");
+                if (sp <= 0)
+                    continue;
+                const mac = rest.slice(0, sp).trim();
+                const name = rest.slice(sp + 1).trim();
+                if (mac.length === 0)
+                    continue;
+                if (targetSet)
+                    targetSet[mac] = true;
+                if (!deviceMap[mac] || (name.length > 0 && name !== mac))
+                    deviceMap[mac] = name.length > 0 ? name : mac;
+            }
+        }
+
+        parseDeviceLines(connSplit[0], pairedSet);
+        parseDeviceLines(allSplit[0], connSet);
+        parseDeviceLines(infoSplit[0], null);
+
+        const infoLines = (infoSplit[1] || "").trim().split("\n");
+        for (let k = 0; k < infoLines.length; k++) {
+            const parts = infoLines[k].trim().split("|");
+            if (parts.length < 4)
+                continue;
+            const mac = parts[0].trim();
+            trustedMap[mac] = parts[1].trim().toLowerCase() === "yes";
+            blockedMap[mac] = parts[2].trim().toLowerCase() === "yes";
+            const pct = parseInt(parts[3].trim(), 10);
+            batteryMap[mac] = (!isNaN(pct) && pct >= 0 && pct <= 100) ? pct : -1;
+        }
+
+        const list = [];
+        const macs = Object.keys(deviceMap);
+        let anyConnected = false;
+        for (let j = 0; j < macs.length; j++) {
+            const mac = macs[j];
+            const isConn = Boolean(connSet[mac]);
+            if (isConn)
+                anyConnected = true;
+            list.push({
+                mac: mac,
+                name: deviceMap[mac],
+                paired: Boolean(pairedSet[mac]),
+                connected: isConn,
+                trusted: Boolean(trustedMap[mac]),
+                blocked: Boolean(blockedMap[mac]),
+                battery: batteryMap[mac] !== undefined ? batteryMap[mac] : -1
+            });
+        }
+
+        list.sort(function(a, b) {
+            if (a.connected !== b.connected)
+                return a.connected ? -1 : 1;
+            if (a.paired !== b.paired)
+                return a.paired ? -1 : 1;
+            return a.name.localeCompare(b.name);
+        });
+
+        root.btDevices = list;
+        if (root.btPowered && anyConnected)
+            root.refreshBtAudioCards();
+        else if (!root.btPowered || !anyConnected)
+            root.btAudioCards = ({});
     }
 
     function setBluetoothPower(enabled): void {
         if (!root.btAvailable || root.btBusy || root.btActionProc.running)
             return;
         const target = Boolean(enabled);
-        root.btBusy = true;
-        root.btError = "";
-        root._btActionLabel = "Bluetooth power";
         root._btPendingPowerActive = true;
         root._btPendingPowerTarget = target;
-        root.btActionProc.command = ["bluetoothctl", "power", target ? "on" : "off"];
-        root.btActionProc.running = true;
+        root._startBtAction("Bluetooth power", ["bluetoothctl", "power", target ? "on" : "off"], false);
     }
 
     function toggleBluetooth(): void {
@@ -900,21 +1114,31 @@ QtObject {
     function toggleBtDiscoverable() {
         if (!root.btAvailable || !root.btPowered || root.btBusy || root.btActionProc.running)
             return;
-        root.btBusy = true;
-        root.btError = "";
-        root._btActionLabel = "Discoverable mode";
-        root.btActionProc.command = ["bluetoothctl", "discoverable", root.btDiscoverable ? "off" : "on"];
-        root.btActionProc.running = true;
+        root._startBtAction("Discoverable mode", ["bluetoothctl", "discoverable", root.btDiscoverable ? "off" : "on"], false);
     }
 
     function toggleBtPairable() {
         if (!root.btAvailable || !root.btPowered || root.btBusy || root.btActionProc.running)
             return;
-        root.btBusy = true;
-        root.btError = "";
-        root._btActionLabel = "Pairable mode";
-        root.btActionProc.command = ["bluetoothctl", "pairable", root.btPairable ? "off" : "on"];
-        root.btActionProc.running = true;
+        root._startBtAction("Pairable mode", ["bluetoothctl", "pairable", root.btPairable ? "off" : "on"], false);
+    }
+
+    function setBluetoothAlias(alias): void {
+        if (!root.btAvailable || !root.btPowered || root.btBusy || root.btActionProc.running)
+            return;
+        const clean = String(alias || "").trim();
+        if (clean.length < 1 || clean.length > 64 || /[\x00-\x1F\x7F]/.test(clean))
+            return;
+        root._startBtAction("Adapter alias update", ["bluetoothctl", "system-alias", clean], false);
+    }
+
+    function setBluetoothDiscoverableTimeout(seconds): void {
+        if (!root.btAvailable || !root.btPowered || root.btBusy || root.btActionProc.running)
+            return;
+        const sec = Math.round(Number(seconds));
+        if (isNaN(sec) || sec < 0)
+            return;
+        root._startBtAction("Discoverable timeout update", ["bluetoothctl", "discoverable-timeout", String(sec)], false);
     }
 
     function scanBluetooth() {
@@ -928,51 +1152,144 @@ QtObject {
     function connectBtDevice(mac) {
         if (!root.btAvailable || !mac || root.btBusy || root.btActionProc.running)
             return;
-        root.btBusy = true;
-        root.btError = "";
-        root._btActionLabel = "Connect device";
-        root.btActionProc.command = ["bluetoothctl", "connect", mac];
-        root.btActionProc.running = true;
+        root._startBtAction("Connect device", ["bluetoothctl", "connect", String(mac)], true);
     }
 
     function disconnectBtDevice(mac) {
         if (!root.btAvailable || !mac || root.btBusy || root.btActionProc.running)
             return;
-        root.btBusy = true;
-        root.btError = "";
-        root._btActionLabel = "Disconnect device";
-        root.btActionProc.command = ["bluetoothctl", "disconnect", mac];
-        root.btActionProc.running = true;
+        root._startBtAction("Disconnect device", ["bluetoothctl", "disconnect", String(mac)], true);
     }
 
     function pairBtDevice(mac) {
         if (!root.btAvailable || !mac || root.btBusy || root.btActionProc.running)
             return;
-        root.btBusy = true;
-        root.btError = "";
-        root._btActionLabel = "Pair device";
-        root.btActionProc.command = ["bluetoothctl", "pair", mac];
-        root.btActionProc.running = true;
+        root._startBtAction("Pair device", ["bluetoothctl", "pair", String(mac)], false);
+    }
+
+    function setBluetoothTrusted(mac, trusted): void {
+        if (!root.btAvailable || !mac || root.btBusy || root.btActionProc.running)
+            return;
+        const enable = Boolean(trusted);
+        root._startBtAction(enable ? "Trust device" : "Untrust device", ["bluetoothctl", enable ? "trust" : "untrust", String(mac)], false);
     }
 
     function toggleBtTrust(mac, currentlyTrusted) {
+        root.setBluetoothTrusted(mac, !currentlyTrusted);
+    }
+
+    function setBluetoothBlocked(mac, blocked): void {
         if (!root.btAvailable || !mac || root.btBusy || root.btActionProc.running)
             return;
-        root.btBusy = true;
-        root.btError = "";
-        root._btActionLabel = currentlyTrusted ? "Untrust device" : "Trust device";
-        root.btActionProc.command = ["bluetoothctl", currentlyTrusted ? "untrust" : "trust", mac];
-        root.btActionProc.running = true;
+        const enable = Boolean(blocked);
+        root._startBtAction(enable ? "Block device" : "Unblock device", ["bluetoothctl", enable ? "block" : "unblock", String(mac)], false);
+    }
+
+    function removeBluetoothDevice(mac): void {
+        if (!root.btAvailable || !mac || root.btBusy || root.btActionProc.running)
+            return;
+        root._startBtAction("Remove device", ["bluetoothctl", "remove", String(mac)], true);
     }
 
     function removeBtDevice(mac) {
-        if (!root.btAvailable || !mac || root.btBusy || root.btActionProc.running)
+        root.removeBluetoothDevice(mac);
+    }
+
+    function refreshBtAudioCards(): void {
+        if (root.btAudioCardsProc.running)
             return;
-        root.btBusy = true;
-        root.btError = "";
-        root._btActionLabel = "Remove device";
-        root.btActionProc.command = ["bluetoothctl", "remove", mac];
-        root.btActionProc.running = true;
+        root.btAudioCardsLoading = true;
+        root._btAudioBuf = "";
+        root._btAudioOutDone = false;
+        root._btAudioExited = false;
+        root._btAudioExitCode = -1;
+        root.btAudioCardsProc.running = true;
+    }
+
+    function _maybeFinishBtAudioCards(): void {
+        if (!root._btAudioOutDone || !root._btAudioExited)
+            return;
+        const raw = (root._btAudioBuf || "").trim();
+        root._btAudioBuf = "";
+        root._btAudioOutDone = false;
+        root._btAudioExited = false;
+        root._btAudioExitCode = -1;
+        root.btAudioCardsLoading = false;
+
+        if (raw === "PACTL_MISSING" || raw.length === 0) {
+            root.pactlAvailable = false;
+            root.btAudioCards = ({});
+            return;
+        }
+        root.pactlAvailable = true;
+        if (raw === "PACTL_ERR" || raw.indexOf("[") !== 0) {
+            root.btAudioCards = ({});
+            return;
+        }
+
+        try {
+            const cards = JSON.parse(raw);
+            if (!Array.isArray(cards)) {
+                root.btAudioCards = ({});
+                return;
+            }
+            const cardsMap = {};
+            for (let i = 0; i < cards.length; i++) {
+                const c = cards[i];
+                if (!c || typeof c.name !== "string" || c.name.indexOf("bluez_card.") !== 0)
+                    continue;
+                const mac = c.name.slice(11).replace(/_/g, ":").toUpperCase();
+                const activeProf = String(c.active_profile || "");
+                const profDict = c.profiles;
+                const profList = [];
+                if (profDict && typeof profDict === "object") {
+                    const keys = Object.keys(profDict);
+                    for (let k = 0; k < keys.length; k++) {
+                        const pk = keys[k];
+                        const pv = profDict[pk];
+                        if (!pv || typeof pv !== "object")
+                            continue;
+                        const avail = pv.available;
+                        if (avail === false || String(avail).toLowerCase() === "no")
+                            continue;
+                        profList.push({
+                            name: pk,
+                            description: String(pv.description || pk)
+                        });
+                    }
+                }
+                profList.sort(function(a, b) {
+                    if (a.name === "off" && b.name !== "off")
+                        return 1;
+                    if (b.name === "off" && a.name !== "off")
+                        return -1;
+                    return a.description.localeCompare(b.description);
+                });
+                cardsMap[mac] = {
+                    cardName: c.name,
+                    activeProfile: activeProf,
+                    profiles: profList
+                };
+            }
+            root.btAudioCards = cardsMap;
+        } catch (e) {
+            root.btAudioCards = ({});
+        }
+    }
+
+    function setBluetoothAudioProfile(cardName, profileName): void {
+        const card = String(cardName || "").trim();
+        const prof = String(profileName || "").trim();
+        if (!root.pactlAvailable || card.length === 0 || prof.length === 0 || root.btBusy || root.btActionProc.running)
+            return;
+        root._startBtAction("Bluetooth audio profile switch", ["pactl", "set-card-profile", card, prof], true);
+    }
+
+    function btAudioCardForMac(mac): var {
+        const key = String(mac || "").trim().toUpperCase();
+        if (key.length === 0 || !root.btAudioCards)
+            return null;
+        return root.btAudioCards[key] || null;
     }
 
     readonly property Connections envProbeWatcher: Connections {
@@ -1532,7 +1849,7 @@ QtObject {
     }
 
     // -------------------------------------------------------------------------
-    // On-Demand Bluetooth Processes (adapter flags + per-device trust & battery)
+    // On-Demand Bluetooth Processes (adapter metadata, device info, pactl cards)
     // -------------------------------------------------------------------------
     readonly property Process btRefreshProc: Process {
         command: [
@@ -1544,7 +1861,9 @@ QtObject {
             "if printf '%s\\n' \"$show_out\" | grep -q 'Powered: yes'; then powered=1; else powered=0; fi; " +
             "if printf '%s\\n' \"$show_out\" | grep -q 'Discoverable: yes'; then disc=1; else disc=0; fi; " +
             "if printf '%s\\n' \"$show_out\" | grep -q 'Pairable: yes'; then pair=1; else pair=0; fi; " +
-            "printf 'POWERED:%s\\nDISCOVERABLE:%s\\nPAIRABLE:%s\\n' \"$powered\" \"$disc\" \"$pair\"; " +
+            "alias_val=$(printf '%s\\n' \"$show_out\" | sed -n 's/^[[:space:]]*Alias:[[:space:]]*//p' | head -n 1); " +
+            "disc_to=$(printf '%s\\n' \"$show_out\" | sed -n 's/^[[:space:]]*DiscoverableTimeout:[[:space:]]*//p' | head -n 1); " +
+            "printf 'POWERED:%s\\nDISCOVERABLE:%s\\nPAIRABLE:%s\\nALIAS:%s\\nDISC_TIMEOUT:%s\\n' \"$powered\" \"$disc\" \"$pair\" \"$alias_val\" \"$disc_to\"; " +
             "echo '---PAIRED---'; bluetoothctl devices Paired 2>/dev/null || true; " +
             "echo '---CONNECTED---'; bluetoothctl devices Connected 2>/dev/null || true; " +
             "echo '---ALL---'; all_out=$(bluetoothctl devices 2>/dev/null || true); printf '%s\\n' \"$all_out\"; " +
@@ -1554,118 +1873,61 @@ QtObject {
             "    [ -n \"$mac\" ] || continue; " +
             "    info=$(bluetoothctl info \"$mac\" 2>/dev/null || true); " +
             "    trusted=$(printf '%s\\n' \"$info\" | awk '/Trusted:/ {print $2; exit}'); " +
+            "    blocked=$(printf '%s\\n' \"$info\" | awk '/Blocked:/ {print $2; exit}'); " +
             "    bat=$(printf '%s\\n' \"$info\" | sed -n 's/.*Battery Percentage:.*(\\([0-9][0-9]*\\)).*/\\1/p' | head -n 1); " +
-            "    printf '%s|%s|%s\\n' \"$mac\" \"${trusted:-no}\" \"${bat:--1}\"; " +
+            "    printf '%s|%s|%s|%s\\n' \"$mac\" \"${trusted:-no}\" \"${blocked:-no}\" \"${bat:--1}\"; " +
             "  done; " +
             "fi"
         ]
         stdout: StdioCollector {
             id: btRefreshOut
             onStreamFinished: {
-                const raw = btRefreshOut.text.trim();
-                if (raw.indexOf("BT_MISSING") === 0 || raw.indexOf("BT_NO_CTRL") === 0 || raw.length === 0) {
-                    root.btAvailable = false;
-                    root.btPowered = false;
-                    root.btDiscoverable = false;
-                    root.btPairable = false;
-                    root.btDevices = [];
-                    return;
-                }
-
-                root.btAvailable = true;
-                const pairedSplit = raw.split("---PAIRED---");
-                const connSplit = (pairedSplit[1] || "").split("---CONNECTED---");
-                const allSplit = (connSplit[1] || "").split("---ALL---");
-                const infoSplit = (allSplit[1] || "").split("---INFO---");
-
-                const header = pairedSplit[0] || "";
-                root.btPowered = header.indexOf("POWERED:1") !== -1;
-                root.btDiscoverable = header.indexOf("DISCOVERABLE:1") !== -1;
-                root.btPairable = header.indexOf("PAIRABLE:1") !== -1;
-
-                const pairedSet = {};
-                const connSet = {};
-                const deviceMap = {};
-                const trustedMap = {};
-                const batteryMap = {};
-
-                function parseDeviceLines(section, targetSet) {
-                    const lines = (section || "").trim().split("\n");
-                    for (let i = 0; i < lines.length; i++) {
-                        const line = lines[i].trim();
-                        if (line.indexOf("Device ") !== 0)
-                            continue;
-                        const rest = line.slice(7);
-                        const sp = rest.indexOf(" ");
-                        if (sp <= 0)
-                            continue;
-                        const mac = rest.slice(0, sp).trim();
-                        const name = rest.slice(sp + 1).trim();
-                        if (mac.length === 0)
-                            continue;
-                        if (targetSet)
-                            targetSet[mac] = true;
-                        if (!deviceMap[mac] || (name.length > 0 && name !== mac))
-                            deviceMap[mac] = name.length > 0 ? name : mac;
-                    }
-                }
-
-                parseDeviceLines(connSplit[0], pairedSet);
-                parseDeviceLines(allSplit[0], connSet);
-                parseDeviceLines(infoSplit[0], null);
-
-                const infoLines = (infoSplit[1] || "").trim().split("\n");
-                for (let k = 0; k < infoLines.length; k++) {
-                    const parts = infoLines[k].trim().split("|");
-                    if (parts.length < 3)
-                        continue;
-                    const mac = parts[0].trim();
-                    trustedMap[mac] = parts[1].trim().toLowerCase() === "yes";
-                    const pct = parseInt(parts[2].trim(), 10);
-                    batteryMap[mac] = (!isNaN(pct) && pct >= 0 && pct <= 100) ? pct : -1;
-                }
-
-                const list = [];
-                const macs = Object.keys(deviceMap);
-                for (let j = 0; j < macs.length; j++) {
-                    const mac = macs[j];
-                    list.push({
-                        mac: mac,
-                        name: deviceMap[mac],
-                        paired: Boolean(pairedSet[mac]),
-                        connected: Boolean(connSet[mac]),
-                        trusted: Boolean(trustedMap[mac]),
-                        battery: batteryMap[mac] !== undefined ? batteryMap[mac] : -1
-                    });
-                }
-
-                list.sort(function(a, b) {
-                    if (a.connected !== b.connected)
-                        return a.connected ? -1 : 1;
-                    if (a.paired !== b.paired)
-                        return a.paired ? -1 : 1;
-                    return a.name.localeCompare(b.name);
-                });
-
-                root.btDevices = list;
+                root._btRefreshBuf = btRefreshOut.text;
+                root._btRefreshOutDone = true;
+                root._maybeFinishBtRefresh();
             }
+        }
+        onExited: {
+            root._btRefreshExited = true;
+            root._maybeFinishBtRefresh();
         }
     }
 
     readonly property Process btActionProc: Process {
-        onExited: function(exitCode, exitStatus) {
-            const wasPower = root._btPendingPowerActive;
-            const powerTarget = root._btPendingPowerTarget;
-            root._btPendingPowerActive = false;
-            root.btBusy = false;
-            if (exitCode !== 0) {
-                root.btError = (root._btActionLabel.length > 0 ? root._btActionLabel : "Bluetooth action") + " failed.";
-            } else {
-                root.btError = "";
-                if (wasPower)
-                    StateOverrides.setNetwork("bluetoothPowered", powerTarget);
+        stderr: StdioCollector {
+            id: btActionErr
+            onStreamFinished: {
+                root._btActionErrBuf = btActionErr.text;
+                root._btActionErrDone = true;
+                root._maybeFinishBtAction();
             }
-            root.refreshBluetooth();
+        }
+        onExited: function(exitCode, exitStatus) {
+            root._btActionExitCode = exitCode;
+            root._btActionExited = true;
+            root._maybeFinishBtAction();
+        }
+    }
+
+    readonly property Process btAudioCardsProc: Process {
+        command: [
+            "sh",
+            "-c",
+            "if ! command -v pactl >/dev/null 2>&1; then echo 'PACTL_MISSING'; exit 0; fi; " +
+            "pactl -f json list cards 2>/dev/null || echo 'PACTL_ERR'"
+        ]
+        stdout: StdioCollector {
+            id: btAudioCardsOut
+            onStreamFinished: {
+                root._btAudioBuf = btAudioCardsOut.text;
+                root._btAudioOutDone = true;
+                root._maybeFinishBtAudioCards();
+            }
+        }
+        onExited: function(exitCode, exitStatus) {
+            root._btAudioExitCode = exitCode;
+            root._btAudioExited = true;
+            root._maybeFinishBtAudioCards();
         }
     }
 
