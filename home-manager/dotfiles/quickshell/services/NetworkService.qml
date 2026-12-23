@@ -70,6 +70,24 @@ QtObject {
     property string activeWifiPinnedBssid: ""
     property var activeWifiSameSsidAps: []
     property string wifiBandNotice: ""
+    property bool wifiQualityTesting: false
+    property string wifiQualityError: ""
+    property var wifiQualityResult: ({
+        tested: false,
+        rating: "",
+        signalDbm: 0,
+        signalPct: 0,
+        txRate: "",
+        rxRate: "",
+        gwHost: "",
+        gwRttMs: -1,
+        gwJitterMs: -1,
+        gwLossPct: -1,
+        inetRttMs: -1,
+        inetJitterMs: -1,
+        inetLossPct: -1,
+        testedAt: ""
+    })
     property bool savedWifiLoading: false
     property var savedWifiConnections: []
 
@@ -173,6 +191,12 @@ QtObject {
     property bool _wifiPskErrDone: false
     property bool _wifiPskExited: false
     property int _wifiPskExitCode: -1
+    property string _wifiQualityOutBuf: ""
+    property string _wifiQualityErrBuf: ""
+    property bool _wifiQualityOutDone: false
+    property bool _wifiQualityErrDone: false
+    property bool _wifiQualityExited: false
+    property int _wifiQualityExitCode: -1
     property string _hsConfProbeBuf: ""
     property bool _hsConfProbeOutDone: false
     property bool _hsConfProbeExited: false
@@ -483,6 +507,7 @@ QtObject {
             root.activeWifiPinnedBssid = "";
             root.activeWifiSameSsidAps = [];
             root.wifiBandNotice = "";
+            root.clearWifiQualityResult();
             root.wifiDetailsLoading = false;
             return;
         }
@@ -1095,6 +1120,184 @@ QtObject {
         root.wifiRevealedPsk = "";
         root.wifiPskState = "hidden";
         root.wifiPskError = "";
+    }
+
+    function clearWifiQualityResult(): void {
+        root.wifiQualityError = "";
+        root.wifiQualityResult = {
+            tested: false,
+            rating: "",
+            signalDbm: 0,
+            signalPct: 0,
+            txRate: "",
+            rxRate: "",
+            gwHost: "",
+            gwRttMs: -1,
+            gwJitterMs: -1,
+            gwLossPct: -1,
+            inetRttMs: -1,
+            inetJitterMs: -1,
+            inetLossPct: -1,
+            testedAt: ""
+        };
+    }
+
+    function runWifiQualityTest(): void {
+        if (root.wifiQualityTesting || root.wifiQualityProc.running
+            || root.netType !== "wifi" || root.netDevice.length === 0)
+            return;
+
+        const gatewayIp = String(root.wifiActiveDetails.gateway || "").trim();
+        const pyScript = [
+            "import json, re, shutil, subprocess, sys, time",
+            "iface, gw_host, sig_pct_str = sys.argv[1:4]",
+            "try:",
+            "    sig_pct = max(0, min(100, int(sig_pct_str)))",
+            "except Exception:",
+            "    sig_pct = 0",
+            "signal_dbm = 0",
+            "tx_rate = ''",
+            "rx_rate = ''",
+            "iw_bin = shutil.which('iw')",
+            "if iw_bin and iface:",
+            "    try:",
+            "        out = subprocess.check_output([iw_bin, 'dev', iface, 'link'], stderr=subprocess.DEVNULL, text=True, timeout=2)",
+            "        m_sig = re.search(r'signal:\\s*(-?\\d+)\\s*dBm', out)",
+            "        if m_sig:",
+            "            signal_dbm = int(m_sig.group(1))",
+            "        m_tx = re.search(r'tx bitrate:\\s*([0-9.]+)\\s*([A-Za-z]+/s)', out)",
+            "        if m_tx:",
+            "            tx_rate = f\"{m_tx.group(1)} {m_tx.group(2).replace('MBit/s', 'Mbit/s')}\"",
+            "        m_rx = re.search(r'rx bitrate:\\s*([0-9.]+)\\s*([A-Za-z]+/s)', out)",
+            "        if m_rx:",
+            "            rx_rate = f\"{m_rx.group(1)} {m_rx.group(2).replace('MBit/s', 'Mbit/s')}\"",
+            "    except Exception:",
+            "        pass",
+            "def parse_ping(out_text):",
+            "    loss = 100.0",
+            "    rtt = -1.0",
+            "    jitter = -1.0",
+            "    m_loss = re.search(r'([0-9.]+)%\\s*packet loss', out_text)",
+            "    if m_loss:",
+            "        loss = round(float(m_loss.group(1)), 1)",
+            "    m_rtt = re.search(r'=\\s*([0-9.]+)/([0-9.]+)/([0-9.]+)/([0-9.]+)\\s*ms', out_text)",
+            "    if m_rtt:",
+            "        rtt = round(float(m_rtt.group(2)), 1)",
+            "        jitter = round(float(m_rtt.group(4)), 1)",
+            "    return rtt, jitter, loss",
+            "ping_bin = shutil.which('ping')",
+            "gw_proc = None",
+            "inet_proc = None",
+            "if ping_bin:",
+            "    if gw_host:",
+            "        gw_proc = subprocess.Popen([ping_bin, '-n', '-c', '5', '-i', '0.2', '-W', '1', gw_host], stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, text=True)",
+            "    inet_proc = subprocess.Popen([ping_bin, '-n', '-c', '5', '-i', '0.2', '-W', '2', '1.1.1.1'], stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, text=True)",
+            "gw_rtt, gw_jitter, gw_loss = -1.0, -1.0, -1.0",
+            "if gw_proc is not None:",
+            "    try:",
+            "        gw_out, _ = gw_proc.communicate(timeout=3)",
+            "        gw_rtt, gw_jitter, gw_loss = parse_ping(gw_out or '')",
+            "    except Exception:",
+            "        try:",
+            "            gw_proc.kill()",
+            "        except Exception:",
+            "            pass",
+            "        gw_rtt, gw_jitter, gw_loss = -1.0, -1.0, 100.0",
+            "inet_rtt, inet_jitter, inet_loss = -1.0, -1.0, 100.0",
+            "if inet_proc is not None:",
+            "    try:",
+            "        inet_out, _ = inet_proc.communicate(timeout=4)",
+            "        inet_rtt, inet_jitter, inet_loss = parse_ping(inet_out or '')",
+            "    except Exception:",
+            "        try:",
+            "            inet_proc.kill()",
+            "        except Exception:",
+            "            pass",
+            "        inet_rtt, inet_jitter, inet_loss = -1.0, -1.0, 100.0",
+            "if (inet_loss >= 10 or inet_rtt < 0) or (gw_loss >= 5) or (inet_rtt > 150) or (signal_dbm < 0 and signal_dbm <= -80):",
+            "    rating = 'Poor'",
+            "elif (inet_loss > 0) or (gw_rtt > 15) or (inet_rtt > 80) or (inet_jitter > 20) or (signal_dbm < 0 and signal_dbm <= -70):",
+            "    rating = 'Fair'",
+            "elif (inet_rtt > 40) or (inet_jitter > 10) or (signal_dbm < 0 and signal_dbm <= -62):",
+            "    rating = 'Good'",
+            "else:",
+            "    rating = 'Excellent'",
+            "print(json.dumps({",
+            "    'tested': True,",
+            "    'rating': rating,",
+            "    'signalDbm': signal_dbm,",
+            "    'signalPct': sig_pct,",
+            "    'txRate': tx_rate,",
+            "    'rxRate': rx_rate,",
+            "    'gwHost': gw_host,",
+            "    'gwRttMs': gw_rtt,",
+            "    'gwJitterMs': gw_jitter,",
+            "    'gwLossPct': gw_loss,",
+            "    'inetRttMs': inet_rtt,",
+            "    'inetJitterMs': inet_jitter,",
+            "    'inetLossPct': inet_loss,",
+            "    'testedAt': time.strftime('%H:%M:%S')",
+            "}))"
+        ].join("\n");
+
+        root.wifiQualityTesting = true;
+        root.wifiQualityError = "";
+        root._wifiQualityOutBuf = "";
+        root._wifiQualityErrBuf = "";
+        root._wifiQualityOutDone = false;
+        root._wifiQualityErrDone = false;
+        root._wifiQualityExited = false;
+        root._wifiQualityExitCode = -1;
+        root.wifiQualityProc.command = [
+            "python3", "-c", pyScript,
+            root.netDevice,
+            gatewayIp,
+            String(root.netSignal)
+        ];
+        root.wifiQualityProc.running = true;
+    }
+
+    function _maybeFinishWifiQuality(): void {
+        if (!root._wifiQualityOutDone || !root._wifiQualityErrDone || !root._wifiQualityExited)
+            return;
+        const outText = (root._wifiQualityOutBuf || "").trim();
+        const errText = (root._wifiQualityErrBuf || "").trim();
+        const code = root._wifiQualityExitCode;
+        root._wifiQualityOutBuf = "";
+        root._wifiQualityErrBuf = "";
+        root._wifiQualityOutDone = false;
+        root._wifiQualityErrDone = false;
+        root._wifiQualityExited = false;
+        root._wifiQualityExitCode = -1;
+        root.wifiQualityTesting = false;
+
+        if (code !== 0 || outText.length === 0) {
+            const firstLine = errText.length > 0 ? errText.split("\n")[0].trim() : "";
+            root.wifiQualityError = firstLine.length > 0 ? firstLine : "Wi-Fi quality test failed.";
+            return;
+        }
+        try {
+            const parsed = JSON.parse(outText);
+            root.wifiQualityResult = {
+                tested: Boolean(parsed.tested),
+                rating: String(parsed.rating || ""),
+                signalDbm: Number(parsed.signalDbm || 0),
+                signalPct: Number(parsed.signalPct || 0),
+                txRate: String(parsed.txRate || ""),
+                rxRate: String(parsed.rxRate || ""),
+                gwHost: String(parsed.gwHost || ""),
+                gwRttMs: parsed.gwRttMs !== undefined ? Number(parsed.gwRttMs) : -1,
+                gwJitterMs: parsed.gwJitterMs !== undefined ? Number(parsed.gwJitterMs) : -1,
+                gwLossPct: parsed.gwLossPct !== undefined ? Number(parsed.gwLossPct) : -1,
+                inetRttMs: parsed.inetRttMs !== undefined ? Number(parsed.inetRttMs) : -1,
+                inetJitterMs: parsed.inetJitterMs !== undefined ? Number(parsed.inetJitterMs) : -1,
+                inetLossPct: parsed.inetLossPct !== undefined ? Number(parsed.inetLossPct) : -1,
+                testedAt: String(parsed.testedAt || "")
+            };
+            root.wifiQualityError = "";
+        } catch (e) {
+            root.wifiQualityError = "Unable to parse Wi-Fi quality test result.";
+        }
     }
 
     function isUnnamedBleDevice(dev): bool {
@@ -1880,7 +2083,10 @@ QtObject {
                     root._prevRxBytes = -1;
                     root._prevTxBytes = -1;
                     root._prevNetDevice = "";
+                    root.clearWifiQualityResult();
                 } else if (detectedType === "wifi" && detectedConn.length > 0) {
+                    if (prevType !== "wifi" || prevConn !== detectedConn)
+                        root.clearWifiQualityResult();
                     if (root._refreshDetailsAfterNextPoll || prevType !== "wifi" || prevConn !== detectedConn) {
                         root._refreshDetailsAfterNextPoll = false;
                         root.refreshActiveWifiDetails();
@@ -2313,6 +2519,30 @@ QtObject {
             root._wifiPskExitCode = exitCode;
             root._wifiPskExited = true;
             root._maybeFinishWifiPsk();
+        }
+    }
+
+    readonly property Process wifiQualityProc: Process {
+        stdout: StdioCollector {
+            id: wifiQualityOut
+            onStreamFinished: {
+                root._wifiQualityOutBuf = wifiQualityOut.text;
+                root._wifiQualityOutDone = true;
+                root._maybeFinishWifiQuality();
+            }
+        }
+        stderr: StdioCollector {
+            id: wifiQualityErr
+            onStreamFinished: {
+                root._wifiQualityErrBuf = wifiQualityErr.text;
+                root._wifiQualityErrDone = true;
+                root._maybeFinishWifiQuality();
+            }
+        }
+        onExited: function(exitCode, exitStatus) {
+            root._wifiQualityExitCode = exitCode;
+            root._wifiQualityExited = true;
+            root._maybeFinishWifiQuality();
         }
     }
 

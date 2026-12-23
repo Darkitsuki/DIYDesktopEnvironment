@@ -281,6 +281,7 @@ Flickable {
         }
         function onNetConnectionChanged() {
             NetworkService.clearWifiPassword();
+            NetworkService.clearWifiQualityResult();
             if (pageRoot.activeSubPage === "wifi-details"
                 && NetworkService.netType === "wifi"
                 && NetworkService.netConnection.length > 0)
@@ -661,6 +662,51 @@ Flickable {
         Quickshell.execDetached(["wl-copy", "--", clean]);
         pageRoot.ip6Copied = true;
         ip6CopiedTimer.restart();
+    }
+
+    function wifiQualityRatingColor(rating: string): color {
+        if (rating === "Excellent")
+            return Theme.green;
+        if (rating === "Good")
+            return Theme.accent;
+        if (rating === "Fair")
+            return Theme.yellow;
+        if (rating === "Poor")
+            return Theme.red;
+        return Theme.subtext1;
+    }
+
+    function formatPingSummary(rttMs: real, jitterMs: real, lossPct: real, unreachableLabel: string): string {
+        if (rttMs < 0)
+            return unreachableLabel;
+        const rttStr = Number(rttMs).toFixed(1) + " ms";
+        const jitStr = jitterMs >= 0 ? (" · jitter " + Number(jitterMs).toFixed(1) + " ms") : "";
+        const lossVal = lossPct >= 0 ? Number(lossPct) : 0;
+        const lossStr = " · " + (Math.round(lossVal) === lossVal ? String(Math.round(lossVal)) : lossVal.toFixed(1)) + "% loss";
+        return rttStr + jitStr + lossStr;
+    }
+
+    function formatRfLinkSummary(res: var): string {
+        if (!res)
+            return "—";
+        const parts = [];
+        const dbm = Number(res.signalDbm || 0);
+        const pct = Number(res.signalPct || 0);
+        if (dbm < 0)
+            parts.push(dbm + " dBm" + (pct > 0 ? (" (" + pct + "%)") : ""));
+        else if (pct > 0)
+            parts.push(pct + "% signal");
+
+        const tx = String(res.txRate || "").trim();
+        const rx = String(res.rxRate || "").trim();
+        if (tx.length > 0 && rx.length > 0)
+            parts.push("TX " + tx.replace(/\s*Mbit\/s$/i, "") + " / RX " + rx);
+        else if (tx.length > 0)
+            parts.push("TX " + tx);
+        else if (rx.length > 0)
+            parts.push("RX " + rx);
+
+        return parts.length > 0 ? parts.join(" · ") : "—";
     }
 
     function copyWifiPassword(): void {
@@ -1909,16 +1955,12 @@ Flickable {
                             }
                         }
                     }
-                }
 
-                // On-Demand Wi-Fi Password Reveal & Copy (never auto-fetched)
-                PrefGroup {
-                    visible: pageRoot.wifiDetailsAvailable
-                    title: "Wi-Fi Password"
-                    description: "Fetched strictly on demand from NetworkManager and cleared on leave."
-
+                    // On-Demand Wi-Fi Password Reveal & Copy (merged into Connection Details; never auto-fetched)
                     PrefRow {
                         id: wifiPskRow
+                        visible: pageRoot.wifiDetailsAvailable
+                        showDivider: true
                         readonly property bool isOpenNet: NetworkService.wifiActiveDetails.keyMgmt.length === 0
                             || NetworkService.wifiActiveDetails.keyMgmt === "none"
                         stackOnCompact: true
@@ -1926,12 +1968,12 @@ Flickable {
                         iconColor: NetworkService.wifiPskState === "shown" ? Theme.accent : Theme.subtext1
                         title: {
                             if (wifiPskRow.isOpenNet || NetworkService.wifiPskState === "empty")
-                                return "No stored password";
+                                return "Wi-Fi Password: None";
                             if (NetworkService.wifiPskState === "loading")
                                 return "Retrieving password...";
                             if (NetworkService.wifiPskState === "shown")
                                 return NetworkService.wifiRevealedPsk;
-                            return "••••••••";
+                            return "Wi-Fi Password · ••••••••";
                         }
                         subtitle: {
                             if (wifiPskRow.isOpenNet || NetworkService.wifiPskState === "empty")
@@ -1939,8 +1981,8 @@ Flickable {
                             if (NetworkService.wifiPskState === "error")
                                 return NetworkService.wifiPskError;
                             if (NetworkService.wifiPskState === "shown")
-                                return "Hidden automatically when leaving this page";
-                            return "Hidden by default";
+                                return "Fetched on demand · hidden automatically on leave";
+                            return "Hidden by default · fetched strictly on demand";
                         }
 
                         CompactPillBtn {
@@ -1965,80 +2007,194 @@ Flickable {
                     }
                 }
 
-                // Profile Policy: Auto-Connect, Priority, Metered, Forget
+                // On-Demand Wi-Fi Quality Check (RF link, gateway ping, internet ping)
                 PrefGroup {
                     visible: pageRoot.wifiDetailsAvailable
-                    title: "Profile & Connection Policy"
-                    description: "Auto-connect priority, metered hint, and profile removal."
+                    title: "Wi-Fi Quality Check"
+                    description: "On-demand signal, gateway, and internet latency check."
+
+                    headerAction: [
+                        Rectangle {
+                            implicitWidth: qualBtnLbl.implicitWidth + 18
+                            implicitHeight: 26
+                            radius: 8
+                            opacity: (NetworkService.wifiQualityTesting || NetworkService.wifiBusy) ? 0.6 : 1.0
+                            color: qualBtnMouse.containsMouse ? Theme.surfaceHover : Theme.surfaceElevated
+                            border.width: Theme.borderWidth
+                            border.color: NetworkService.wifiQualityTesting ? Theme.accent : Theme.glassBorder
+
+                            Text {
+                                id: qualBtnLbl
+                                anchors.centerIn: parent
+                                text: NetworkService.wifiQualityTesting ? "Testing..." : "󰓅 Run Test"
+                                font.family: Theme.fontFamily
+                                font.pixelSize: Theme.fontSizeXs
+                                color: NetworkService.wifiQualityTesting ? Theme.accent : Theme.subtext1
+                            }
+
+                            MouseArea {
+                                id: qualBtnMouse
+                                anchors.fill: parent
+                                enabled: !NetworkService.wifiQualityTesting && !NetworkService.wifiBusy
+                                hoverEnabled: true
+                                cursorShape: enabled ? Qt.PointingHandCursor : Qt.ArrowCursor
+                                onClicked: NetworkService.runWifiQualityTest()
+                            }
+                        }
+                    ]
 
                     PrefRow {
-                        icon: "󰑓"
-                        iconColor: Theme.subtext1
-                        title: "Auto-Connect"
-                        subtitle: "Automatically join this network when in range"
-
-                        PrefSwitch {
-                            checked: NetworkService.wifiActiveDetails.autoconnect
-                            busy: NetworkService.wifiBusy
-                            onToggled: NetworkService.setWifiAutoconnect(
-                                NetworkService.netConnection,
-                                !NetworkService.wifiActiveDetails.autoconnect
-                            )
-                        }
+                        visible: !NetworkService.wifiQualityResult.tested && NetworkService.wifiQualityError.length === 0
+                        icon: "󰓅"
+                        iconColor: Theme.subtext0
+                        title: NetworkService.wifiQualityTesting ? "Running diagnostics..." : "Ready to test"
+                        subtitle: NetworkService.wifiQualityTesting
+                            ? "Measuring RF signal, gateway RTT, and internet latency..."
+                            : "Tap \"Run Test\" to measure signal, gateway latency, and packet loss."
+                        titleColor: NetworkService.wifiQualityTesting ? Theme.accent : Theme.subtext1
                     }
 
-                    PrefRow {
-                        showDivider: true
-                        stackOnCompact: true
-                        icon: "󰒺"
-                        iconColor: Theme.subtext1
-                        title: "Auto-Connect Priority"
-                        subtitle: "Higher values are preferred when multiple saved networks are in range (-10 to 100)"
+                    Rectangle {
+                        visible: NetworkService.wifiQualityError.length > 0
+                        Layout.fillWidth: true
+                        implicitHeight: qualErrRow.implicitHeight + 16
+                        color: Qt.rgba(Theme.red.r, Theme.red.g, Theme.red.b, 0.10)
 
-                        PrefStepper {
-                            enabled: !NetworkService.wifiBusy
-                            value: NetworkService.wifiActiveDetails.autoconnectPriority
-                            from: -10
-                            to: 100
-                            step: 5
-                            onValueModified: function(newVal) {
-                                NetworkService.setWifiAutoconnectPriority(pageRoot.activeWifiTargetId(), newVal);
+                        RowLayout {
+                            id: qualErrRow
+                            anchors.left: parent.left
+                            anchors.right: parent.right
+                            anchors.verticalCenter: parent.verticalCenter
+                            anchors.leftMargin: 16
+                            anchors.rightMargin: 14
+                            spacing: Theme.spaceSm
+
+                            Text {
+                                text: "󰀦"
+                                font.family: Theme.fontFamily
+                                font.pixelSize: Theme.fontSizeSm
+                                color: Theme.red
+                            }
+
+                            Text {
+                                Layout.fillWidth: true
+                                wrapMode: Text.WordWrap
+                                text: NetworkService.wifiQualityError
+                                font.family: Theme.fontFamilySans
+                                font.pixelSize: Theme.fontSizeXs
+                                color: Theme.red
+                            }
+
+                            Text {
+                                text: "✕"
+                                font.family: Theme.fontFamilySans
+                                font.pixelSize: Theme.fontSizeXs
+                                color: Theme.subtext0
+
+                                MouseArea {
+                                    anchors.fill: parent
+                                    cursorShape: Qt.PointingHandCursor
+                                    onClicked: NetworkService.wifiQualityError = ""
+                                }
                             }
                         }
                     }
 
                     PrefRow {
-                        showDivider: true
-                        icon: "󰖩"
-                        iconColor: Theme.subtext1
-                        title: "Metered Connection"
-                        subtitle: "Hint to applications to limit background data usage"
+                        id: wifiQualitySummaryRow
+                        visible: NetworkService.wifiQualityResult.tested
+                        readonly property color ratingColor: pageRoot.wifiQualityRatingColor(
+                            String(NetworkService.wifiQualityResult.rating || "")
+                        )
+                        icon: "󰓅"
+                        iconColor: wifiQualitySummaryRow.ratingColor
+                        title: "Overall Quality"
+                        subtitle: NetworkService.wifiQualityTesting
+                            ? "Re-running diagnostics..."
+                            : ("Tested at " + (NetworkService.wifiQualityResult.testedAt || "—"))
 
-                        PrefSwitch {
-                            checked: NetworkService.wifiActiveDetails.metered
-                            busy: NetworkService.wifiBusy
-                            onToggled: NetworkService.setWifiMetered(
-                                NetworkService.netConnection,
-                                !NetworkService.wifiActiveDetails.metered
+                        Rectangle {
+                            visible: String(NetworkService.wifiQualityResult.rating || "").length > 0
+                            implicitWidth: qualBadgeLbl.implicitWidth + 16
+                            implicitHeight: 24
+                            radius: Theme.radiusPill
+                            color: Qt.rgba(
+                                wifiQualitySummaryRow.ratingColor.r,
+                                wifiQualitySummaryRow.ratingColor.g,
+                                wifiQualitySummaryRow.ratingColor.b,
+                                0.16
                             )
+                            border.width: Theme.borderWidth
+                            border.color: Qt.rgba(
+                                wifiQualitySummaryRow.ratingColor.r,
+                                wifiQualitySummaryRow.ratingColor.g,
+                                wifiQualitySummaryRow.ratingColor.b,
+                                0.55
+                            )
+
+                            Text {
+                                id: qualBadgeLbl
+                                anchors.centerIn: parent
+                                text: String(NetworkService.wifiQualityResult.rating || "")
+                                font.family: Theme.fontFamilySans
+                                font.pixelSize: Theme.fontSizeXs
+                                font.weight: Font.DemiBold
+                                color: wifiQualitySummaryRow.ratingColor
+                            }
                         }
                     }
 
-                    PrefRow {
-                        showDivider: true
-                        icon: "󰩺"
-                        iconColor: Theme.red
-                        title: "Forget Network"
-                        subtitle: pageRoot.armedForgetWifi === NetworkService.netConnection
-                            ? "Click Confirm within 4s to remove this saved profile"
-                            : "Remove saved credentials and disconnect"
+                    Rectangle {
+                        visible: NetworkService.wifiQualityResult.tested
+                        Layout.fillWidth: true
+                        implicitHeight: qualMetricsCol.implicitHeight + 24
+                        color: "transparent"
 
-                        CompactPillBtn {
-                            text: pageRoot.armedForgetWifi === NetworkService.netConnection ? "Confirm?" : "Forget"
-                            danger: true
-                            armed: pageRoot.armedForgetWifi === NetworkService.netConnection
-                            activeEnabled: !NetworkService.wifiBusy && NetworkService.netConnection.length > 0
-                            onClicked: pageRoot.armOrForgetWifi(NetworkService.netConnection)
+                        Rectangle {
+                            anchors.top: parent.top
+                            anchors.left: parent.left
+                            anchors.right: parent.right
+                            height: 1
+                            color: Theme.glassBorder
+                        }
+
+                        ColumnLayout {
+                            id: qualMetricsCol
+                            anchors.left: parent.left
+                            anchors.right: parent.right
+                            anchors.top: parent.top
+                            anchors.leftMargin: 16
+                            anchors.rightMargin: 16
+                            anchors.topMargin: 12
+                            spacing: 8
+
+                            DetailKvRow {
+                                label: "RF Signal & Link"
+                                value: pageRoot.formatRfLinkSummary(NetworkService.wifiQualityResult)
+                            }
+
+                            DetailKvRow {
+                                label: "Gateway Latency"
+                                value: (String(NetworkService.wifiQualityResult.gwHost || "").length === 0
+                                    && Number(NetworkService.wifiQualityResult.gwRttMs) < 0)
+                                    ? "No gateway"
+                                    : pageRoot.formatPingSummary(
+                                        Number(NetworkService.wifiQualityResult.gwRttMs),
+                                        Number(NetworkService.wifiQualityResult.gwJitterMs),
+                                        Number(NetworkService.wifiQualityResult.gwLossPct),
+                                        "Unreachable"
+                                    )
+                            }
+
+                            DetailKvRow {
+                                label: "Internet Latency (1.1.1.1)"
+                                value: pageRoot.formatPingSummary(
+                                    Number(NetworkService.wifiQualityResult.inetRttMs),
+                                    Number(NetworkService.wifiQualityResult.inetJitterMs),
+                                    Number(NetworkService.wifiQualityResult.inetLossPct),
+                                    "Unreachable"
+                                )
+                            }
                         }
                     }
                 }
@@ -2481,13 +2637,21 @@ Flickable {
                     }
                 }
 
-                // IPv4 Mode (Auto DHCP vs Manual Static)
+                // IPv4 & DNS Configuration (merged card mirroring IPv6 Configuration)
                 PrefGroup {
-                    visible: pageRoot.wifiDetailsAvailable
-                    title: "IPv4 Configuration"
-                    description: "Switch between automatic DHCP and static IPv4 addressing."
+                    title: "IPv4 & DNS Configuration"
+                    description: "Configure IPv4 addressing and DNS resolvers for the active Wi-Fi profile."
 
                     PrefRow {
+                        visible: !pageRoot.wifiDetailsAvailable
+                        icon: "󰇖"
+                        iconColor: Theme.subtext0
+                        title: "Connect to Wi-Fi to configure IPv4 and DNS"
+                        titleColor: Theme.subtext0
+                    }
+
+                    PrefRow {
+                        visible: pageRoot.wifiDetailsAvailable
                         stackOnCompact: true
                         icon: "󰩟"
                         iconColor: Theme.accent
@@ -2512,7 +2676,7 @@ Flickable {
                     }
 
                     Rectangle {
-                        visible: pageRoot.ipv4ModeDraft === "manual"
+                        visible: pageRoot.wifiDetailsAvailable && pageRoot.ipv4ModeDraft === "manual"
                         Layout.fillWidth: true
                         implicitHeight: ipv4FormCol.implicitHeight + 24
                         color: "transparent"
@@ -2672,26 +2836,13 @@ Flickable {
                             }
                         }
                     }
-                }
-
-                // DNS Configuration
-                PrefGroup {
-                    title: "DNS Configuration"
-                    description: "Configure IPv4 DNS resolvers for the active Wi-Fi profile via NetworkManager."
-
-                    PrefRow {
-                        visible: !pageRoot.wifiDetailsAvailable
-                        icon: "󰇖"
-                        iconColor: Theme.subtext0
-                        title: "Connect to Wi-Fi to configure DNS"
-                        titleColor: Theme.subtext0
-                    }
 
                     PrefRow {
                         visible: pageRoot.wifiDetailsAvailable
+                        showDivider: true
                         icon: "󰇖"
                         iconColor: Theme.accent
-                        title: "Active DNS Mode"
+                        title: "IPv4 DNS"
                         subtitle: NetworkService.wifiActiveDetails.ignoreAutoDns && NetworkService.wifiActiveDetails.dnsServers.length > 0
                             ? ("Custom · " + NetworkService.wifiActiveDetails.dnsServers)
                             : ("Auto (DHCP)" + (NetworkService.wifiActiveDetails.dns.length > 0 ? (" · " + NetworkService.wifiActiveDetails.dns) : ""))
@@ -3204,13 +3355,67 @@ Flickable {
                     }
                 }
 
-                // MAC Privacy
+                // Profile Policy & Privacy (merged Profile Policy + MAC Privacy)
                 PrefGroup {
                     visible: pageRoot.wifiDetailsAvailable
-                    title: "MAC Privacy"
-                    description: "Per-profile wireless MAC randomization policy."
+                    title: "Profile Policy & Privacy"
+                    description: "Auto-connect priority, metered hint, MAC randomization, and profile removal."
 
                     PrefRow {
+                        icon: "󰑓"
+                        iconColor: Theme.subtext1
+                        title: "Auto-Connect"
+                        subtitle: "Automatically join this network when in range"
+
+                        PrefSwitch {
+                            checked: NetworkService.wifiActiveDetails.autoconnect
+                            busy: NetworkService.wifiBusy
+                            onToggled: NetworkService.setWifiAutoconnect(
+                                NetworkService.netConnection,
+                                !NetworkService.wifiActiveDetails.autoconnect
+                            )
+                        }
+                    }
+
+                    PrefRow {
+                        showDivider: true
+                        stackOnCompact: true
+                        icon: "󰒺"
+                        iconColor: Theme.subtext1
+                        title: "Auto-Connect Priority"
+                        subtitle: "Higher values are preferred when multiple saved networks are in range (-10 to 100)"
+
+                        PrefStepper {
+                            enabled: !NetworkService.wifiBusy
+                            value: NetworkService.wifiActiveDetails.autoconnectPriority
+                            from: -10
+                            to: 100
+                            step: 5
+                            onValueModified: function(newVal) {
+                                NetworkService.setWifiAutoconnectPriority(pageRoot.activeWifiTargetId(), newVal);
+                            }
+                        }
+                    }
+
+                    PrefRow {
+                        showDivider: true
+                        icon: "󰖩"
+                        iconColor: Theme.subtext1
+                        title: "Metered Connection"
+                        subtitle: "Hint to applications to limit background data usage"
+
+                        PrefSwitch {
+                            checked: NetworkService.wifiActiveDetails.metered
+                            busy: NetworkService.wifiBusy
+                            onToggled: NetworkService.setWifiMetered(
+                                NetworkService.netConnection,
+                                !NetworkService.wifiActiveDetails.metered
+                            )
+                        }
+                    }
+
+                    PrefRow {
+                        showDivider: true
                         stackOnCompact: true
                         icon: "󰒃"
                         iconColor: Theme.subtext1
@@ -3253,6 +3458,24 @@ Flickable {
                                 NetworkService.netDevice,
                                 "stable"
                             )
+                        }
+                    }
+
+                    PrefRow {
+                        showDivider: true
+                        icon: "󰩺"
+                        iconColor: Theme.red
+                        title: "Forget Network"
+                        subtitle: pageRoot.armedForgetWifi === NetworkService.netConnection
+                            ? "Click Confirm within 4s to remove this saved profile"
+                            : "Remove saved credentials and disconnect"
+
+                        CompactPillBtn {
+                            text: pageRoot.armedForgetWifi === NetworkService.netConnection ? "Confirm?" : "Forget"
+                            danger: true
+                            armed: pageRoot.armedForgetWifi === NetworkService.netConnection
+                            activeEnabled: !NetworkService.wifiBusy && NetworkService.netConnection.length > 0
+                            onClicked: pageRoot.armOrForgetWifi(NetworkService.netConnection)
                         }
                     }
                 }
