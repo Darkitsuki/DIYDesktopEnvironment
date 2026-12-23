@@ -119,6 +119,12 @@ QtObject {
     property string _wifiActionLabel: ""
     property var _wifiActionQueue: []
     property var _wifiActionFallbackCmd: null
+    property var _pendingWifiActionCmd: null
+    property var _pendingWifiActionFallback: null
+    property bool _refreshDetailsAfterNextPoll: false
+    property bool _rerunNmcliAfterFinish: false
+    property bool _wifiDetailsRefreshQueued: false
+    property string _pendingPreferredBand: ""
     property string _wifiActionErrBuf: ""
     property bool _wifiActionErrDone: false
     property bool _wifiActionExited: false
@@ -325,18 +331,24 @@ QtObject {
         root._wifiActionExitCode = -1;
 
         if (code !== 0 && fallbackCmd !== null) {
-            root._launchWifiActionStep(fallbackCmd, null);
+            root._pendingWifiActionCmd = fallbackCmd;
+            root._pendingWifiActionFallback = null;
+            root.wifiActionNextTimer.restart();
             return;
         }
         if (code === 0 && root._wifiActionQueue.length > 0) {
             const nextStep = root._wifiActionQueue[0];
             root._wifiActionQueue = root._wifiActionQueue.slice(1);
-            root._launchWifiActionStep(nextStep.cmd, nextStep.fallbackCmd || null);
+            root._pendingWifiActionCmd = nextStep.cmd;
+            root._pendingWifiActionFallback = nextStep.fallbackCmd || null;
+            root.wifiActionNextTimer.restart();
             return;
         }
 
         root._wifiActionQueue = [];
         root._wifiActionFallbackCmd = null;
+        root._pendingWifiActionCmd = null;
+        root._pendingWifiActionFallback = null;
         root.wifiBusy = false;
 
         if (code !== 0) {
@@ -344,14 +356,24 @@ QtObject {
             root.wifiError = firstLine.length > 0
                 ? firstLine
                 : ((label.length > 0 ? label : "Wi-Fi operation") + " failed.");
+            root.wifiBandNoticeTimer.stop();
             root.wifiBandNotice = "";
+            root._pendingPreferredBand = "";
         } else {
             root.wifiError = "";
+            if (root._pendingPreferredBand.length === 0) {
+                root.wifiBandNoticeTimer.stop();
+                root.wifiBandNotice = "";
+            }
+            root._refreshDetailsAfterNextPoll = true;
         }
-        root.refresh();
+        if (root.nmcliProcess.running)
+            root._rerunNmcliAfterFinish = true;
+        else
+            root.refresh();
         root.refreshWifi(false);
         root.refreshSavedWifi();
-        if (root.netType === "wifi" && root.netDevice.length > 0)
+        if (root.netType === "wifi" && root.netDevice.length > 0 && root.netConnection.length > 0)
             root.refreshActiveWifiDetails();
     }
 
@@ -464,8 +486,10 @@ QtObject {
             root.wifiDetailsLoading = false;
             return;
         }
-        if (root.wifiDetailDevProc.running || root.wifiDetailLinkProc.running || root.wifiDetailConProc.running)
+        if (root.wifiDetailDevProc.running || root.wifiDetailLinkProc.running || root.wifiDetailConProc.running) {
+            root._wifiDetailsRefreshQueued = true;
             return;
+        }
 
         const rescanFlag = root._wifiDetailRescanPending ? "yes" : "no";
         root._wifiDetailRescanPending = false;
@@ -610,6 +634,39 @@ QtObject {
             keyMgmt: root._tmpDetailKeyMgmt
         };
         root.wifiDetailsLoading = false;
+
+        if (root._pendingPreferredBand.length > 0) {
+            const requestedBand = root._pendingPreferredBand;
+            root._pendingPreferredBand = "";
+            let actualBand = "";
+            let activeBssid = "";
+            for (let j = 0; j < sameAps.length; j++) {
+                if (sameAps[j] && sameAps[j].inUse) {
+                    actualBand = String(sameAps[j].bandLabel || "");
+                    activeBssid = String(sameAps[j].bssid || "");
+                    break;
+                }
+            }
+            if (actualBand.length === 0)
+                actualBand = root._bandLabelFromFreqMhz(parseInt(String(root._tmpDetailFreq || ""), 10) || 0);
+
+            root.wifiBandNoticeTimer.stop();
+            if (actualBand === requestedBand) {
+                root.wifiBandNotice = "Switched to " + actualBand
+                    + (activeBssid.length > 0 ? (" (" + activeBssid + ")") : "") + ".";
+                root.wifiBandNoticeTimer.restart();
+            } else if (actualBand.length > 0) {
+                root.wifiBandNotice = "Router steered connection back to " + actualBand
+                    + "; use Band Lock to enforce " + requestedBand + ".";
+            } else {
+                root.wifiBandNotice = "Connected, but could not verify active band; try Rescan APs.";
+            }
+        }
+
+        if (root._wifiDetailsRefreshQueued) {
+            root._wifiDetailsRefreshQueued = false;
+            root.wifiDetailsRetryTimer.restart();
+        }
     }
 
     function refreshSavedWifi() {
@@ -881,6 +938,8 @@ QtObject {
             }
         }
 
+        root.wifiBandNoticeTimer.stop();
+        root._pendingPreferredBand = "";
         root.wifiBandNotice = "";
         const modifyCmd = ["nmcli", "connection", "modify"].concat(selector).concat(modifyArgs);
         const upCmd = ["nmcli", "connection", "up"].concat(selector);
@@ -910,6 +969,8 @@ QtObject {
         }
 
         if (!bestAp || !root.isValidMacAddress(bestAp.bssid)) {
+            root.wifiBandNoticeTimer.stop();
+            root._pendingPreferredBand = "";
             root.wifiBandNotice = "No " + wantedBand + " access point is currently detected for this SSID. Try Rescan APs.";
             return;
         }
@@ -923,6 +984,8 @@ QtObject {
             ? ["nmcli", "connection", "up"].concat(selector).concat(["ifname", root.netDevice, "ap", bestAp.bssid])
             : ["nmcli", "connection", "up"].concat(selector).concat(["ap", bestAp.bssid]);
 
+        root.wifiBandNoticeTimer.stop();
+        root._pendingPreferredBand = wantedBand;
         root.wifiBandNotice = "Switching to " + wantedBand + " (" + bestAp.bssid + " · " + bestAp.signal + "%)...";
         root._startWifiActionQueue("Wi-Fi band preference switch", [
             { cmd: modifyCmd, fallbackCmd: null },
@@ -958,6 +1021,8 @@ QtObject {
             }
         }
 
+        root.wifiBandNoticeTimer.stop();
+        root._pendingPreferredBand = "";
         root.wifiBandNotice = "";
         const modifyCmd = ["nmcli", "connection", "modify"].concat(selector).concat(modifyArgs);
         const upCmd = ["nmcli", "connection", "up"].concat(selector);
@@ -1794,8 +1859,16 @@ QtObject {
                         detectedSig = Math.max(0, Math.min(100, parsed));
                 }
 
+                const prevType = root.netType;
+                const prevConn = root.netConnection;
+
                 root.hotspotActive = hsActive;
                 root.hotspotSsid = hsActive ? (hsSsid.length > 0 ? hsSsid : "Hotspot") : "";
+
+                if (detectedType === "none" && root.wifiBusy && prevType === "wifi" && prevConn.length > 0) {
+                    return;
+                }
+
                 root.netType = detectedType;
                 root.netConnection = detectedConn;
                 root.netDevice = detectedDev;
@@ -1807,9 +1880,51 @@ QtObject {
                     root._prevRxBytes = -1;
                     root._prevTxBytes = -1;
                     root._prevNetDevice = "";
+                } else if (detectedType === "wifi" && detectedConn.length > 0) {
+                    if (root._refreshDetailsAfterNextPoll || prevType !== "wifi" || prevConn !== detectedConn) {
+                        root._refreshDetailsAfterNextPoll = false;
+                        root.refreshActiveWifiDetails();
+                    }
                 }
             }
         }
+        onExited: {
+            if (root._rerunNmcliAfterFinish) {
+                root._rerunNmcliAfterFinish = false;
+                root.nmcliRerunTimer.restart();
+            }
+        }
+    }
+
+    readonly property Timer nmcliRerunTimer: Timer {
+        interval: 0
+        repeat: false
+        onTriggered: root.refresh()
+    }
+
+    readonly property Timer wifiActionNextTimer: Timer {
+        interval: 0
+        repeat: false
+        onTriggered: {
+            const cmd = root._pendingWifiActionCmd;
+            const fb = root._pendingWifiActionFallback;
+            root._pendingWifiActionCmd = null;
+            root._pendingWifiActionFallback = null;
+            if (cmd)
+                root._launchWifiActionStep(cmd, fb);
+        }
+    }
+
+    readonly property Timer wifiDetailsRetryTimer: Timer {
+        interval: 0
+        repeat: false
+        onTriggered: root.refreshActiveWifiDetails()
+    }
+
+    readonly property Timer wifiBandNoticeTimer: Timer {
+        interval: 5000
+        repeat: false
+        onTriggered: root.wifiBandNotice = ""
     }
 
     readonly property Timer nmcliTimer: Timer {

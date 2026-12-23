@@ -130,6 +130,27 @@ Flickable {
         || (pageRoot.has5GhzAp && pageRoot.has6GhzAp)
         || (pageRoot.has24GhzAp && pageRoot.has6GhzAp)
 
+    readonly property string activeWifiApBand: {
+        const list = NetworkService.activeWifiSameSsidAps;
+        if (list && typeof list.length === "number") {
+            for (let i = 0; i < list.length; i++) {
+                if (list[i] && list[i].inUse && String(list[i].bandLabel || "").length > 0)
+                    return String(list[i].bandLabel);
+            }
+        }
+        const freqMhz = parseInt(String(NetworkService.wifiActiveDetails.freq || ""), 10) || 0;
+        if (freqMhz >= 5925 && freqMhz <= 7125)
+            return "6 GHz";
+        if (freqMhz >= 4900 && freqMhz < 5925)
+            return "5 GHz";
+        if (freqMhz >= 2400 && freqMhz < 2500)
+            return "2.4 GHz";
+        return "";
+    }
+
+    readonly property bool wifiDetailsAvailable: (NetworkService.netType === "wifi" && NetworkService.netConnection.length > 0)
+        || (NetworkService.wifiBusy && String(NetworkService.wifiActiveDetails.connection || "").length > 0)
+
     readonly property var visibleWifiNetworks: {
         const list = NetworkService.wifiNetworks || [];
         if (pageRoot.showAllWifi || list.length <= pageRoot.collapsedWifiLimit)
@@ -252,8 +273,18 @@ Flickable {
             pageRoot.syncIpv6FromDetails();
             pageRoot.syncIpv6DnsFromDetails();
         }
+        function onNetTypeChanged() {
+            if (pageRoot.activeSubPage === "wifi-details"
+                && NetworkService.netType === "wifi"
+                && NetworkService.netConnection.length > 0)
+                NetworkService.refreshActiveWifiDetails();
+        }
         function onNetConnectionChanged() {
             NetworkService.clearWifiPassword();
+            if (pageRoot.activeSubPage === "wifi-details"
+                && NetworkService.netType === "wifi"
+                && NetworkService.netConnection.length > 0)
+                NetworkService.refreshActiveWifiDetails();
         }
         function onHotspotDetailsChanged() {
             if (!pageRoot.hsFormDirty)
@@ -1724,13 +1755,15 @@ Flickable {
 
                 PrefGroup {
                     title: "Connection Details"
-                    description: NetworkService.netType === "wifi" && NetworkService.netConnection.length > 0
-                        ? ("Active Wi-Fi profile: " + NetworkService.netConnection)
+                    description: pageRoot.wifiDetailsAvailable
+                        ? (NetworkService.wifiBusy
+                            ? ("Reconnecting Wi-Fi profile: " + (NetworkService.netConnection || NetworkService.wifiActiveDetails.connection))
+                            : ("Active Wi-Fi profile: " + (NetworkService.netConnection || NetworkService.wifiActiveDetails.connection)))
                         : "Connect to a Wi-Fi network to view details and configure settings."
 
                     headerAction: [
                         Rectangle {
-                            visible: NetworkService.netType === "wifi"
+                            visible: pageRoot.wifiDetailsAvailable
                             implicitWidth: detRefLbl.implicitWidth + 18
                             implicitHeight: 26
                             radius: 8
@@ -1758,7 +1791,7 @@ Flickable {
                     ]
 
                     PrefRow {
-                        visible: NetworkService.netType !== "wifi" || NetworkService.netConnection.length === 0
+                        visible: !pageRoot.wifiDetailsAvailable
                         icon: "󰤭"
                         iconColor: Theme.subtext0
                         title: "No active Wi-Fi connection"
@@ -1767,7 +1800,7 @@ Flickable {
                     }
 
                     PrefRow {
-                        visible: NetworkService.netType === "wifi" && NetworkService.netConnection.length > 0
+                        visible: pageRoot.wifiDetailsAvailable
                         icon: "󰩟"
                         iconColor: Theme.accent
                         title: "IPv4 Address"
@@ -1784,7 +1817,7 @@ Flickable {
                     }
 
                     PrefRow {
-                        visible: NetworkService.netType === "wifi" && NetworkService.netConnection.length > 0
+                        visible: pageRoot.wifiDetailsAvailable
                         showDivider: true
                         icon: "󰖟"
                         iconColor: NetworkService.activeWifiIpv6Address.length > 0 ? Theme.accent : Theme.subtext0
@@ -1808,7 +1841,7 @@ Flickable {
                     }
 
                     Rectangle {
-                        visible: NetworkService.netType === "wifi" && NetworkService.netConnection.length > 0
+                        visible: pageRoot.wifiDetailsAvailable
                         Layout.fillWidth: true
                         implicitHeight: kvBlock.implicitHeight + 24
                         color: "transparent"
@@ -1880,7 +1913,7 @@ Flickable {
 
                 // On-Demand Wi-Fi Password Reveal & Copy (never auto-fetched)
                 PrefGroup {
-                    visible: NetworkService.netType === "wifi" && NetworkService.netConnection.length > 0
+                    visible: pageRoot.wifiDetailsAvailable
                     title: "Wi-Fi Password"
                     description: "Fetched strictly on demand from NetworkManager and cleared on leave."
 
@@ -1934,7 +1967,7 @@ Flickable {
 
                 // Profile Policy: Auto-Connect, Priority, Metered, Forget
                 PrefGroup {
-                    visible: NetworkService.netType === "wifi" && NetworkService.netConnection.length > 0
+                    visible: pageRoot.wifiDetailsAvailable
                     title: "Profile & Connection Policy"
                     description: "Auto-connect priority, metered hint, and profile removal."
 
@@ -2012,9 +2045,11 @@ Flickable {
 
                 // Wi-Fi Band Lock, Soft Band Preference & Same-SSID AP Steering
                 PrefGroup {
-                    visible: NetworkService.netType === "wifi" && NetworkService.netConnection.length > 0
+                    visible: pageRoot.wifiDetailsAvailable
                     title: "Wi-Fi Band & Steering"
-                    description: "Lock a frequency band or softly steer between access points sharing this SSID."
+                    description: NetworkService.wifiBusy
+                        ? "Applying Wi-Fi steering change & reconnecting..."
+                        : "Lock a frequency band or softly steer between access points sharing this SSID."
 
                     headerAction: [
                         Rectangle {
@@ -2093,14 +2128,70 @@ Flickable {
 
                         CompactPillBtn {
                             text: "Prefer 5 GHz"
+                            highlighted: pageRoot.activeWifiApBand === "5 GHz"
                             activeEnabled: !NetworkService.wifiBusy && pageRoot.has5GhzAp
                             onClicked: NetworkService.preferWifiBand(pageRoot.activeWifiTargetId(), "5 GHz")
                         }
 
                         CompactPillBtn {
                             text: "Prefer 2.4 GHz"
+                            highlighted: pageRoot.activeWifiApBand === "2.4 GHz"
                             activeEnabled: !NetworkService.wifiBusy && pageRoot.has24GhzAp
                             onClicked: NetworkService.preferWifiBand(pageRoot.activeWifiTargetId(), "2.4 GHz")
+                        }
+                    }
+
+                    Rectangle {
+                        visible: NetworkService.wifiError.length > 0
+                        Layout.fillWidth: true
+                        implicitHeight: bandErrRow.implicitHeight + 16
+                        color: Qt.rgba(Theme.red.r, Theme.red.g, Theme.red.b, 0.10)
+
+                        Rectangle {
+                            anchors.top: parent.top
+                            anchors.left: parent.left
+                            anchors.right: parent.right
+                            height: 1
+                            color: Qt.rgba(Theme.red.r, Theme.red.g, Theme.red.b, 0.45)
+                        }
+
+                        RowLayout {
+                            id: bandErrRow
+                            anchors.left: parent.left
+                            anchors.right: parent.right
+                            anchors.verticalCenter: parent.verticalCenter
+                            anchors.leftMargin: 16
+                            anchors.rightMargin: 14
+                            spacing: Theme.spaceSm
+
+                            Text {
+                                text: "󰀦"
+                                font.family: Theme.fontFamily
+                                font.pixelSize: Theme.fontSizeSm
+                                color: Theme.red
+                            }
+
+                            Text {
+                                Layout.fillWidth: true
+                                wrapMode: Text.WordWrap
+                                text: NetworkService.wifiError
+                                font.family: Theme.fontFamilySans
+                                font.pixelSize: Theme.fontSizeXs
+                                color: Theme.red
+                            }
+
+                            Text {
+                                text: "✕"
+                                font.family: Theme.fontFamilySans
+                                font.pixelSize: Theme.fontSizeXs
+                                color: Theme.subtext0
+
+                                MouseArea {
+                                    anchors.fill: parent
+                                    cursorShape: Qt.PointingHandCursor
+                                    onClicked: NetworkService.wifiError = ""
+                                }
+                            }
                         }
                     }
 
@@ -2392,7 +2483,7 @@ Flickable {
 
                 // IPv4 Mode (Auto DHCP vs Manual Static)
                 PrefGroup {
-                    visible: NetworkService.netType === "wifi" && NetworkService.netConnection.length > 0
+                    visible: pageRoot.wifiDetailsAvailable
                     title: "IPv4 Configuration"
                     description: "Switch between automatic DHCP and static IPv4 addressing."
 
@@ -2589,7 +2680,7 @@ Flickable {
                     description: "Configure IPv4 DNS resolvers for the active Wi-Fi profile via NetworkManager."
 
                     PrefRow {
-                        visible: NetworkService.netType !== "wifi" || NetworkService.netConnection.length === 0
+                        visible: !pageRoot.wifiDetailsAvailable
                         icon: "󰇖"
                         iconColor: Theme.subtext0
                         title: "Connect to Wi-Fi to configure DNS"
@@ -2597,7 +2688,7 @@ Flickable {
                     }
 
                     PrefRow {
-                        visible: NetworkService.netType === "wifi" && NetworkService.netConnection.length > 0
+                        visible: pageRoot.wifiDetailsAvailable
                         icon: "󰇖"
                         iconColor: Theme.accent
                         title: "Active DNS Mode"
@@ -2607,7 +2698,7 @@ Flickable {
                     }
 
                     Rectangle {
-                        visible: NetworkService.netType === "wifi" && NetworkService.netConnection.length > 0
+                        visible: pageRoot.wifiDetailsAvailable
                         Layout.fillWidth: true
                         implicitHeight: dnsInnerCol.implicitHeight + 24
                         color: "transparent"
@@ -2753,7 +2844,7 @@ Flickable {
 
                 // IPv6 Configuration & IPv6 DNS
                 PrefGroup {
-                    visible: NetworkService.netType === "wifi" && NetworkService.netConnection.length > 0
+                    visible: pageRoot.wifiDetailsAvailable
                     title: "IPv6 Configuration"
                     description: "Configure IPv6 addressing mode and dedicated IPv6 DNS resolvers."
 
@@ -3115,7 +3206,7 @@ Flickable {
 
                 // MAC Privacy
                 PrefGroup {
-                    visible: NetworkService.netType === "wifi" && NetworkService.netConnection.length > 0
+                    visible: pageRoot.wifiDetailsAvailable
                     title: "MAC Privacy"
                     description: "Per-profile wireless MAC randomization policy."
 
