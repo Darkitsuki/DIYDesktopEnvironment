@@ -223,6 +223,7 @@ Flickable {
 
     Component.onDestruction: {
         NetworkService.clearWifiPassword();
+        NetworkService.cancelWifiQualityTest();
         NetworkService.clearHotspotPassword();
         pageRoot.hsPassDraft = "";
     }
@@ -230,6 +231,7 @@ Flickable {
     onActiveSubPageChanged: {
         if (pageRoot.activeSubPage !== "wifi-details") {
             NetworkService.clearWifiPassword();
+            NetworkService.cancelWifiQualityTest();
             pageRoot.dnsValidationError = "";
             pageRoot.ipv4ValidationError = "";
             pageRoot.ipv6ValidationError = "";
@@ -281,6 +283,7 @@ Flickable {
         }
         function onNetConnectionChanged() {
             NetworkService.clearWifiPassword();
+            NetworkService.cancelWifiQualityTest();
             NetworkService.clearWifiQualityResult();
             if (pageRoot.activeSubPage === "wifi-details"
                 && NetworkService.netType === "wifi"
@@ -707,6 +710,14 @@ Flickable {
             parts.push("RX " + rx);
 
         return parts.length > 0 ? parts.join(" · ") : "—";
+    }
+
+    function formatThroughputSummary(downMbps: real, upMbps: real): string {
+        if (downMbps < 0 && upMbps < 0)
+            return "Unavailable";
+        const downStr = downMbps >= 0 ? ("↓ " + Number(downMbps).toFixed(1) + " Mbps") : "↓ Failed";
+        const upStr = upMbps >= 0 ? ("↑ " + Number(upMbps).toFixed(1) + " Mbps") : "↑ Failed";
+        return downStr + " · " + upStr;
     }
 
     function copyWifiPassword(): void {
@@ -2007,38 +2018,43 @@ Flickable {
                     }
                 }
 
-                // On-Demand Wi-Fi Quality Check (RF link, gateway ping, internet ping)
+                // On-Demand Wi-Fi Quality Check (RF link, gateway ping, internet ping, optional speed test)
                 PrefGroup {
                     visible: pageRoot.wifiDetailsAvailable
                     title: "Wi-Fi Quality Check"
-                    description: "On-demand signal, gateway, and internet latency check."
+                    description: {
+                        if (NetworkService.wifiQualityTesting) {
+                            return NetworkService.wifiQualityMode === "speed"
+                                ? "Running Speed Test (RF, ping, download & upload)..."
+                                : "Running Quick Check (RF signal, gateway & internet ping)...";
+                        }
+                        return "On-demand signal, latency, and optional speed test."
+                            + (NetworkService.wifiActiveDetails.metered ? " (Speed Test uses ~5–30 MB)" : "");
+                    }
 
                     headerAction: [
-                        Rectangle {
-                            implicitWidth: qualBtnLbl.implicitWidth + 18
-                            implicitHeight: 26
-                            radius: 8
-                            opacity: (NetworkService.wifiQualityTesting || NetworkService.wifiBusy) ? 0.6 : 1.0
-                            color: qualBtnMouse.containsMouse ? Theme.surfaceHover : Theme.surfaceElevated
-                            border.width: Theme.borderWidth
-                            border.color: NetworkService.wifiQualityTesting ? Theme.accent : Theme.glassBorder
+                        Row {
+                            spacing: 6
 
-                            Text {
-                                id: qualBtnLbl
-                                anchors.centerIn: parent
-                                text: NetworkService.wifiQualityTesting ? "Testing..." : "󰓅 Run Test"
-                                font.family: Theme.fontFamily
-                                font.pixelSize: Theme.fontSizeXs
-                                color: NetworkService.wifiQualityTesting ? Theme.accent : Theme.subtext1
+                            CompactPillBtn {
+                                visible: !NetworkService.wifiQualityTesting
+                                text: "󰓅 Quick Check"
+                                activeEnabled: !NetworkService.wifiBusy
+                                onClicked: NetworkService.runWifiQualityTest()
                             }
 
-                            MouseArea {
-                                id: qualBtnMouse
-                                anchors.fill: parent
-                                enabled: !NetworkService.wifiQualityTesting && !NetworkService.wifiBusy
-                                hoverEnabled: true
-                                cursorShape: enabled ? Qt.PointingHandCursor : Qt.ArrowCursor
-                                onClicked: NetworkService.runWifiQualityTest()
+                            CompactPillBtn {
+                                visible: !NetworkService.wifiQualityTesting
+                                text: "󰓅 Speed Test"
+                                activeEnabled: !NetworkService.wifiBusy
+                                onClicked: NetworkService.runWifiSpeedTest()
+                            }
+
+                            CompactPillBtn {
+                                visible: NetworkService.wifiQualityTesting
+                                text: "✕ Cancel"
+                                danger: true
+                                onClicked: NetworkService.cancelWifiQualityTest()
                             }
                         }
                     ]
@@ -2047,10 +2063,20 @@ Flickable {
                         visible: !NetworkService.wifiQualityResult.tested && NetworkService.wifiQualityError.length === 0
                         icon: "󰓅"
                         iconColor: Theme.subtext0
-                        title: NetworkService.wifiQualityTesting ? "Running diagnostics..." : "Ready to test"
-                        subtitle: NetworkService.wifiQualityTesting
-                            ? "Measuring RF signal, gateway RTT, and internet latency..."
-                            : "Tap \"Run Test\" to measure signal, gateway latency, and packet loss."
+                        title: {
+                            if (!NetworkService.wifiQualityTesting)
+                                return "Ready to test";
+                            return NetworkService.wifiQualityMode === "speed"
+                                ? "Running Speed Test..."
+                                : "Running Quick Check...";
+                        }
+                        subtitle: {
+                            if (!NetworkService.wifiQualityTesting)
+                                return "Tap \"Quick Check\" for latency or \"Speed Test\" for download/upload.";
+                            return NetworkService.wifiQualityMode === "speed"
+                                ? "Measuring RF link, latency, and Cloudflare download/upload throughput..."
+                                : "Measuring RF signal, gateway RTT, and internet latency...";
+                        }
                         titleColor: NetworkService.wifiQualityTesting ? Theme.accent : Theme.subtext1
                     }
 
@@ -2109,9 +2135,17 @@ Flickable {
                         icon: "󰓅"
                         iconColor: wifiQualitySummaryRow.ratingColor
                         title: "Overall Quality"
-                        subtitle: NetworkService.wifiQualityTesting
-                            ? "Re-running diagnostics..."
-                            : ("Tested at " + (NetworkService.wifiQualityResult.testedAt || "—"))
+                        subtitle: {
+                            if (NetworkService.wifiQualityTesting) {
+                                return NetworkService.wifiQualityMode === "speed"
+                                    ? "Re-running Speed Test..."
+                                    : "Re-running Quick Check...";
+                            }
+                            const modeTag = String(NetworkService.wifiQualityResult.mode || "") === "speed"
+                                ? " · Speed Test"
+                                : " · Quick Check";
+                            return "Tested at " + (NetworkService.wifiQualityResult.testedAt || "—") + modeTag;
+                        }
 
                         Rectangle {
                             visible: String(NetworkService.wifiQualityResult.rating || "").length > 0
@@ -2193,6 +2227,15 @@ Flickable {
                                     Number(NetworkService.wifiQualityResult.inetJitterMs),
                                     Number(NetworkService.wifiQualityResult.inetLossPct),
                                     "Unreachable"
+                                )
+                            }
+
+                            DetailKvRow {
+                                visible: String(NetworkService.wifiQualityResult.mode || "") === "speed"
+                                label: "Throughput"
+                                value: pageRoot.formatThroughputSummary(
+                                    Number(NetworkService.wifiQualityResult.downMbps),
+                                    Number(NetworkService.wifiQualityResult.upMbps)
                                 )
                             }
                         }

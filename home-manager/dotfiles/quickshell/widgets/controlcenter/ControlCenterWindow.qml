@@ -63,7 +63,7 @@ Scope {
             icon: "󰤨",
             label: "Network & Bluetooth",
             pageFile: "NetworkBluetoothPage.qml",
-            keywords: "network wifi wi-fi bluetooth hotspot nmtui wireless internet devices dns saved ble static dhcp ipv4 ipv6 ipv6 dns static ipv6 mac privacy random cloned password psk priority ssid wifi band 5 ghz 2.4 ghz 5ghz 2.4ghz band lock prefer band bssid band steering wifi quality ping latency jitter packet loss rssi signal diagnostics speed clients alias rename timeout block a2dp hfp hsp handsfree headset codec",
+            keywords: "network wifi wi-fi bluetooth hotspot nmtui wireless internet devices dns saved ble static dhcp ipv4 ipv6 ipv6 dns static ipv6 mac privacy random cloned password psk priority ssid wifi band 5 ghz 2.4 ghz 5ghz 2.4ghz band lock prefer band bssid band steering wifi quality ping latency jitter packet loss rssi signal diagnostics speed download upload throughput bandwidth speedtest clients alias rename timeout block a2dp hfp hsp handsfree headset codec",
             sections: [
                 {
                     label: "Wi-Fi",
@@ -75,7 +75,7 @@ Scope {
                     groupTitle: "IPv4 & DNS Configuration",
                     subPage: "wifi-details",
                     subPageTitle: "Wi-Fi Details & DNS",
-                    keywords: "dns custom dhcp static ipv4 ipv6 ipv6 dns static ipv6 cloudflare google quad9 ip gateway mac privacy random cloned password psk priority frequency rate autoconnect metered wifi band 5 ghz 2.4 ghz band lock prefer band bssid band steering wifi quality ping latency jitter packet loss rssi signal diagnostics speed"
+                    keywords: "dns custom dhcp static ipv4 ipv6 ipv6 dns static ipv6 cloudflare google quad9 ip gateway mac privacy random cloned password psk priority frequency rate autoconnect metered wifi band 5 ghz 2.4 ghz band lock prefer band bssid band steering wifi quality ping latency jitter packet loss rssi signal diagnostics speed download upload throughput bandwidth speedtest"
                 },
                 {
                     label: "Saved Wi-Fi Networks",

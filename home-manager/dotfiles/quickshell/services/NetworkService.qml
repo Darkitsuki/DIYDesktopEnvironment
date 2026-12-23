@@ -71,9 +71,11 @@ QtObject {
     property var activeWifiSameSsidAps: []
     property string wifiBandNotice: ""
     property bool wifiQualityTesting: false
+    property string wifiQualityMode: ""
     property string wifiQualityError: ""
     property var wifiQualityResult: ({
         tested: false,
+        mode: "",
         rating: "",
         signalDbm: 0,
         signalPct: 0,
@@ -86,6 +88,10 @@ QtObject {
         inetRttMs: -1,
         inetJitterMs: -1,
         inetLossPct: -1,
+        downMbps: -1,
+        upMbps: -1,
+        downBytes: 0,
+        upBytes: 0,
         testedAt: ""
     })
     property bool savedWifiLoading: false
@@ -197,6 +203,7 @@ QtObject {
     property bool _wifiQualityErrDone: false
     property bool _wifiQualityExited: false
     property int _wifiQualityExitCode: -1
+    property bool _wifiQualityCancelled: false
     property string _hsConfProbeBuf: ""
     property bool _hsConfProbeOutDone: false
     property bool _hsConfProbeExited: false
@@ -507,6 +514,7 @@ QtObject {
             root.activeWifiPinnedBssid = "";
             root.activeWifiSameSsidAps = [];
             root.wifiBandNotice = "";
+            root.cancelWifiQualityTest();
             root.clearWifiQualityResult();
             root.wifiDetailsLoading = false;
             return;
@@ -1126,6 +1134,7 @@ QtObject {
         root.wifiQualityError = "";
         root.wifiQualityResult = {
             tested: false,
+            mode: "",
             rating: "",
             signalDbm: 0,
             signalPct: 0,
@@ -1138,19 +1147,42 @@ QtObject {
             inetRttMs: -1,
             inetJitterMs: -1,
             inetLossPct: -1,
+            downMbps: -1,
+            upMbps: -1,
+            downBytes: 0,
+            upBytes: 0,
             testedAt: ""
         };
     }
 
+    function cancelWifiQualityTest(): void {
+        if (!root.wifiQualityTesting && !root.wifiQualityProc.running)
+            return;
+        root._wifiQualityCancelled = true;
+        root.wifiQualityProc.running = false;
+        root.wifiQualityTesting = false;
+        root.wifiQualityMode = "";
+        root.wifiQualityError = "";
+    }
+
     function runWifiQualityTest(): void {
+        root._startWifiQualityProbe("quick");
+    }
+
+    function runWifiSpeedTest(): void {
+        root._startWifiQualityProbe("speed");
+    }
+
+    function _startWifiQualityProbe(mode: string): void {
+        const cleanMode = (String(mode || "").trim().toLowerCase() === "speed") ? "speed" : "quick";
         if (root.wifiQualityTesting || root.wifiQualityProc.running
             || root.netType !== "wifi" || root.netDevice.length === 0)
             return;
 
         const gatewayIp = String(root.wifiActiveDetails.gateway || "").trim();
         const pyScript = [
-            "import json, re, shutil, subprocess, sys, time",
-            "iface, gw_host, sig_pct_str = sys.argv[1:4]",
+            "import concurrent.futures, http.client, json, re, shutil, ssl, subprocess, sys, threading, time",
+            "iface, gw_host, sig_pct_str, mode = sys.argv[1:5]",
             "try:",
             "    sig_pct = max(0, min(100, int(sig_pct_str)))",
             "except Exception:",
@@ -1214,6 +1246,85 @@ QtObject {
             "        except Exception:",
             "            pass",
             "        inet_rtt, inet_jitter, inet_loss = -1.0, -1.0, 100.0",
+            "down_mbps, up_mbps, down_bytes, up_bytes = -1.0, -1.0, 0, 0",
+            "if mode == 'speed' and inet_rtt >= 0:",
+            "    ua = 'DIYDesktop-NetCheck/1.0'",
+            "    ssl_ctx = ssl.create_default_context()",
+            "    dl_t0 = time.monotonic()",
+            "    dl_deadline = dl_t0 + 3.0",
+            "    def dl_worker():",
+            "        got = 0",
+            "        conn = None",
+            "        try:",
+            "            conn = http.client.HTTPSConnection('speed.cloudflare.com', timeout=4, context=ssl_ctx)",
+            "            conn.request('GET', '/__down?bytes=10000000', headers={'User-Agent': ua})",
+            "            resp = conn.getresponse()",
+            "            if resp.status == 200:",
+            "                while time.monotonic() < dl_deadline:",
+            "                    chunk = resp.read(65536)",
+            "                    if not chunk:",
+            "                        break",
+            "                    got += len(chunk)",
+            "        except Exception:",
+            "            pass",
+            "        finally:",
+            "            if conn is not None:",
+            "                try:",
+            "                    conn.close()",
+            "                except Exception:",
+            "                    pass",
+            "        return got",
+            "    try:",
+            "        with concurrent.futures.ThreadPoolExecutor(max_workers=3) as ex:",
+            "            futs = [ex.submit(dl_worker) for _ in range(3)]",
+            "            for f in futs:",
+            "                down_bytes += int(f.result() or 0)",
+            "        dl_elapsed = max(time.monotonic() - dl_t0, 0.05)",
+            "        if down_bytes > 0:",
+            "            down_mbps = round((down_bytes * 8.0) / (dl_elapsed * 1_000_000.0), 1)",
+            "    except Exception:",
+            "        pass",
+            "    ul_t0 = time.monotonic()",
+            "    ul_deadline = ul_t0 + 3.0",
+            "    ul_cap = 6 * 1024 * 1024",
+            "    ul_lock = threading.Lock()",
+            "    ul_total = [0]",
+            "    payload = b'\\x00' * 262144",
+            "    def ul_worker():",
+            "        conn = None",
+            "        try:",
+            "            conn = http.client.HTTPSConnection('speed.cloudflare.com', timeout=4, context=ssl_ctx)",
+            "            while time.monotonic() < ul_deadline:",
+            "                with ul_lock:",
+            "                    if ul_total[0] >= ul_cap:",
+            "                        break",
+            "                conn.request('POST', '/__up', body=payload, headers={'User-Agent': ua, 'Content-Type': 'application/octet-stream', 'Connection': 'keep-alive'})",
+            "                resp = conn.getresponse()",
+            "                resp.read()",
+            "                if 200 <= resp.status < 300:",
+            "                    with ul_lock:",
+            "                        ul_total[0] += len(payload)",
+            "                else:",
+            "                    break",
+            "        except Exception:",
+            "            pass",
+            "        finally:",
+            "            if conn is not None:",
+            "                try:",
+            "                    conn.close()",
+            "                except Exception:",
+            "                    pass",
+            "    try:",
+            "        with concurrent.futures.ThreadPoolExecutor(max_workers=2) as ex:",
+            "            futs = [ex.submit(ul_worker) for _ in range(2)]",
+            "            for f in futs:",
+            "                f.result()",
+            "        up_bytes = ul_total[0]",
+            "        ul_elapsed = max(time.monotonic() - ul_t0, 0.05)",
+            "        if up_bytes > 0:",
+            "            up_mbps = round((up_bytes * 8.0) / (ul_elapsed * 1_000_000.0), 1)",
+            "    except Exception:",
+            "        pass",
             "if (inet_loss >= 10 or inet_rtt < 0) or (gw_loss >= 5) or (inet_rtt > 150) or (signal_dbm < 0 and signal_dbm <= -80):",
             "    rating = 'Poor'",
             "elif (inet_loss > 0) or (gw_rtt > 15) or (inet_rtt > 80) or (inet_jitter > 20) or (signal_dbm < 0 and signal_dbm <= -70):",
@@ -1224,6 +1335,7 @@ QtObject {
             "    rating = 'Excellent'",
             "print(json.dumps({",
             "    'tested': True,",
+            "    'mode': mode,",
             "    'rating': rating,",
             "    'signalDbm': signal_dbm,",
             "    'signalPct': sig_pct,",
@@ -1236,11 +1348,17 @@ QtObject {
             "    'inetRttMs': inet_rtt,",
             "    'inetJitterMs': inet_jitter,",
             "    'inetLossPct': inet_loss,",
+            "    'downMbps': down_mbps,",
+            "    'upMbps': up_mbps,",
+            "    'downBytes': down_bytes,",
+            "    'upBytes': up_bytes,",
             "    'testedAt': time.strftime('%H:%M:%S')",
             "}))"
         ].join("\n");
 
+        root._wifiQualityCancelled = false;
         root.wifiQualityTesting = true;
+        root.wifiQualityMode = cleanMode;
         root.wifiQualityError = "";
         root._wifiQualityOutBuf = "";
         root._wifiQualityErrBuf = "";
@@ -1252,7 +1370,8 @@ QtObject {
             "python3", "-c", pyScript,
             root.netDevice,
             gatewayIp,
-            String(root.netSignal)
+            String(root.netSignal),
+            cleanMode
         ];
         root.wifiQualityProc.running = true;
     }
@@ -1260,9 +1379,11 @@ QtObject {
     function _maybeFinishWifiQuality(): void {
         if (!root._wifiQualityOutDone || !root._wifiQualityErrDone || !root._wifiQualityExited)
             return;
+        const wasCancelled = root._wifiQualityCancelled;
         const outText = (root._wifiQualityOutBuf || "").trim();
         const errText = (root._wifiQualityErrBuf || "").trim();
         const code = root._wifiQualityExitCode;
+        root._wifiQualityCancelled = false;
         root._wifiQualityOutBuf = "";
         root._wifiQualityErrBuf = "";
         root._wifiQualityOutDone = false;
@@ -1270,6 +1391,10 @@ QtObject {
         root._wifiQualityExited = false;
         root._wifiQualityExitCode = -1;
         root.wifiQualityTesting = false;
+        root.wifiQualityMode = "";
+
+        if (wasCancelled)
+            return;
 
         if (code !== 0 || outText.length === 0) {
             const firstLine = errText.length > 0 ? errText.split("\n")[0].trim() : "";
@@ -1280,6 +1405,7 @@ QtObject {
             const parsed = JSON.parse(outText);
             root.wifiQualityResult = {
                 tested: Boolean(parsed.tested),
+                mode: String(parsed.mode || "quick"),
                 rating: String(parsed.rating || ""),
                 signalDbm: Number(parsed.signalDbm || 0),
                 signalPct: Number(parsed.signalPct || 0),
@@ -1292,6 +1418,10 @@ QtObject {
                 inetRttMs: parsed.inetRttMs !== undefined ? Number(parsed.inetRttMs) : -1,
                 inetJitterMs: parsed.inetJitterMs !== undefined ? Number(parsed.inetJitterMs) : -1,
                 inetLossPct: parsed.inetLossPct !== undefined ? Number(parsed.inetLossPct) : -1,
+                downMbps: parsed.downMbps !== undefined ? Number(parsed.downMbps) : -1,
+                upMbps: parsed.upMbps !== undefined ? Number(parsed.upMbps) : -1,
+                downBytes: Number(parsed.downBytes || 0),
+                upBytes: Number(parsed.upBytes || 0),
                 testedAt: String(parsed.testedAt || "")
             };
             root.wifiQualityError = "";
@@ -2083,10 +2213,13 @@ QtObject {
                     root._prevRxBytes = -1;
                     root._prevTxBytes = -1;
                     root._prevNetDevice = "";
+                    root.cancelWifiQualityTest();
                     root.clearWifiQualityResult();
                 } else if (detectedType === "wifi" && detectedConn.length > 0) {
-                    if (prevType !== "wifi" || prevConn !== detectedConn)
+                    if (prevType !== "wifi" || prevConn !== detectedConn) {
+                        root.cancelWifiQualityTest();
                         root.clearWifiQualityResult();
+                    }
                     if (root._refreshDetailsAfterNextPoll || prevType !== "wifi" || prevConn !== detectedConn) {
                         root._refreshDetailsAfterNextPoll = false;
                         root.refreshActiveWifiDetails();
