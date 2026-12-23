@@ -1,6 +1,5 @@
 pragma ComponentBehavior: Bound
 
-import Quickshell
 import Quickshell.Io
 import QtQuick
 import QtQuick.Layouts
@@ -137,7 +136,7 @@ Flickable {
     }
 
     function reloadHyprland(): void {
-        Quickshell.execDetached(["hyprctl", "reload"]);
+        StateOverrides.reloadAndReapply();
         pageRoot.hyprReloaded = true;
         reloadFeedbackTimer.restart();
     }

@@ -88,6 +88,8 @@ QtObject {
     property bool _tmpDetailAutoconnect: true
     property bool _tmpDetailMetered: false
     property string _btActionLabel: ""
+    property bool _btPendingPowerActive: false
+    property bool _btPendingPowerTarget: false
 
     function formatNetSpeed(bps) {
         if (bps < 1024)
@@ -352,14 +354,21 @@ QtObject {
         root.btRefreshProc.running = true;
     }
 
-    function toggleBluetooth() {
+    function setBluetoothPower(enabled): void {
         if (!root.btAvailable || root.btBusy || root.btActionProc.running)
             return;
+        const target = Boolean(enabled);
         root.btBusy = true;
         root.btError = "";
         root._btActionLabel = "Bluetooth power";
-        root.btActionProc.command = ["bluetoothctl", "power", root.btPowered ? "off" : "on"];
+        root._btPendingPowerActive = true;
+        root._btPendingPowerTarget = target;
+        root.btActionProc.command = ["bluetoothctl", "power", target ? "on" : "off"];
         root.btActionProc.running = true;
+    }
+
+    function toggleBluetooth(): void {
+        root.setBluetoothPower(!root.btPowered);
     }
 
     function toggleBtDiscoverable() {
@@ -989,11 +998,17 @@ QtObject {
 
     readonly property Process btActionProc: Process {
         onExited: function(exitCode, exitStatus) {
+            const wasPower = root._btPendingPowerActive;
+            const powerTarget = root._btPendingPowerTarget;
+            root._btPendingPowerActive = false;
             root.btBusy = false;
-            if (exitCode !== 0)
+            if (exitCode !== 0) {
                 root.btError = (root._btActionLabel.length > 0 ? root._btActionLabel : "Bluetooth action") + " failed.";
-            else
+            } else {
                 root.btError = "";
+                if (wasPower)
+                    StateOverrides.setNetwork("bluetoothPowered", powerTarget);
+            }
             root.refreshBluetooth();
         }
     }

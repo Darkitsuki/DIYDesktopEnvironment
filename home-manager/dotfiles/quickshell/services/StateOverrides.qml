@@ -17,7 +17,7 @@ QtObject {
     }
     readonly property string overridesPath: stateDir.length > 0 ? (stateDir + "/overrides.json") : ""
 
-    property var data: ({ hypr: {}, input: {}, power: {}, display: {} })
+    property var data: ({ hypr: {}, input: {}, power: {}, display: {}, network: {} })
     property bool loaded: false
     property int overrideCount: 0
     readonly property bool hasOverrides: root.overrideCount > 0
@@ -27,9 +27,33 @@ QtObject {
     property bool _appliedProfile: false
     property bool _appliedFanBoost: false
     property bool _appliedNightLight: false
+    property bool _appliedMonitors: false
+    property bool _appliedBluetooth: false
     property bool _saveQueued: false
+
+    // Synchronized Process + StdioCollector state (prevents onExited vs onStreamFinished races)
+    property string _readBuffer: ""
+    property bool _readStreamDone: false
+    property bool _readExited: false
+    property int _readExitCode: -1
+
     property string _hyprFallbackBatch: ""
     property bool _hyprUsedFallback: false
+    property string _hyprOutBuffer: ""
+    property bool _hyprStreamDone: false
+    property bool _hyprExited: false
+
+    property string _monQueryBuffer: ""
+    property bool _monQueryStreamDone: false
+    property bool _monQueryExited: false
+    property int _monQueryExitCode: -1
+
+    property var _pendingMonitorCmds: []
+    property string _monApplyCurrentFallback: ""
+    property bool _monApplyUsedFallback: false
+    property string _monApplyOutBuffer: ""
+    property bool _monApplyStreamDone: false
+    property bool _monApplyExited: false
 
     signal overridesReset()
 
@@ -43,13 +67,51 @@ QtObject {
         return out;
     }
 
+    function _cloneDisplay(obj): var {
+        const out = {};
+        if (!obj || typeof obj !== "object")
+            return out;
+        const keys = Object.keys(obj);
+        for (let i = 0; i < keys.length; i++) {
+            const k = keys[i];
+            if (k === "monitors") {
+                const rawMons = obj.monitors;
+                if (rawMons && typeof rawMons === "object") {
+                    const mClone = {};
+                    const mKeys = Object.keys(rawMons);
+                    for (let j = 0; j < mKeys.length; j++) {
+                        const mk = mKeys[j];
+                        if (rawMons[mk] && typeof rawMons[mk] === "object")
+                            mClone[mk] = root._cloneSection(rawMons[mk]);
+                    }
+                    if (Object.keys(mClone).length > 0)
+                        out.monitors = mClone;
+                }
+            } else {
+                out[k] = obj[k];
+            }
+        }
+        return out;
+    }
+
     function _recount(): void {
         const d = root.data || {};
         const h = (d.hypr && typeof d.hypr === "object") ? Object.keys(d.hypr).length : 0;
         const inp = (d.input && typeof d.input === "object") ? Object.keys(d.input).length : 0;
         const p = (d.power && typeof d.power === "object") ? Object.keys(d.power).length : 0;
-        const disp = (d.display && typeof d.display === "object") ? Object.keys(d.display).length : 0;
-        root.overrideCount = h + inp + p + disp;
+        const net = (d.network && typeof d.network === "object") ? Object.keys(d.network).length : 0;
+        let disp = 0;
+        if (d.display && typeof d.display === "object") {
+            const dKeys = Object.keys(d.display);
+            for (let i = 0; i < dKeys.length; i++) {
+                const dk = dKeys[i];
+                if (dk === "monitors" && d.display.monitors && typeof d.display.monitors === "object")
+                    disp += Object.keys(d.display.monitors).length;
+                else if (dk !== "monitors")
+                    disp += 1;
+            }
+        }
+        root.overrideCount = h + inp + p + disp + net;
     }
 
     function _normalizeLoadedInput(rawInput): var {
@@ -95,7 +157,8 @@ QtObject {
         const h = root._cloneSection(d.hypr);
         const inp = root._cloneSection(d.input);
         const p = root._cloneSection(d.power);
-        const disp = root._cloneSection(d.display);
+        const disp = root._cloneDisplay(d.display);
+        const net = root._cloneSection(d.network);
         if (Object.keys(h).length > 0)
             sparse.hypr = h;
         if (Object.keys(inp).length > 0)
@@ -104,6 +167,8 @@ QtObject {
             sparse.power = p;
         if (Object.keys(disp).length > 0)
             sparse.display = disp;
+        if (Object.keys(net).length > 0)
+            sparse.network = net;
         if (Object.keys(sparse).length === 0)
             return "";
         return JSON.stringify(sparse, null, 2) + "\n";
@@ -112,6 +177,11 @@ QtObject {
     function _saveNow(): void {
         if (root.stateDir.length === 0 || root.overridesPath.length === 0)
             return;
+        // Write guard: never overwrite overrides.json before initial disk load completes
+        if (!root.loaded) {
+            root._saveQueued = true;
+            return;
+        }
         if (root.saveProc.running) {
             root._saveQueued = true;
             return;
@@ -144,14 +214,15 @@ QtObject {
         if (!key || String(key).trim().length === 0)
             return;
         const k = String(key).trim();
-        const d = root.data || { hypr: {}, input: {}, power: {}, display: {} };
+        const d = root.data || { hypr: {}, input: {}, power: {}, display: {}, network: {} };
         const nextHypr = root._cloneSection(d.hypr);
         nextHypr[k] = value;
         root.data = {
             hypr: nextHypr,
             input: root._cloneSection(d.input),
             power: root._cloneSection(d.power),
-            display: root._cloneSection(d.display)
+            display: root._cloneDisplay(d.display),
+            network: root._cloneSection(d.network)
         };
         root._recount();
         root._saveNow();
@@ -161,14 +232,15 @@ QtObject {
         if (!key || String(key).trim().length === 0)
             return;
         const k = String(key).trim();
-        const d = root.data || { hypr: {}, input: {}, power: {}, display: {} };
+        const d = root.data || { hypr: {}, input: {}, power: {}, display: {}, network: {} };
         const nextInput = root._cloneSection(d.input);
         nextInput[k] = value;
         root.data = {
             hypr: root._cloneSection(d.hypr),
             input: nextInput,
             power: root._cloneSection(d.power),
-            display: root._cloneSection(d.display)
+            display: root._cloneDisplay(d.display),
+            network: root._cloneSection(d.network)
         };
         root._recount();
         root._saveNow();
@@ -178,14 +250,15 @@ QtObject {
         if (!key || String(key).trim().length === 0)
             return;
         const k = String(key).trim();
-        const d = root.data || { hypr: {}, input: {}, power: {}, display: {} };
+        const d = root.data || { hypr: {}, input: {}, power: {}, display: {}, network: {} };
         const nextPower = root._cloneSection(d.power);
         nextPower[k] = value;
         root.data = {
             hypr: root._cloneSection(d.hypr),
             input: root._cloneSection(d.input),
             power: nextPower,
-            display: root._cloneSection(d.display)
+            display: root._cloneDisplay(d.display),
+            network: root._cloneSection(d.network)
         };
         root._recount();
         root._saveNow();
@@ -195,25 +268,84 @@ QtObject {
         if (!key || String(key).trim().length === 0)
             return;
         const k = String(key).trim();
-        const d = root.data || { hypr: {}, input: {}, power: {}, display: {} };
-        const nextDisplay = root._cloneSection(d.display);
+        const d = root.data || { hypr: {}, input: {}, power: {}, display: {}, network: {} };
+        const nextDisplay = root._cloneDisplay(d.display);
         nextDisplay[k] = value;
         root.data = {
             hypr: root._cloneSection(d.hypr),
             input: root._cloneSection(d.input),
             power: root._cloneSection(d.power),
-            display: nextDisplay
+            display: nextDisplay,
+            network: root._cloneSection(d.network)
+        };
+        root._recount();
+        root._saveNow();
+    }
+
+    function setMonitor(monitorName, spec): void {
+        const name = (monitorName || "").trim();
+        if (name.length === 0 || !spec || typeof spec !== "object")
+            return;
+        const w = Math.round(Number(spec.width));
+        const h = Math.round(Number(spec.height));
+        const hz = Math.round(Number(spec.refreshRate) * 100) / 100;
+        const sc = Math.round(Number(spec.scale) * 100) / 100;
+        if (isNaN(w) || isNaN(h) || isNaN(hz) || isNaN(sc) || w <= 0 || h <= 0 || hz <= 0 || sc <= 0)
+            return;
+
+        const d = root.data || { hypr: {}, input: {}, power: {}, display: {}, network: {} };
+        const nextDisplay = root._cloneDisplay(d.display);
+        const nextMons = (nextDisplay.monitors && typeof nextDisplay.monitors === "object")
+            ? nextDisplay.monitors
+            : {};
+        nextMons[name] = {
+            width: w,
+            height: h,
+            refreshRate: hz,
+            scale: Math.max(0.5, Math.min(4.0, sc))
+        };
+        nextDisplay.monitors = nextMons;
+
+        root.data = {
+            hypr: root._cloneSection(d.hypr),
+            input: root._cloneSection(d.input),
+            power: root._cloneSection(d.power),
+            display: nextDisplay,
+            network: root._cloneSection(d.network)
+        };
+        root._recount();
+        root._saveNow();
+    }
+
+    function setNetwork(key, value): void {
+        if (!key || String(key).trim().length === 0)
+            return;
+        const k = String(key).trim();
+        const d = root.data || { hypr: {}, input: {}, power: {}, display: {}, network: {} };
+        const nextNetwork = root._cloneSection(d.network);
+        nextNetwork[k] = value;
+        root.data = {
+            hypr: root._cloneSection(d.hypr),
+            input: root._cloneSection(d.input),
+            power: root._cloneSection(d.power),
+            display: root._cloneDisplay(d.display),
+            network: nextNetwork
         };
         root._recount();
         root._saveNow();
     }
 
     function clearAll(): void {
-        root.data = { hypr: {}, input: {}, power: {}, display: {} };
+        root.data = { hypr: {}, input: {}, power: {}, display: {}, network: {} };
         root._recount();
         root._saveNow();
         if (!root.reloadProc.running)
             root.reloadProc.running = true;
+    }
+
+    function reloadAndReapply(): void {
+        if (!root.reloadReapplyProc.running)
+            root.reloadReapplyProc.running = true;
     }
 
     function applyAllOnStartup(): void {
@@ -222,12 +354,30 @@ QtObject {
         root._startupRequested = true;
         if (root.overridesPath.length === 0) {
             root.loaded = true;
+            if (root._saveQueued)
+                root._saveNow();
             return;
         }
         if (!root.readProc.running) {
+            root._readBuffer = "";
+            root._readStreamDone = false;
+            root._readExited = false;
+            root._readExitCode = -1;
             root.readProc.command = ["cat", root.overridesPath];
             root.readProc.running = true;
         }
+    }
+
+    function _maybeFinishRead(): void {
+        if (!root._readStreamDone || !root._readExited)
+            return;
+        const exitCode = root._readExitCode;
+        const buf = root._readBuffer;
+        root._readBuffer = "";
+        root._readStreamDone = false;
+        root._readExited = false;
+        root._readExitCode = -1;
+        root._parseLoadedJson(exitCode === 0 ? buf : "");
     }
 
     function _parseLoadedJson(rawText): void {
@@ -239,10 +389,11 @@ QtObject {
                     const loadedHypr = root._normalizeLoadedHypr(parsed.hypr);
                     const loadedInput = root._normalizeLoadedInput(parsed.input);
                     const loadedPower = root._cloneSection(parsed.power);
-                    const loadedDisplay = root._cloneSection(parsed.display);
+                    const loadedDisplay = root._cloneDisplay(parsed.display);
+                    const loadedNetwork = root._cloneSection(parsed.network);
 
                     // Merge without clobbering any edits made before initial read completed
-                    const cur = root.data || { hypr: {}, input: {}, power: {}, display: {} };
+                    const cur = root.data || { hypr: {}, input: {}, power: {}, display: {}, network: {} };
                     const mergedHypr = root._cloneSection(loadedHypr);
                     const curHKeys = Object.keys(cur.hypr || {});
                     for (let i = 0; i < curHKeys.length; i++)
@@ -258,16 +409,35 @@ QtObject {
                     for (let k = 0; k < curPKeys.length; k++)
                         mergedPower[curPKeys[k]] = cur.power[curPKeys[k]];
 
-                    const mergedDisplay = root._cloneSection(loadedDisplay);
-                    const curDKeys = Object.keys(cur.display || {});
-                    for (let m = 0; m < curDKeys.length; m++)
-                        mergedDisplay[curDKeys[m]] = cur.display[curDKeys[m]];
+                    const mergedDisplay = root._cloneDisplay(loadedDisplay);
+                    const curD = (cur.display && typeof cur.display === "object") ? cur.display : {};
+                    const curDKeys = Object.keys(curD);
+                    for (let m = 0; m < curDKeys.length; m++) {
+                        const dk = curDKeys[m];
+                        if (dk === "monitors" && curD.monitors && typeof curD.monitors === "object") {
+                            const mergedMons = (mergedDisplay.monitors && typeof mergedDisplay.monitors === "object")
+                                ? mergedDisplay.monitors
+                                : {};
+                            const cmKeys = Object.keys(curD.monitors);
+                            for (let n = 0; n < cmKeys.length; n++)
+                                mergedMons[cmKeys[n]] = root._cloneSection(curD.monitors[cmKeys[n]]);
+                            mergedDisplay.monitors = mergedMons;
+                        } else {
+                            mergedDisplay[dk] = curD[dk];
+                        }
+                    }
+
+                    const mergedNetwork = root._cloneSection(loadedNetwork);
+                    const curNKeys = Object.keys(cur.network || {});
+                    for (let q = 0; q < curNKeys.length; q++)
+                        mergedNetwork[curNKeys[q]] = cur.network[curNKeys[q]];
 
                     root.data = {
                         hypr: mergedHypr,
                         input: mergedInput,
                         power: mergedPower,
-                        display: mergedDisplay
+                        display: mergedDisplay,
+                        network: mergedNetwork
                     };
                     root._recount();
                 }
@@ -276,6 +446,8 @@ QtObject {
             }
         }
         root.loaded = true;
+        if (root._saveQueued)
+            root._saveNow();
         if (root._startupRequested)
             root._applyLoadedOverrides();
     }
@@ -411,6 +583,172 @@ QtObject {
         };
     }
 
+    function _buildMonitorRestoreCommand(liveMon, saved): var {
+        const name = String(liveMon.name || "").trim();
+        const w = Math.round(Number(saved.width));
+        const h = Math.round(Number(saved.height));
+        const hzNum = Number(saved.refreshRate);
+        const scaleVal = Math.max(0.5, Math.min(4.0, Math.round(Number(saved.scale) * 100) / 100));
+        if (name.length === 0 || isNaN(w) || isNaN(h) || isNaN(hzNum) || isNaN(scaleVal) || w <= 0 || h <= 0 || hzNum <= 0)
+            return null;
+
+        // Skip redundant dispatch if live monitor already matches saved resolution, Hz, and scale
+        const liveW = Number(liveMon.width || 0);
+        const liveH = Number(liveMon.height || 0);
+        const liveHz = Number(liveMon.refreshRate || 0);
+        const liveScale = Number(liveMon.scale || 1);
+        if (liveW === w && liveH === h && Math.abs(liveHz - hzNum) < 0.5 && Math.abs(liveScale - scaleVal) < 0.02)
+            return null;
+
+        const modeStr = w + "x" + h + "@" + hzNum.toFixed(2);
+        const posStr = Math.round(Number(liveMon.x || 0)) + "x" + Math.round(Number(liveMon.y || 0));
+        const transformVal = Math.max(0, Math.min(7, Math.round(Number(liveMon.transform || 0))));
+        const curFmt = String(liveMon.currentFormat || "");
+        const bitdepthVal = /(2101010|101010)/.test(curFmt) ? 10 : 8;
+        const cmStr = String(liveMon.colorManagementPreset || "srgb").trim() || "srgb";
+        const sdrBright = (liveMon.sdrBrightness !== undefined && !isNaN(Number(liveMon.sdrBrightness)))
+            ? Math.max(0.1, Math.min(4.0, Math.round(Number(liveMon.sdrBrightness) * 100) / 100))
+            : 1.0;
+        const sdrSat = (liveMon.sdrSaturation !== undefined && !isNaN(Number(liveMon.sdrSaturation)))
+            ? Math.max(0.0, Math.min(4.0, Math.round(Number(liveMon.sdrSaturation) * 100) / 100))
+            : 1.0;
+        const vrrVal = Boolean(liveMon.vrr) ? 1 : 0;
+
+        const outEsc = root._escapeLuaString(name);
+        const modeEsc = root._escapeLuaString(modeStr);
+        const posEsc = root._escapeLuaString(posStr);
+        const cmEsc = root._escapeLuaString(cmStr);
+
+        const luaFields = [
+            'output = "' + outEsc + '"',
+            'mode = "' + modeEsc + '"',
+            'position = "' + posEsc + '"',
+            'scale = ' + scaleVal,
+            'transform = ' + transformVal,
+            'bitdepth = ' + bitdepthVal,
+            'cm = "' + cmEsc + '"',
+            'sdrbrightness = ' + sdrBright,
+            'sdrsaturation = ' + sdrSat,
+            'vrr = ' + vrrVal
+        ];
+
+        const kwParts = [
+            name,
+            modeStr,
+            posStr,
+            String(scaleVal),
+            "transform", String(transformVal),
+            "bitdepth", String(bitdepthVal),
+            "cm", cmStr,
+            "sdrbrightness", String(sdrBright),
+            "sdrsaturation", String(sdrSat),
+            "vrr", String(vrrVal)
+        ];
+
+        return {
+            luaExpr: "hl.monitor({ " + luaFields.join(", ") + " })",
+            keywordArg: kwParts.join(",")
+        };
+    }
+
+    function _dispatchNextMonitorRestore(): void {
+        if (root.monApplyProc.running)
+            return;
+        if (!Array.isArray(root._pendingMonitorCmds) || root._pendingMonitorCmds.length === 0)
+            return;
+        const nextList = root._pendingMonitorCmds.slice();
+        const item = nextList.shift();
+        root._pendingMonitorCmds = nextList;
+        if (!item || !item.luaExpr) {
+            root._dispatchNextMonitorRestore();
+            return;
+        }
+        root._monApplyCurrentFallback = item.keywordArg || "";
+        root._monApplyUsedFallback = false;
+        root._monApplyOutBuffer = "";
+        root._monApplyStreamDone = false;
+        root._monApplyExited = false;
+        root.monApplyProc.command = ["hyprctl", "eval", item.luaExpr];
+        root.monApplyProc.running = true;
+    }
+
+    function _maybeFinishMonitorQuery(): void {
+        if (!root._monQueryStreamDone || !root._monQueryExited)
+            return;
+        const exitCode = root._monQueryExitCode;
+        const rawText = root._monQueryBuffer;
+        root._monQueryBuffer = "";
+        root._monQueryStreamDone = false;
+        root._monQueryExited = false;
+        root._monQueryExitCode = -1;
+
+        if (exitCode !== 0)
+            return;
+        const savedMons = (root.data && root.data.display && root.data.display.monitors && typeof root.data.display.monitors === "object")
+            ? root.data.display.monitors
+            : null;
+        if (!savedMons)
+            return;
+
+        try {
+            const liveList = JSON.parse((rawText || "[]").trim());
+            if (!Array.isArray(liveList))
+                return;
+            const queue = [];
+            for (let i = 0; i < liveList.length; i++) {
+                const m = liveList[i];
+                if (!m || m.disabled || !m.name)
+                    continue;
+                const saved = savedMons[String(m.name)];
+                if (!saved || typeof saved !== "object")
+                    continue;
+                const cmd = root._buildMonitorRestoreCommand(m, saved);
+                if (cmd)
+                    queue.push(cmd);
+            }
+            if (queue.length > 0) {
+                root._pendingMonitorCmds = queue;
+                root._dispatchNextMonitorRestore();
+            }
+        } catch (e) {}
+    }
+
+    function _maybeFinishHyprApply(): void {
+        if (!root._hyprStreamDone || !root._hyprExited)
+            return;
+        const outText = (root._hyprOutBuffer || "").trim().toLowerCase();
+        root._hyprOutBuffer = "";
+        root._hyprStreamDone = false;
+        root._hyprExited = false;
+
+        if (!root._hyprUsedFallback
+            && outText.indexOf("unknown request") !== -1
+            && root._hyprFallbackBatch.length > 0) {
+            root._hyprUsedFallback = true;
+            root.hyprApplyProc.command = ["hyprctl", "--batch", root._hyprFallbackBatch];
+            root.hyprApplyProc.running = true;
+        }
+    }
+
+    function _maybeFinishMonitorApply(): void {
+        if (!root._monApplyStreamDone || !root._monApplyExited)
+            return;
+        const outText = (root._monApplyOutBuffer || "").trim().toLowerCase();
+        root._monApplyOutBuffer = "";
+        root._monApplyStreamDone = false;
+        root._monApplyExited = false;
+
+        if (!root._monApplyUsedFallback
+            && outText.indexOf("unknown request") !== -1
+            && root._monApplyCurrentFallback.length > 0) {
+            root._monApplyUsedFallback = true;
+            root.monApplyProc.command = ["hyprctl", "keyword", "monitor", root._monApplyCurrentFallback];
+            root.monApplyProc.running = true;
+            return;
+        }
+        root._dispatchNextMonitorRestore();
+    }
+
     function _applyLoadedOverrides(): void {
         if (!root._appliedHyprInput) {
             root._appliedHyprInput = true;
@@ -418,8 +756,25 @@ QtObject {
             if (cmds.luaExpr.length > 0 && !root.hyprApplyProc.running) {
                 root._hyprFallbackBatch = cmds.batchStr;
                 root._hyprUsedFallback = false;
+                root._hyprOutBuffer = "";
+                root._hyprStreamDone = false;
+                root._hyprExited = false;
                 root.hyprApplyProc.command = ["hyprctl", "eval", cmds.luaExpr];
                 root.hyprApplyProc.running = true;
+            }
+        }
+
+        if (!root._appliedMonitors) {
+            root._appliedMonitors = true;
+            const savedMons = (root.data && root.data.display && root.data.display.monitors && typeof root.data.display.monitors === "object")
+                ? root.data.display.monitors
+                : null;
+            if (savedMons && Object.keys(savedMons).length > 0 && !root.monQueryProc.running) {
+                root._monQueryBuffer = "";
+                root._monQueryStreamDone = false;
+                root._monQueryExited = false;
+                root._monQueryExitCode = -1;
+                root.monQueryProc.running = true;
             }
         }
 
@@ -466,6 +821,23 @@ QtObject {
             }
         }
 
+        if (!root._appliedBluetooth) {
+            root._appliedBluetooth = true;
+            const net = (root.data && root.data.network && typeof root.data.network === "object")
+                ? root.data.network
+                : null;
+            if (net && typeof net.bluetoothPowered === "boolean" && !root.btApplyProc.running) {
+                root.btApplyProc.command = [
+                    "sh",
+                    "-c",
+                    "if command -v bluetoothctl >/dev/null 2>&1; then bluetoothctl power \"$1\" >/dev/null 2>&1 || true; fi",
+                    "--",
+                    net.bluetoothPowered ? "on" : "off"
+                ];
+                root.btApplyProc.running = true;
+            }
+        }
+
         root._tryApplyFanBoost();
     }
 
@@ -493,15 +865,30 @@ QtObject {
         }
     }
 
+    readonly property Timer reloadReapplyTimer: Timer {
+        interval: 150
+        repeat: false
+        onTriggered: {
+            root._appliedHyprInput = false;
+            root._appliedMonitors = false;
+            if (root.loaded)
+                root._applyLoadedOverrides();
+        }
+    }
+
     readonly property Process readProc: Process {
         stdout: StdioCollector {
             id: readOut
+            onStreamFinished: {
+                root._readBuffer = readOut.text;
+                root._readStreamDone = true;
+                root._maybeFinishRead();
+            }
         }
         onExited: function(exitCode) {
-            if (exitCode === 0)
-                root._parseLoadedJson(readOut.text);
-            else
-                root._parseLoadedJson("");
+            root._readExitCode = exitCode;
+            root._readExited = true;
+            root._maybeFinishRead();
         }
     }
 
@@ -515,17 +902,47 @@ QtObject {
     readonly property Process hyprApplyProc: Process {
         stdout: StdioCollector {
             id: hyprApplyOut
-        }
-
-        onExited: {
-            const outText = (hyprApplyOut.text || "").trim().toLowerCase();
-            if (!root._hyprUsedFallback
-                && outText.indexOf("unknown request") !== -1
-                && root._hyprFallbackBatch.length > 0) {
-                root._hyprUsedFallback = true;
-                root.hyprApplyProc.command = ["hyprctl", "--batch", root._hyprFallbackBatch];
-                root.hyprApplyProc.running = true;
+            onStreamFinished: {
+                root._hyprOutBuffer = hyprApplyOut.text;
+                root._hyprStreamDone = true;
+                root._maybeFinishHyprApply();
             }
+        }
+        onExited: {
+            root._hyprExited = true;
+            root._maybeFinishHyprApply();
+        }
+    }
+
+    readonly property Process monQueryProc: Process {
+        command: ["hyprctl", "monitors", "-j"]
+        stdout: StdioCollector {
+            id: monQueryOut
+            onStreamFinished: {
+                root._monQueryBuffer = monQueryOut.text;
+                root._monQueryStreamDone = true;
+                root._maybeFinishMonitorQuery();
+            }
+        }
+        onExited: function(exitCode) {
+            root._monQueryExitCode = exitCode;
+            root._monQueryExited = true;
+            root._maybeFinishMonitorQuery();
+        }
+    }
+
+    readonly property Process monApplyProc: Process {
+        stdout: StdioCollector {
+            id: monApplyOut
+            onStreamFinished: {
+                root._monApplyOutBuffer = monApplyOut.text;
+                root._monApplyStreamDone = true;
+                root._maybeFinishMonitorApply();
+            }
+        }
+        onExited: {
+            root._monApplyExited = true;
+            root._maybeFinishMonitorApply();
         }
     }
 
@@ -535,8 +952,15 @@ QtObject {
 
     readonly property Process nightLightApplyProc: Process {}
 
+    readonly property Process btApplyProc: Process {}
+
     readonly property Process reloadProc: Process {
         command: ["hyprctl", "reload"]
         onExited: root.overridesReset()
+    }
+
+    readonly property Process reloadReapplyProc: Process {
+        command: ["hyprctl", "reload"]
+        onExited: root.reloadReapplyTimer.restart()
     }
 }

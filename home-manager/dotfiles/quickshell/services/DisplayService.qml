@@ -57,9 +57,13 @@ QtObject {
     property string modeRevertMonitor: ""
     property int modeRevertSeconds: 0
     property var _revertSpec: null
+    property var _pendingConfirmedSpec: null
     property string _monitorFallbackArg: ""
     property bool _monitorUsedFallback: false
     property bool _monitorApplyingRevert: false
+    property string _monApplyOutBuffer: ""
+    property bool _monApplyStreamDone: false
+    property bool _monApplyExited: false
 
     Component.onCompleted: {
         root._syncNightLightFromOverrides();
@@ -262,8 +266,32 @@ QtObject {
         root._monitorApplyingRevert = Boolean(isRevert);
         root._monitorFallbackArg = cmds.keywordArg;
         root._monitorUsedFallback = false;
+        root._monApplyOutBuffer = "";
+        root._monApplyStreamDone = false;
+        root._monApplyExited = false;
         root.monitorApplyProc.command = ["hyprctl", "eval", cmds.luaExpr];
         root.monitorApplyProc.running = true;
+    }
+
+    function _maybeFinishMonitorApply(): void {
+        if (!root._monApplyStreamDone || !root._monApplyExited)
+            return;
+        const outText = (root._monApplyOutBuffer || "").trim().toLowerCase();
+        root._monApplyOutBuffer = "";
+        root._monApplyStreamDone = false;
+        root._monApplyExited = false;
+
+        if (!root._monitorUsedFallback
+            && outText.indexOf("unknown request") !== -1
+            && root._monitorFallbackArg.length > 0) {
+            root._monitorUsedFallback = true;
+            root.monitorApplyProc.command = ["hyprctl", "keyword", "monitor", root._monitorFallbackArg];
+            root.monitorApplyProc.running = true;
+            return;
+        }
+        root.modeApplying = false;
+        root._monitorApplyingRevert = false;
+        root.refresh();
     }
 
     function applyMonitorMode(monitorName, newScale, newModeToken): void {
@@ -283,6 +311,23 @@ QtObject {
         if (newModeToken && String(newModeToken).trim().length > 0)
             nextSpec.mode = String(newModeToken).trim();
 
+        let confirmW = mon.width;
+        let confirmH = mon.height;
+        let confirmHz = mon.exactRefreshRate > 0 ? mon.exactRefreshRate : mon.refreshRate;
+        const modeMatch = String(nextSpec.mode || "").match(/^(\d+)x(\d+)@([0-9.]+)/);
+        if (modeMatch) {
+            confirmW = parseInt(modeMatch[1], 10);
+            confirmH = parseInt(modeMatch[2], 10);
+            confirmHz = parseFloat(modeMatch[3]);
+        }
+        root._pendingConfirmedSpec = {
+            name: monitorName,
+            width: confirmW,
+            height: confirmH,
+            refreshRate: confirmHz,
+            scale: nextSpec.scale
+        };
+
         root.modeRevertPending = true;
         root.modeRevertSeconds = 10;
         root.modeRevertTimer.restart();
@@ -291,10 +336,20 @@ QtObject {
 
     function confirmMonitorChange(): void {
         root.modeRevertTimer.stop();
+        const confirmed = root._pendingConfirmedSpec;
         root.modeRevertPending = false;
         root.modeRevertMonitor = "";
         root.modeRevertSeconds = 0;
         root._revertSpec = null;
+        root._pendingConfirmedSpec = null;
+        if (confirmed && confirmed.name) {
+            StateOverrides.setMonitor(confirmed.name, {
+                width: confirmed.width,
+                height: confirmed.height,
+                refreshRate: confirmed.refreshRate,
+                scale: confirmed.scale
+            });
+        }
     }
 
     function revertMonitorChange(): void {
@@ -304,6 +359,7 @@ QtObject {
         root.modeRevertMonitor = "";
         root.modeRevertSeconds = 0;
         root._revertSpec = null;
+        root._pendingConfirmedSpec = null;
         if (prev)
             root._dispatchMonitorSpec(prev, true);
     }
@@ -644,20 +700,15 @@ QtObject {
     readonly property Process monitorApplyProc: Process {
         stdout: StdioCollector {
             id: monitorApplyOut
+            onStreamFinished: {
+                root._monApplyOutBuffer = monitorApplyOut.text;
+                root._monApplyStreamDone = true;
+                root._maybeFinishMonitorApply();
+            }
         }
         onExited: function(exitCode, exitStatus) {
-            const outText = (monitorApplyOut.text || "").trim().toLowerCase();
-            if (!root._monitorUsedFallback
-                && outText.indexOf("unknown request") !== -1
-                && root._monitorFallbackArg.length > 0) {
-                root._monitorUsedFallback = true;
-                root.monitorApplyProc.command = ["hyprctl", "keyword", "monitor", root._monitorFallbackArg];
-                root.monitorApplyProc.running = true;
-                return;
-            }
-            root.modeApplying = false;
-            root._monitorApplyingRevert = false;
-            root.refresh();
+            root._monApplyExited = true;
+            root._maybeFinishMonitorApply();
         }
     }
 }
