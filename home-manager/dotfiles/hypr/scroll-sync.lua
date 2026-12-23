@@ -5,6 +5,7 @@
 local M = {}
 
 local active_rules = {}
+local current_base_tp = 0.5
 
 local CLASS_RATIOS = {
     {
@@ -24,19 +25,44 @@ local CLASS_RATIOS = {
     },
 }
 
-function M.set_base_touchpad(base_tp)
-    local raw = tonumber(base_tp) or 0.5
+local RULE_DEFAULTS = {}
+local current_ratios = {}
+for _, rule in ipairs(CLASS_RATIOS) do
+    RULE_DEFAULTS[rule.name] = rule.ratio
+    current_ratios[rule.name] = rule.ratio
+end
+
+local function clamp_base_tp(v)
+    local raw = tonumber(v) or 0.5
     if raw < 0.1 then
         raw = 0.1
     elseif raw > 2.0 then
         raw = 2.0
     end
-    local val = tonumber(string.format("%.1f", raw)) or 0.5
+    return tonumber(string.format("%.1f", raw)) or 0.5
+end
 
+local function clamp_ratio(v, fallback)
+    local raw = tonumber(v) or fallback
+    if raw < 0.05 then
+        raw = 0.05
+    elseif raw > 3.00 then
+        raw = 3.00
+    end
+    return tonumber(string.format("%.2f", raw)) or fallback
+end
+
+local function reset_ratio_table()
+    for name, def_val in pairs(RULE_DEFAULTS) do
+        current_ratios[name] = def_val
+    end
+end
+
+local function apply_rules()
     hl.config({
         input = {
             touchpad = {
-                scroll_factor = val,
+                scroll_factor = current_base_tp,
             },
         },
     })
@@ -48,18 +74,55 @@ function M.set_base_touchpad(base_tp)
     end
     active_rules = {}
 
-    -- GTK/Qt apps inherit val directly at ratio 1.00.
+    -- GTK/Qt apps inherit current_base_tp directly at ratio 1.00.
     for _, rule in ipairs(CLASS_RATIOS) do
+        local r = current_ratios[rule.name] or rule.ratio
         local handle = hl.window_rule({
             name = rule.name,
             match = { class = rule.class },
-            scroll_touchpad = tonumber(string.format("%.2f", val * rule.ratio)),
+            scroll_touchpad = tonumber(string.format("%.2f", current_base_tp * r)),
             enabled = true,
         })
         if handle then
             active_rules[#active_rules + 1] = handle
         end
     end
+end
+
+function M.set_base_touchpad(base_tp)
+    current_base_tp = clamp_base_tp(base_tp)
+    apply_rules()
+end
+
+function M.set_rule_ratio(rule_name, ratio)
+    local def_val = RULE_DEFAULTS[rule_name]
+    if def_val == nil then
+        return false
+    end
+    current_ratios[rule_name] = clamp_ratio(ratio, def_val)
+    apply_rules()
+    return true
+end
+
+function M.set_state(base_tp, ratios_table)
+    if base_tp ~= nil then
+        current_base_tp = clamp_base_tp(base_tp)
+    end
+    reset_ratio_table()
+    if type(ratios_table) == "table" then
+        for name, val in pairs(ratios_table) do
+            local def_val = RULE_DEFAULTS[name]
+            if def_val ~= nil then
+                current_ratios[name] = clamp_ratio(val, def_val)
+            end
+        end
+    end
+    apply_rules()
+end
+
+function M.reset_ratios()
+    reset_ratio_table()
+    apply_rules()
 end
 
 function M.apply(cfg)
@@ -71,6 +134,8 @@ function M.apply(cfg)
     if cfg.natural_scroll ~= nil then
         natural_scroll = cfg.natural_scroll
     end
+
+    reset_ratio_table()
 
     hl.config({
         input = {

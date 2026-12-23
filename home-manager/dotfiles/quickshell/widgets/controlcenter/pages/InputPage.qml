@@ -13,6 +13,12 @@ Flickable {
 
     required property var closeWindow
 
+    // 2-level navigation properties (wired dynamically by ControlCenterWindow)
+    property string activeSubPage: ""
+    property var activeSubPageContext: ({})
+    property var openSubPage: null
+    property var closeSubPage: null
+
     property bool optionsLoading: false
     property bool devicesLoading: false
     readonly property bool loading: pageRoot.optionsLoading || pageRoot.devicesLoading
@@ -54,6 +60,68 @@ Flickable {
         { id: "flat", label: "Flat" },
         { id: "adaptive", label: "Adaptive" }
     ]
+
+    readonly property var scrollSyncRules: [
+        {
+            id: "scroll-sync-chromium",
+            label: "Chromium & Electron",
+            apps: "Brave, Chrome, Edge, Code, Antigravity, Electron",
+            defaultRatio: 0.20,
+            icon: "󰖟"
+        },
+        {
+            id: "scroll-sync-firefox",
+            label: "Firefox & Zen",
+            apps: "Firefox, Zen Browser",
+            defaultRatio: 0.70,
+            icon: "󰈹"
+        },
+        {
+            id: "scroll-sync-terminal",
+            label: "Terminals",
+            apps: "Kitty, Alacritty, Foot",
+            defaultRatio: 1.40,
+            icon: "󰆍"
+        }
+    ]
+
+    readonly property var savedScrollRatios: {
+        const d = StateOverrides.data;
+        if (d && d.input && d.input.scroll_sync_ratios && typeof d.input.scroll_sync_ratios === "object")
+            return d.input.scroll_sync_ratios;
+        return ({});
+    }
+
+    readonly property int customizedScrollRuleCount: {
+        let count = 0;
+        const ratios = pageRoot.savedScrollRatios;
+        for (let i = 0; i < pageRoot.scrollSyncRules.length; i++) {
+            const r = pageRoot.scrollSyncRules[i];
+            if (ratios[r.id] !== undefined) {
+                const num = Number(ratios[r.id]);
+                if (!isNaN(num) && Math.abs(num - r.defaultRatio) >= 0.005)
+                    count++;
+            }
+        }
+        return count;
+    }
+
+    function openScrollSyncSubPage(): void {
+        if (typeof pageRoot.openSubPage === "function")
+            pageRoot.openSubPage("input-scroll-sync", "Scroll Sync Rules", {});
+    }
+
+    function effectiveRatioForRule(rule): real {
+        if (!rule)
+            return 1.0;
+        const ratios = pageRoot.savedScrollRatios;
+        if (ratios && ratios[rule.id] !== undefined) {
+            const num = Number(ratios[rule.id]);
+            if (!isNaN(num))
+                return Math.max(0.05, Math.min(3.0, Math.round(num * 100) / 100));
+        }
+        return Number(rule.defaultRatio);
+    }
 
     readonly property bool hasMultipleLayouts: {
         const parts = pageRoot.kbLayout.split(",");
@@ -575,7 +643,11 @@ Flickable {
             }
         }
 
+        // =====================================================================
+        // LEVEL 1: Input Overview
+        // =====================================================================
         GridLayout {
+            visible: pageRoot.activeSubPage === ""
             Layout.fillWidth: true
             columns: pageRoot.isTwoCol ? 2 : 1
             columnSpacing: 24
@@ -954,6 +1026,40 @@ Flickable {
                     onValueModified: function(newVal) { pageRoot.setTouchpadScrollFactor(newVal); }
                 }
             }
+
+            // Level-2 navigation row: Per-App Scroll Sync Rules
+            PrefRow {
+                showDivider: true
+                clickable: true
+                showChevron: true
+                icon: "󰒓"
+                iconColor: Theme.accent
+                title: "Scroll Sync Rules"
+                subtitle: pageRoot.customizedScrollRuleCount > 0
+                    ? ("Per-app touchpad scroll ratios · " + pageRoot.customizedScrollRuleCount + " customized")
+                    : "Per-app touchpad scroll ratios · Default"
+                onClicked: pageRoot.openScrollSyncSubPage()
+
+                Rectangle {
+                    visible: pageRoot.customizedScrollRuleCount > 0
+                    implicitWidth: customRuleBadgeLbl.implicitWidth + 14
+                    implicitHeight: 22
+                    radius: Theme.radiusPill
+                    color: Qt.rgba(Theme.accent.r, Theme.accent.g, Theme.accent.b, 0.14)
+                    border.width: Theme.borderWidth
+                    border.color: Qt.rgba(Theme.accent.r, Theme.accent.g, Theme.accent.b, 0.45)
+
+                    Text {
+                        id: customRuleBadgeLbl
+                        anchors.centerIn: parent
+                        text: pageRoot.customizedScrollRuleCount + " custom"
+                        font.family: Theme.fontFamilySans
+                        font.pixelSize: Theme.fontSizeXs
+                        font.weight: Font.DemiBold
+                        color: Theme.accent
+                    }
+                }
+            }
         }
 
         // ---------------------------------------------------------------------
@@ -1037,6 +1143,206 @@ Flickable {
             }
         }
             } // end Right Column
-        } // end Adaptive GridLayout
+        } // end Level 1 Adaptive GridLayout
+
+        // =====================================================================
+        // LEVEL 2: Per-Rule Scroll Sync Editor ("input-scroll-sync")
+        // =====================================================================
+        GridLayout {
+            visible: pageRoot.activeSubPage === "input-scroll-sync"
+            Layout.fillWidth: true
+            columns: pageRoot.isTwoCol ? 2 : 1
+            columnSpacing: 24
+            rowSpacing: 20
+
+            // Left Column: Per-App Scroll Rules
+            ColumnLayout {
+                Layout.fillWidth: true
+                Layout.preferredWidth: 1
+                Layout.alignment: Qt.AlignTop
+                spacing: 20
+
+                PrefGroup {
+                    title: "Scroll Sync Rules"
+                    description: "Tune per-app touchpad scroll ratios applied dynamically by scroll-sync.lua."
+
+                    headerAction: [
+                        Rectangle {
+                            id: resetAllRulesBtn
+                            readonly property bool canReset: pageRoot.customizedScrollRuleCount > 0
+
+                            implicitWidth: resetAllRulesLbl.implicitWidth + 18
+                            implicitHeight: 26
+                            radius: 8
+                            opacity: resetAllRulesBtn.canReset ? 1.0 : 0.45
+                            scale: (resetAllRulesBtn.canReset && resetAllRulesMouse.pressed) ? Theme.pressScale : 1.0
+                            color: (resetAllRulesBtn.canReset && resetAllRulesMouse.containsMouse)
+                                ? Theme.surfaceHover
+                                : Theme.surfaceElevated
+                            border.width: Theme.borderWidth
+                            border.color: (resetAllRulesBtn.canReset && resetAllRulesMouse.containsMouse)
+                                ? Theme.accent
+                                : Theme.glassBorder
+
+                            Behavior on scale { Anim { kind: "spatialFast" } }
+                            Behavior on color { CAnim { kind: "effectsFast" } }
+                            Behavior on border.color { CAnim { kind: "effectsFast" } }
+
+                            Text {
+                                id: resetAllRulesLbl
+                                anchors.centerIn: parent
+                                text: "󰑐 Reset All"
+                                font.family: Theme.fontFamily
+                                font.pixelSize: Theme.fontSizeXs
+                                font.weight: resetAllRulesBtn.canReset ? Font.Medium : Font.Normal
+                                color: resetAllRulesBtn.canReset ? Theme.accent : Theme.subtext1
+                            }
+
+                            MouseArea {
+                                id: resetAllRulesMouse
+                                anchors.fill: parent
+                                enabled: resetAllRulesBtn.canReset
+                                hoverEnabled: true
+                                cursorShape: resetAllRulesBtn.canReset ? Qt.PointingHandCursor : Qt.ArrowCursor
+                                onClicked: StateOverrides.resetScrollSyncRatios()
+                            }
+                        }
+                    ]
+
+                    Repeater {
+                        model: pageRoot.scrollSyncRules
+
+                        delegate: PrefRow {
+                            id: ruleRow
+                            required property var modelData
+                            required property int index
+                            readonly property real currentRatio: pageRoot.effectiveRatioForRule(ruleRow.modelData)
+                            readonly property bool isCustomized: Math.abs(ruleRow.currentRatio - ruleRow.modelData.defaultRatio) >= 0.005
+                            readonly property real effectiveMultiplier: pageRoot.touchpadScrollFactor * ruleRow.currentRatio
+
+                            showDivider: ruleRow.index > 0
+                            stackOnCompact: true
+                            icon: ruleRow.modelData.icon
+                            iconColor: ruleRow.isCustomized ? Theme.accent : Theme.subtext1
+                            title: ruleRow.modelData.label
+                            subtitle: ruleRow.modelData.apps
+                                + " · Default " + ruleRow.modelData.defaultRatio.toFixed(2) + "x"
+                                + " · Effective: " + ruleRow.effectiveMultiplier.toFixed(2)
+                                + " (base " + pageRoot.touchpadScrollFactor.toFixed(1) + ")"
+
+                            Rectangle {
+                                visible: ruleRow.isCustomized
+                                implicitWidth: resetRuleLbl.implicitWidth + 14
+                                implicitHeight: 26
+                                radius: 8
+                                scale: resetRuleMouse.pressed ? Theme.pressScale : 1.0
+                                color: resetRuleMouse.containsMouse ? Theme.surfaceHover : Theme.surfaceElevated
+                                border.width: Theme.borderWidth
+                                border.color: resetRuleMouse.containsMouse ? Theme.accent : Theme.glassBorder
+
+                                Behavior on scale { Anim { kind: "spatialFast" } }
+                                Behavior on color { CAnim { kind: "effectsFast" } }
+
+                                Text {
+                                    id: resetRuleLbl
+                                    anchors.centerIn: parent
+                                    text: "Reset"
+                                    font.family: Theme.fontFamilySans
+                                    font.pixelSize: Theme.fontSizeXs
+                                    font.weight: Font.Medium
+                                    color: Theme.subtext1
+                                }
+
+                                MouseArea {
+                                    id: resetRuleMouse
+                                    anchors.fill: parent
+                                    hoverEnabled: true
+                                    cursorShape: Qt.PointingHandCursor
+                                    onClicked: StateOverrides.setScrollSyncRatio(ruleRow.modelData.id, ruleRow.modelData.defaultRatio)
+                                }
+                            }
+
+                            PrefStepper {
+                                value: ruleRow.currentRatio
+                                from: 0.05
+                                to: 3.00
+                                step: 0.05
+                                decimals: 2
+                                suffix: "x"
+                                onValueModified: function(newVal) {
+                                    StateOverrides.setScrollSyncRatio(ruleRow.modelData.id, newVal);
+                                }
+                            }
+                        }
+                    }
+                }
+            } // end Level-2 Left Column
+
+            // Right Column: Base Factor & Reference
+            ColumnLayout {
+                Layout.fillWidth: true
+                Layout.preferredWidth: 1
+                Layout.alignment: Qt.AlignTop
+                spacing: 20
+
+                PrefGroup {
+                    title: "Base Factor & Reference"
+                    description: "Base touchpad scroll multiplier and native toolkit reference."
+
+                    PrefRow {
+                        icon: "󰟸"
+                        iconColor: Theme.accent
+                        title: "Base Touchpad Scroll Factor"
+                        subtitle: "Scales all scroll-sync rules proportionally (input:touchpad:scroll_factor)"
+
+                        PrefStepper {
+                            enabled: !pageRoot.writing
+                            value: pageRoot.touchpadScrollFactor
+                            from: 0.1
+                            to: 2.0
+                            step: 0.1
+                            decimals: 1
+                            suffix: "x"
+                            onValueModified: function(newVal) { pageRoot.setTouchpadScrollFactor(newVal); }
+                        }
+                    }
+
+                    PrefRow {
+                        showDivider: true
+                        icon: "󰍹"
+                        iconColor: Theme.subtext1
+                        title: "GTK & Qt Apps"
+                        subtitle: "Inherit input:touchpad:scroll_factor directly · Ratio 1.00x · Effective: " + pageRoot.touchpadScrollFactor.toFixed(2)
+
+                        Rectangle {
+                            implicitWidth: gtkRefPillLbl.implicitWidth + 14
+                            implicitHeight: 22
+                            radius: Theme.radiusPill
+                            color: Theme.surfaceElevated
+                            border.width: Theme.borderWidth
+                            border.color: Theme.glassBorder
+
+                            Text {
+                                id: gtkRefPillLbl
+                                anchors.centerIn: parent
+                                text: "1.00x"
+                                font.family: Theme.fontFamily
+                                font.pixelSize: Theme.fontSizeXs
+                                font.weight: Font.DemiBold
+                                color: Theme.subtext1
+                            }
+                        }
+                    }
+
+                    PrefRow {
+                        showDivider: true
+                        icon: "󰒓"
+                        iconColor: Theme.subtext1
+                        title: "Persistence"
+                        subtitle: "Custom ratios are saved sparsely in overrides.json and re-applied atomically on login and Reload Hyprland."
+                    }
+                }
+            } // end Level-2 Right Column
+        } // end Level-2 GridLayout
     }
 }

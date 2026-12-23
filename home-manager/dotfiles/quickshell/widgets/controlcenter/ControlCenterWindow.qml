@@ -225,7 +225,7 @@ Scope {
             icon: "󰍽",
             label: "Input",
             pageFile: "InputPage.qml",
-            keywords: "input keyboard mouse touchpad pointer sensitivity accel acceleration natural scroll tap click repeat rate delay layout devices",
+            keywords: "input keyboard mouse touchpad pointer sensitivity accel acceleration natural scroll tap click repeat rate delay layout devices scroll-sync ratio chromium brave chrome electron code firefox zen terminal kitty alacritty per-app",
             sections: [
                 {
                     label: "Keyboard",
@@ -241,6 +241,13 @@ Scope {
                     label: "Touchpad",
                     groupTitle: "Touchpad",
                     keywords: "touchpad tap click natural scroll disable while typing scroll factor"
+                },
+                {
+                    label: "Scroll Sync Rules",
+                    groupTitle: "Scroll Sync Rules",
+                    subPage: "input-scroll-sync",
+                    subPageTitle: "Scroll Sync Rules",
+                    keywords: "scroll scroll-sync ratio chromium brave chrome electron code firefox zen terminal kitty alacritty per-app touchpad scroll"
                 },
                 {
                     label: "Connected Devices",

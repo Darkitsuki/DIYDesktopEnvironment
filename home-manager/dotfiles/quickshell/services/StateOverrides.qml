@@ -61,6 +61,14 @@ QtObject {
     property string _scrollApplyOutBuffer: ""
     property bool _scrollApplyStreamDone: false
     property bool _scrollApplyExited: false
+    property string _scrollSyncPendingLua: ""
+    property string _scrollSyncPendingFallbackKw: ""
+
+    readonly property var scrollSyncRuleDefaults: ({
+        "scroll-sync-chromium": 0.20,
+        "scroll-sync-firefox": 0.70,
+        "scroll-sync-terminal": 1.40
+    })
 
     property string _monQueryBuffer: ""
     property bool _monQueryStreamDone: false
@@ -83,6 +91,36 @@ QtObject {
         const keys = Object.keys(obj);
         for (let i = 0; i < keys.length; i++)
             out[keys[i]] = obj[keys[i]];
+        return out;
+    }
+
+    function _cloneInput(obj): var {
+        const out = {};
+        if (!obj || typeof obj !== "object")
+            return out;
+        const keys = Object.keys(obj);
+        for (let i = 0; i < keys.length; i++) {
+            const k = keys[i];
+            if (k === "scroll_sync_ratios") {
+                const rawRatios = obj.scroll_sync_ratios;
+                if (rawRatios && typeof rawRatios === "object") {
+                    const rClone = {};
+                    const rKeys = Object.keys(rawRatios);
+                    for (let j = 0; j < rKeys.length; j++) {
+                        const rk = rKeys[j];
+                        if (root.scrollSyncRuleDefaults[rk] !== undefined) {
+                            const num = Number(rawRatios[rk]);
+                            if (!isNaN(num))
+                                rClone[rk] = Math.max(0.05, Math.min(3.0, Math.round(num * 100) / 100));
+                        }
+                    }
+                    if (Object.keys(rClone).length > 0)
+                        out.scroll_sync_ratios = rClone;
+                }
+            } else {
+                out[k] = obj[k];
+            }
+        }
         return out;
     }
 
@@ -116,7 +154,17 @@ QtObject {
     function _recount(): void {
         const d = root.data || {};
         const h = (d.hypr && typeof d.hypr === "object") ? Object.keys(d.hypr).length : 0;
-        const inp = (d.input && typeof d.input === "object") ? Object.keys(d.input).length : 0;
+        let inp = 0;
+        if (d.input && typeof d.input === "object") {
+            const iKeys = Object.keys(d.input);
+            for (let q = 0; q < iKeys.length; q++) {
+                const ik = iKeys[q];
+                if (ik === "scroll_sync_ratios" && d.input.scroll_sync_ratios && typeof d.input.scroll_sync_ratios === "object")
+                    inp += Object.keys(d.input.scroll_sync_ratios).length;
+                else if (ik !== "scroll_sync_ratios")
+                    inp += 1;
+            }
+        }
         const p = (d.power && typeof d.power === "object") ? Object.keys(d.power).length : 0;
         const net = (d.network && typeof d.network === "object") ? Object.keys(d.network).length : 0;
         let disp = 0;
@@ -145,6 +193,22 @@ QtObject {
                 const tpKeys = Object.keys(v);
                 for (let j = 0; j < tpKeys.length; j++)
                     out["touchpad." + tpKeys[j]] = v[tpKeys[j]];
+            } else if (k === "scroll_sync_ratios" && v && typeof v === "object") {
+                const cleanRatios = {};
+                const allowKeys = Object.keys(root.scrollSyncRuleDefaults);
+                for (let r = 0; r < allowKeys.length; r++) {
+                    const rk = allowKeys[r];
+                    if (v[rk] === undefined)
+                        continue;
+                    const num = Number(v[rk]);
+                    if (isNaN(num))
+                        continue;
+                    const clamped = Math.max(0.05, Math.min(3.0, Math.round(num * 100) / 100));
+                    if (Math.abs(clamped - root.scrollSyncRuleDefaults[rk]) >= 0.001)
+                        cleanRatios[rk] = clamped;
+                }
+                if (Object.keys(cleanRatios).length > 0)
+                    out.scroll_sync_ratios = cleanRatios;
             } else {
                 out[k] = v;
             }
@@ -174,7 +238,7 @@ QtObject {
         const d = root.data || {};
         const sparse = {};
         const h = root._cloneSection(d.hypr);
-        const inp = root._cloneSection(d.input);
+        const inp = root._cloneInput(d.input);
         const p = root._cloneSection(d.power);
         const disp = root._cloneDisplay(d.display);
         const net = root._cloneSection(d.network);
@@ -238,7 +302,7 @@ QtObject {
         nextHypr[k] = value;
         root.data = {
             hypr: nextHypr,
-            input: root._cloneSection(d.input),
+            input: root._cloneInput(d.input),
             power: root._cloneSection(d.power),
             display: root._cloneDisplay(d.display),
             network: root._cloneSection(d.network)
@@ -252,7 +316,7 @@ QtObject {
             return;
         const k = String(key).trim();
         const d = root.data || { hypr: {}, input: {}, power: {}, display: {}, network: {} };
-        const nextInput = root._cloneSection(d.input);
+        const nextInput = root._cloneInput(d.input);
         nextInput[k] = value;
         root.data = {
             hypr: root._cloneSection(d.hypr),
@@ -263,6 +327,23 @@ QtObject {
         };
         root._recount();
         root._saveNow();
+    }
+
+    function _dispatchScrollSyncEval(luaExpr, fallbackKw): void {
+        if (root.scrollSyncApplyProc.running) {
+            root._scrollSyncPendingLua = luaExpr;
+            root._scrollSyncPendingFallbackKw = fallbackKw || "";
+            return;
+        }
+        root._scrollSyncPendingLua = "";
+        root._scrollSyncPendingFallbackKw = "";
+        root._scrollApplyFallbackKw = fallbackKw || "";
+        root._scrollApplyUsedFallback = false;
+        root._scrollApplyOutBuffer = "";
+        root._scrollApplyStreamDone = false;
+        root._scrollApplyExited = false;
+        root.scrollSyncApplyProc.command = ["hyprctl", "eval", luaExpr];
+        root.scrollSyncApplyProc.running = true;
     }
 
     function setTouchpadSensitivity(val): void {
@@ -289,19 +370,90 @@ QtObject {
         const clamped = Math.max(0.1, Math.min(2.0, Math.round(num * 10) / 10));
         const fixed = clamped.toFixed(1);
         root.setInput("touchpad.scroll_factor", clamped);
-        if (root.scrollSyncApplyProc.running)
-            return;
-        root._scrollApplyFallbackKw = fixed;
-        root._scrollApplyUsedFallback = false;
-        root._scrollApplyOutBuffer = "";
-        root._scrollApplyStreamDone = false;
-        root._scrollApplyExited = false;
-        root.scrollSyncApplyProc.command = [
-            "hyprctl", "eval",
+        root._dispatchScrollSyncEval(
             "hl.config({ input = { touchpad = { scroll_factor = " + fixed + " } } }); " +
-            "pcall(function() require(\"scroll-sync\").set_base_touchpad(" + fixed + ") end)"
-        ];
-        root.scrollSyncApplyProc.running = true;
+            "pcall(function() require(\"scroll-sync\").set_base_touchpad(" + fixed + ") end)",
+            fixed
+        );
+    }
+
+    function getScrollSyncRatio(ruleName, fallback): real {
+        const key = String(ruleName || "").trim();
+        const defVal = (root.scrollSyncRuleDefaults[key] !== undefined)
+            ? Number(root.scrollSyncRuleDefaults[key])
+            : Number(fallback || 1.0);
+        const ratios = (root.data && root.data.input && root.data.input.scroll_sync_ratios
+            && typeof root.data.input.scroll_sync_ratios === "object")
+            ? root.data.input.scroll_sync_ratios
+            : null;
+        if (ratios && ratios[key] !== undefined) {
+            const num = Number(ratios[key]);
+            if (!isNaN(num))
+                return Math.max(0.05, Math.min(3.0, Math.round(num * 100) / 100));
+        }
+        return defVal;
+    }
+
+    function setScrollSyncRatio(ruleName, ratio): void {
+        const key = String(ruleName || "").trim();
+        if (root.scrollSyncRuleDefaults[key] === undefined)
+            return;
+        const num = Number(ratio);
+        if (isNaN(num))
+            return;
+        const clamped = Math.max(0.05, Math.min(3.0, Math.round(num * 100) / 100));
+        const defVal = Number(root.scrollSyncRuleDefaults[key]);
+
+        const d = root.data || { hypr: {}, input: {}, power: {}, display: {}, network: {} };
+        const nextInput = root._cloneInput(d.input);
+        const nextRatios = (nextInput.scroll_sync_ratios && typeof nextInput.scroll_sync_ratios === "object")
+            ? root._cloneSection(nextInput.scroll_sync_ratios)
+            : {};
+
+        if (Math.abs(clamped - defVal) < 0.001)
+            delete nextRatios[key];
+        else
+            nextRatios[key] = clamped;
+
+        if (Object.keys(nextRatios).length > 0)
+            nextInput.scroll_sync_ratios = nextRatios;
+        else
+            delete nextInput.scroll_sync_ratios;
+
+        root.data = {
+            hypr: root._cloneSection(d.hypr),
+            input: nextInput,
+            power: root._cloneSection(d.power),
+            display: root._cloneDisplay(d.display),
+            network: root._cloneSection(d.network)
+        };
+        root._recount();
+        root._saveNow();
+
+        root._dispatchScrollSyncEval(
+            "pcall(function() require(\"scroll-sync\").set_rule_ratio(\"" + root._escapeLuaString(key) + "\", " + clamped.toFixed(2) + ") end)",
+            ""
+        );
+    }
+
+    function resetScrollSyncRatios(): void {
+        const d = root.data || { hypr: {}, input: {}, power: {}, display: {}, network: {} };
+        const nextInput = root._cloneInput(d.input);
+        delete nextInput.scroll_sync_ratios;
+        root.data = {
+            hypr: root._cloneSection(d.hypr),
+            input: nextInput,
+            power: root._cloneSection(d.power),
+            display: root._cloneDisplay(d.display),
+            network: root._cloneSection(d.network)
+        };
+        root._recount();
+        root._saveNow();
+
+        root._dispatchScrollSyncEval(
+            "pcall(function() require(\"scroll-sync\").reset_ratios() end)",
+            ""
+        );
     }
 
     function setPower(key, value): void {
@@ -313,7 +465,7 @@ QtObject {
         nextPower[k] = value;
         root.data = {
             hypr: root._cloneSection(d.hypr),
-            input: root._cloneSection(d.input),
+            input: root._cloneInput(d.input),
             power: nextPower,
             display: root._cloneDisplay(d.display),
             network: root._cloneSection(d.network)
@@ -331,7 +483,7 @@ QtObject {
         nextDisplay[k] = value;
         root.data = {
             hypr: root._cloneSection(d.hypr),
-            input: root._cloneSection(d.input),
+            input: root._cloneInput(d.input),
             power: root._cloneSection(d.power),
             display: nextDisplay,
             network: root._cloneSection(d.network)
@@ -371,7 +523,7 @@ QtObject {
 
         root.data = {
             hypr: root._cloneSection(d.hypr),
-            input: root._cloneSection(d.input),
+            input: root._cloneInput(d.input),
             power: root._cloneSection(d.power),
             display: nextDisplay,
             network: root._cloneSection(d.network)
@@ -389,7 +541,7 @@ QtObject {
         nextNetwork[k] = value;
         root.data = {
             hypr: root._cloneSection(d.hypr),
-            input: root._cloneSection(d.input),
+            input: root._cloneInput(d.input),
             power: root._cloneSection(d.power),
             display: root._cloneDisplay(d.display),
             network: nextNetwork
@@ -462,10 +614,27 @@ QtObject {
                     for (let i = 0; i < curHKeys.length; i++)
                         mergedHypr[curHKeys[i]] = cur.hypr[curHKeys[i]];
 
-                    const mergedInput = root._cloneSection(loadedInput);
-                    const curIKeys = Object.keys(cur.input || {});
-                    for (let j = 0; j < curIKeys.length; j++)
-                        mergedInput[curIKeys[j]] = cur.input[curIKeys[j]];
+                    const mergedInput = root._cloneInput(loadedInput);
+                    const curI = (cur.input && typeof cur.input === "object") ? cur.input : {};
+                    const curIKeys = Object.keys(curI);
+                    for (let j = 0; j < curIKeys.length; j++) {
+                        const ik = curIKeys[j];
+                        if (ik === "scroll_sync_ratios" && curI.scroll_sync_ratios && typeof curI.scroll_sync_ratios === "object") {
+                            const mergedRatios = (mergedInput.scroll_sync_ratios && typeof mergedInput.scroll_sync_ratios === "object")
+                                ? root._cloneSection(mergedInput.scroll_sync_ratios)
+                                : {};
+                            const crKeys = Object.keys(curI.scroll_sync_ratios);
+                            for (let r = 0; r < crKeys.length; r++) {
+                                const rk = crKeys[r];
+                                if (root.scrollSyncRuleDefaults[rk] !== undefined)
+                                    mergedRatios[rk] = curI.scroll_sync_ratios[rk];
+                            }
+                            if (Object.keys(mergedRatios).length > 0)
+                                mergedInput.scroll_sync_ratios = mergedRatios;
+                        } else {
+                            mergedInput[ik] = curI[ik];
+                        }
+                    }
 
                     const mergedPower = root._cloneSection(loadedPower);
                     const curPKeys = Object.keys(cur.power || {});
@@ -626,6 +795,24 @@ QtObject {
             }
         }
 
+        const ratioEntries = [];
+        const savedRatios = (inp.scroll_sync_ratios && typeof inp.scroll_sync_ratios === "object")
+            ? inp.scroll_sync_ratios
+            : null;
+        if (savedRatios) {
+            const allowKeys = Object.keys(root.scrollSyncRuleDefaults);
+            for (let r = 0; r < allowKeys.length; r++) {
+                const rk = allowKeys[r];
+                if (savedRatios[rk] === undefined)
+                    continue;
+                const num = Number(savedRatios[rk]);
+                if (isNaN(num))
+                    continue;
+                const clamped = Math.max(0.05, Math.min(3.0, Math.round(num * 100) / 100));
+                ratioEntries.push('["' + root._escapeLuaString(rk) + '"] = ' + clamped.toFixed(2));
+            }
+        }
+
         if (blurFields.length > 0)
             decorationFields.push("blur = { " + blurFields.join(", ") + " }");
         if (touchpadFields.length > 0)
@@ -639,14 +826,17 @@ QtObject {
         if (inputFields.length > 0)
             topSections.push("input = { " + inputFields.join(", ") + " }");
 
-        if (topSections.length === 0 && scrollSyncVal.length === 0)
+        if (topSections.length === 0 && scrollSyncVal.length === 0 && ratioEntries.length === 0)
             return { luaExpr: "", batchStr: "" };
 
         const luaParts = [];
         if (topSections.length > 0)
             luaParts.push("hl.config({ " + topSections.join(", ") + " })");
-        if (scrollSyncVal.length > 0)
-            luaParts.push("pcall(function() require(\"scroll-sync\").set_base_touchpad(" + scrollSyncVal + ") end)");
+        if (scrollSyncVal.length > 0 || ratioEntries.length > 0) {
+            const baseArg = scrollSyncVal.length > 0 ? scrollSyncVal : "nil";
+            const ratiosArg = ratioEntries.length > 0 ? ("{ " + ratioEntries.join(", ") + " }") : "nil";
+            luaParts.push("pcall(function() require(\"scroll-sync\").set_state(" + baseArg + ", " + ratiosArg + ") end)");
+        }
 
         return {
             luaExpr: luaParts.join("; "),
@@ -933,6 +1123,15 @@ QtObject {
             root._scrollApplyUsedFallback = true;
             root.scrollSyncApplyProc.command = ["hyprctl", "keyword", "input:touchpad:scroll_factor", root._scrollApplyFallbackKw];
             root.scrollSyncApplyProc.running = true;
+            return;
+        }
+
+        if (root._scrollSyncPendingLua.length > 0) {
+            const nextLua = root._scrollSyncPendingLua;
+            const nextKw = root._scrollSyncPendingFallbackKw;
+            root._scrollSyncPendingLua = "";
+            root._scrollSyncPendingFallbackKw = "";
+            root._dispatchScrollSyncEval(nextLua, nextKw);
         }
     }
 
