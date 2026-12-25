@@ -1,7 +1,7 @@
 [Default Applications]
-text/css=code.desktop
-application/typescript=code.desktop
-text/plain=code.desktop
+text/css=com.microsoft.VSCode.desktop
+application/typescript=com.microsoft.VSCode.desktop
+text/plain=com.microsoft.VSCode.desktop
 inode/directory=org.gnome.Nautilus.desktop
 application/vnd.openxmlformats-officedocument.wordprocessingml.document=brave-browser.desktop
 x-scheme-handler/antigravity=antigravity.desktop
@@ -35,9 +35,9 @@ text/x-csrc=com.microsoft.VSCode.desktop
 text/markdown=com.microsoft.VSCode.desktop
 
 [Added Associations]
-text/css=code.desktop;
-application/typescript=code.desktop;
-text/plain=code.desktop;
+text/css=com.microsoft.VSCode.desktop;
+application/typescript=com.microsoft.VSCode.desktop;
+text/plain=com.microsoft.VSCode.desktop;
 application/vnd.openxmlformats-officedocument.wordprocessingml.document=brave-browser.desktop;
 x-scheme-handler/antigravity=antigravity.desktop;
 application/wps-office.potx=wps-office-prometheus.desktop;
