@@ -40,6 +40,18 @@ ShellRoot {
 
     LauncherPopup {
         id: launcherPopup
+        onIsOpenChanged: {
+            if (isOpen && clipboardPopup.isOpen)
+                clipboardPopup.close();
+        }
+    }
+
+    ClipboardPopup {
+        id: clipboardPopup
+        onIsOpenChanged: {
+            if (isOpen && launcherPopup.isOpen)
+                launcherPopup.close();
+        }
     }
 
     function closeAllOverlays(exceptName): void {
@@ -486,11 +498,35 @@ ShellRoot {
         }
 
         function openClipboard(): void {
-            launcherPopup.openMode("clipboard");
+            clipboardPopup.openTab("clipboard");
         }
 
         function toggle(): void {
             launcherPopup.toggleCurrent();
+        }
+    }
+
+    IpcHandler {
+        target: "clipboard"
+
+        function open(): void {
+            clipboardPopup.openTab("clipboard");
+        }
+
+        function openEmoji(): void {
+            clipboardPopup.openTab("emoji");
+        }
+
+        function openKaomoji(): void {
+            clipboardPopup.openTab("kaomoji");
+        }
+
+        function openSymbols(): void {
+            clipboardPopup.openTab("symbols");
+        }
+
+        function toggle(): void {
+            clipboardPopup.toggle();
         }
     }
 

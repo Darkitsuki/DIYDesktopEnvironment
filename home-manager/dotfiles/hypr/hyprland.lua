@@ -351,6 +351,7 @@ hl.bind(mainMod .. " + M", hl.dsp.exec_cmd("command -v hyprshutdown >/dev/null 2
 hl.bind(mainMod .. " + E", hl.dsp.exec_cmd(fileManager), { description = "Open file manager" })
 hl.bind(mainMod .. " + V", hl.dsp.window.float({ action = "toggle" }), { description = "Window: Toggle floating" })
 hl.bind(mainMod .. " + SHIFT + V", hl.dsp.exec_cmd("quickshell ipc call launcher openClipboard"), { description = "Quickshell: Clipboard history palette" })
+hl.bind(mainMod .. " + period", hl.dsp.exec_cmd("quickshell ipc call clipboard openEmoji"), { description = "Quickshell: Emoji & symbols picker" })
 hl.bind(mainMod .. " + F", hl.dsp.window.fullscreen("0"), { description = "Window: Toggle fullscreen" })
 hl.bind(mainMod .. " + R", hl.dsp.exec_cmd("quickshell ipc call launcher openApps"), { description = "Quickshell: App & command palette" })
 hl.bind(mainMod .. " + W", hl.dsp.exec_cmd("quickshell ipc call wallpaper toggle"), { description = "Quickshell: Wallpaper & Theme picker" })
@@ -524,6 +525,15 @@ local quickshellLauncherBlur = hl.layer_rule({
     animation = "popin 86%",
 })
 quickshellLauncherBlur:set_enabled(true)
+
+local quickshellClipboardBlur = hl.layer_rule({
+    name = "quickshell-clipboard-blur",
+    match = { namespace = "^quickshell-clipboard$" },
+    blur = true,
+    ignore_alpha = 0.25,
+    animation = "popin 86%",
+})
+quickshellClipboardBlur:set_enabled(true)
 
 local quickshellWallpaperBlur = hl.layer_rule({
     name = "quickshell-wallpaper-blur",
