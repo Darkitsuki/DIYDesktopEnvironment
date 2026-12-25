@@ -5,7 +5,11 @@ antigravity/**
 Antigravity IDE/**
 CurseForge/**
 Kingsoft/**
+kingsoft/**
+Kitware/**
+libreoffice/**
 ow-electron/**
+cef_user_data/**
 opencode/service.json
 opencode/node_modules/**
 opencode/logs/**

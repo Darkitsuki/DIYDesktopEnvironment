@@ -12,6 +12,9 @@ systemd/
 protonfixes/
 pupgui/
 Kingsoft/
+kingsoft/
+Kitware/
+libreoffice/
 go/
 htop/
 menus/
@@ -51,6 +54,7 @@ Antigravity/
 Antigravity IDE/
 CurseForge/
 ow-electron/
+cef_user_data/
 opencode/node_modules/
 opencode/logs/
 opencode/cache/
