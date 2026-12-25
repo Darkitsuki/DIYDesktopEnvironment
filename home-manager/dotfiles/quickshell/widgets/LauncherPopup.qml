@@ -8,6 +8,7 @@ import Quickshell.Widgets
 import QtQuick
 import QtQuick.Layouts
 import ".."
+import "../services"
 
 PanelWindow {
     id: root
@@ -26,6 +27,10 @@ PanelWindow {
 
     property var pinnedAppIds: ({})
     property var pinnedClipboardKeys: ({})
+    property var hiddenAppIds: ({})
+    readonly property int hiddenAppCount: Object.keys(root.hiddenAppIds).length
+    property string pendingHiddenSavePayload: ""
+    readonly property bool showingHiddenApps: root.activeMode === "apps" && searchInput.text.trim().toLowerCase().startsWith(":hidden")
     property var clipboardEntries: []
     property bool clipboardLoading: false
     property var decodedPreviews: ({})
@@ -40,9 +45,12 @@ PanelWindow {
     property real contextMenuAnchorX: 0
     property real contextMenuAnchorY: 0
 
-    readonly property string homeDir: Quickshell.env("HOME") || "/home/HoaHung"
-    readonly property string appPinsFilePath: homeDir + "/.local/state/quickshell-launcher-pins.json"
-    readonly property string clipPinsFilePath: homeDir + "/.local/state/quickshell-clipboard-pins.json"
+    readonly property string stateDir: ShellConfig.stateDir
+    readonly property string appPinsFilePath: stateDir.length > 0 ? (stateDir + "/launcher-pins.json") : ""
+    readonly property string clipPinsFilePath: stateDir.length > 0 ? (stateDir + "/clipboard-pins.json") : ""
+    readonly property string hiddenAppsFilePath: stateDir.length > 0 ? (stateDir + "/launcher-hidden.json") : ""
+    readonly property string legacyAppPinsFilePath: EnvConfig.homeDir.length > 0 ? (EnvConfig.homeDir + "/.local/state/quickshell-launcher-pins.json") : ""
+    readonly property string legacyClipPinsFilePath: EnvConfig.homeDir.length > 0 ? (EnvConfig.homeDir + "/.local/state/quickshell-clipboard-pins.json") : ""
 
     readonly property var focusedScreen: {
         const screens = Quickshell.screens;
@@ -61,6 +69,7 @@ PanelWindow {
     Component.onCompleted: {
         loadAppPins();
         loadClipPins();
+        loadHiddenApps();
     }
 
     // -------------------------------------------------------------------------
@@ -286,16 +295,22 @@ PanelWindow {
     readonly property bool calcTakesEnter: calcMatch !== null && (calcMatch.explicit || activeItems.length === 0)
 
     // -------------------------------------------------------------------------
-    // Persistent App & Clipboard Pinning
+    // Persistent App/Clipboard Pinning & Hidden Apps
     // -------------------------------------------------------------------------
     function loadAppPins() {
-        if (appPinsLoadProc.running)
+        if (appPinsLoadProc.running || (root.appPinsFilePath.length === 0 && root.legacyAppPinsFilePath.length === 0))
             return;
-        appPinsLoadProc.command = ["sh", "-c", "[ -r \"$1\" ] && cat \"$1\" || printf '[]'", "_", root.appPinsFilePath];
+        appPinsLoadProc.command = [
+            "sh", "-c",
+            "if [ -n \"$1\" ] && [ -r \"$1\" ]; then cat \"$1\"; elif [ -n \"$2\" ] && [ -r \"$2\" ]; then cat \"$2\"; else printf '[]'; fi",
+            "_", root.appPinsFilePath, root.legacyAppPinsFilePath
+        ];
         appPinsLoadProc.running = true;
     }
 
     function saveAppPins(pinsMap) {
+        if (root.appPinsFilePath.length === 0)
+            return;
         const payload = JSON.stringify(Object.keys(pinsMap));
         appPinsSaveProc.command = [
             "sh", "-c",
@@ -318,13 +333,19 @@ PanelWindow {
     }
 
     function loadClipPins() {
-        if (clipPinsLoadProc.running)
+        if (clipPinsLoadProc.running || (root.clipPinsFilePath.length === 0 && root.legacyClipPinsFilePath.length === 0))
             return;
-        clipPinsLoadProc.command = ["sh", "-c", "[ -r \"$1\" ] && cat \"$1\" || printf '[]'", "_", root.clipPinsFilePath];
+        clipPinsLoadProc.command = [
+            "sh", "-c",
+            "if [ -n \"$1\" ] && [ -r \"$1\" ]; then cat \"$1\"; elif [ -n \"$2\" ] && [ -r \"$2\" ]; then cat \"$2\"; else printf '[]'; fi",
+            "_", root.clipPinsFilePath, root.legacyClipPinsFilePath
+        ];
         clipPinsLoadProc.running = true;
     }
 
     function saveClipPins(pinsMap) {
+        if (root.clipPinsFilePath.length === 0)
+            return;
         const payload = JSON.stringify(Object.keys(pinsMap));
         clipPinsSaveProc.command = [
             "sh", "-c",
@@ -344,6 +365,65 @@ PanelWindow {
             updated[clipItem.rawLine] = true;
         root.pinnedClipboardKeys = updated;
         saveClipPins(updated);
+    }
+
+    function loadHiddenApps() {
+        if (hiddenAppsLoadProc.running || root.hiddenAppsFilePath.length === 0)
+            return;
+        hiddenAppsLoadProc.command = [
+            "sh", "-c",
+            "[ -r \"$1\" ] && cat \"$1\" || printf '[]'",
+            "_", root.hiddenAppsFilePath
+        ];
+        hiddenAppsLoadProc.running = true;
+    }
+
+    function writeHiddenAppsPayload(payload) {
+        if (root.hiddenAppsFilePath.length === 0)
+            return;
+        if (hiddenAppsSaveProc.running) {
+            root.pendingHiddenSavePayload = payload;
+            return;
+        }
+        hiddenAppsSaveProc.command = [
+            "sh", "-c",
+            "mkdir -p \"$(dirname \"$1\")\" && printf '%s\\n' \"$2\" > \"$1\"",
+            "_", root.hiddenAppsFilePath, payload
+        ];
+        hiddenAppsSaveProc.running = true;
+    }
+
+    function saveHiddenApps(hiddenMap) {
+        writeHiddenAppsPayload(JSON.stringify(Object.keys(hiddenMap)));
+    }
+
+    function hideApp(appItem) {
+        if (!appItem || !appItem.id)
+            return;
+        const updated = Object.assign({}, root.hiddenAppIds);
+        updated[appItem.id] = true;
+        root.hiddenAppIds = updated;
+        saveHiddenApps(updated);
+        root.selectedIndex = Math.max(0, Math.min(root.selectedIndex, root.filteredApps.length - 1));
+    }
+
+    function unhideApp(appItem) {
+        if (!appItem || !appItem.id)
+            return;
+        const updated = Object.assign({}, root.hiddenAppIds);
+        delete updated[appItem.id];
+        root.hiddenAppIds = updated;
+        saveHiddenApps(updated);
+        root.selectedIndex = Math.max(0, Math.min(root.selectedIndex, root.filteredApps.length - 1));
+    }
+
+    function unhideAllApps() {
+        root.hiddenAppIds = ({});
+        saveHiddenApps({});
+        if (root.showingHiddenApps) {
+            searchInput.text = "";
+            root.selectedIndex = 0;
+        }
     }
 
     // -------------------------------------------------------------------------
@@ -368,7 +448,10 @@ PanelWindow {
     readonly property var filteredApps: {
         const all = DesktopEntries.applications.values;
         const pins = root.pinnedAppIds;
-        const q = searchInput.text.trim().toLowerCase();
+        const hidden = root.hiddenAppIds;
+        const rawQ = searchInput.text.trim().toLowerCase();
+        const hiddenView = rawQ.startsWith(":hidden");
+        const q = hiddenView ? rawQ.slice(7).trim() : rawQ;
         const matches = [];
 
         for (let i = 0; i < all.length; i++) {
@@ -380,6 +463,9 @@ PanelWindow {
             const genericName = entry.genericName || "";
             const comment = entry.comment || "";
             const id = entry.id || "";
+            const isHidden = !!(id && hidden[id]);
+            if (hiddenView ? !isHidden : isHidden)
+                continue;
             const keywords = entry.keywords ? entry.keywords.join(" ") : "";
 
             let rank = 0;
@@ -417,6 +503,7 @@ PanelWindow {
                 iconName: entry.icon || "",
                 execCommand: execCmd,
                 pinned: !!(id && pins[id]),
+                hidden: isHidden,
                 rank: rank
             });
         }
@@ -688,6 +775,53 @@ PanelWindow {
     }
 
     Process {
+        id: hiddenAppsLoadProc
+        stdout: StdioCollector {
+            onStreamFinished: {
+                const raw = text.trim();
+                if (!raw) {
+                    root.hiddenAppIds = ({});
+                    return;
+                }
+                try {
+                    const parsed = JSON.parse(raw);
+                    const map = {};
+                    if (Array.isArray(parsed)) {
+                        for (let i = 0; i < parsed.length; i++) {
+                            if (typeof parsed[i] === "string" && parsed[i].length > 0)
+                                map[parsed[i]] = true;
+                        }
+                    }
+                    root.hiddenAppIds = map;
+                } catch (e) {
+                    root.hiddenAppIds = ({});
+                }
+            }
+        }
+    }
+
+    Process {
+        id: hiddenAppsSaveProc
+        onExited: function() {
+            if (root.pendingHiddenSavePayload.length > 0)
+                hiddenAppsSaveRetryTimer.restart();
+        }
+    }
+
+    Timer {
+        id: hiddenAppsSaveRetryTimer
+        interval: 0
+        repeat: false
+        onTriggered: {
+            if (root.pendingHiddenSavePayload.length === 0 || hiddenAppsSaveProc.running)
+                return;
+            const nextPayload = root.pendingHiddenSavePayload;
+            root.pendingHiddenSavePayload = "";
+            root.writeHiddenAppsPayload(nextPayload);
+        }
+    }
+
+    Process {
         id: clipListProc
         command: ["cliphist", "list"]
         stdout: StdioCollector {
@@ -771,7 +905,7 @@ PanelWindow {
             return [];
         if (root.contextMenuKind === "apps") {
             const app = root.contextMenuItem;
-            return [
+            const actions = [
                 {
                     id: "app_open",
                     label: "Open",
@@ -797,6 +931,23 @@ PanelWindow {
                     destructive: false
                 }
             ];
+            if (app.id && app.id.length > 0) {
+                actions.push({
+                    id: app.hidden ? "app_unhide" : "app_hide",
+                    label: app.hidden ? "Unhide App" : "Hide App",
+                    icon: app.hidden ? "󰈈" : "󰈉",
+                    destructive: false
+                });
+            }
+            if (root.hiddenAppCount > 0) {
+                actions.push({
+                    id: "app_unhide_all",
+                    label: "Unhide All (" + root.hiddenAppCount + ")",
+                    icon: "󰈈",
+                    destructive: false
+                });
+            }
+            return actions;
         }
         if (root.contextMenuKind === "clipboard") {
             const clip = root.contextMenuItem;
@@ -896,6 +1047,15 @@ PanelWindow {
             copyTextToClipboard(item.id || item.name);
             if (!root.windowPinned)
                 close();
+        } else if (actionId === "app_hide") {
+            hideApp(item);
+            searchInput.forceActiveFocus();
+        } else if (actionId === "app_unhide") {
+            unhideApp(item);
+            searchInput.forceActiveFocus();
+        } else if (actionId === "app_unhide_all") {
+            unhideAllApps();
+            searchInput.forceActiveFocus();
         } else if (actionId === "clip_paste") {
             copyAndPasteEntry(item.rawLine, !root.windowPinned);
         } else if (actionId === "clip_copy") {
@@ -1125,12 +1285,21 @@ PanelWindow {
                 .replace(/\n/g, "\\n");
 
             const argv = [];
+            const terminalBin = (Quickshell.env("TERMINAL") || "").trim() || "kitty";
             if (entry.runInTerminal)
-                argv.push("kitty", "-e");
+                argv.push(terminalBin, "-e");
             for (let i = 0; i < rawCmd.length; i++)
                 argv.push(String(rawCmd[i]));
 
-            let cmdStr = argv.map(shellQuote).join(" ");
+            const cmd0 = String(rawCmd[0]).trim();
+            const cmd0Slash = cmd0.lastIndexOf("/");
+            const cmd0Base = (cmd0Slash >= 0 ? cmd0.slice(cmd0Slash + 1) : cmd0).toLowerCase();
+
+            const quotedArgv = argv.map(shellQuote).join(" ");
+            let cmdStr = quotedArgv;
+            if (!entry.runInTerminal && cmd0Base !== "uwsm") {
+                cmdStr = "if command -v uwsm >/dev/null 2>&1 && uwsm check is-active >/dev/null 2>&1; then exec uwsm app -- " + quotedArgv + "; else exec " + quotedArgv + "; fi";
+            }
             const workDir = entry.workingDirectory ? String(entry.workingDirectory).trim() : "";
             if (workDir.length > 0)
                 cmdStr = "cd " + shellQuote(workDir) + " && " + cmdStr;
@@ -1338,22 +1507,21 @@ PanelWindow {
         }
     }
 
-    // Compact draggable floating One UI palette container (580 x 400 px)
+    // Compact-plus draggable floating One UI palette container (640 x 440 px)
     Rectangle {
         id: paletteCard
 
         readonly property real baseCenterX: Math.round((root.width - width) / 2)
         readonly property real baseCenterY: Math.round((root.height - height) / 2)
 
-        width: 580
-        height: 400
+        width: 640
+        height: 440
         x: Math.max(12, Math.min(root.width - width - 12, baseCenterX + root.dragOffsetX))
         y: Math.max(12, Math.min(root.height - height - 12, baseCenterY + root.dragOffsetY))
 
         radius: Theme.radiusLg
         color: Theme.baseTranslucent
-        border.width: Theme.borderWidth
-        border.color: root.windowPinned ? Theme.accentActive : Theme.borderColor
+        border.width: 0
         clip: true
 
         opacity: root.isOpen ? 1.0 : 0.0
@@ -1367,15 +1535,32 @@ PanelWindow {
             Anim { kind: "spatialFast" }
         }
 
-        Behavior on border.color {
-            CAnim { kind: "effects" }
-        }
-
         transform: Translate {
             y: root.isOpen ? 0 : 12
 
             Behavior on y {
                 Anim { kind: "spatialFast" }
+            }
+        }
+
+        // Subtle borderless top pin indicator pill
+        Rectangle {
+            anchors.top: parent.top
+            anchors.topMargin: 3
+            anchors.horizontalCenter: parent.horizontalCenter
+            width: root.windowPinned ? 56 : 0
+            height: 3
+            radius: Theme.radiusPill
+            color: Theme.accentActive
+            opacity: root.windowPinned ? 0.92 : 0.0
+            z: 5
+
+            Behavior on width {
+                Anim { kind: "spatialFast" }
+            }
+
+            Behavior on opacity {
+                Anim { kind: "effects" }
             }
         }
 
@@ -1492,85 +1677,16 @@ PanelWindow {
                     anchors.fill: parent
                     spacing: 6
 
-                    // Compact Drag Grip (drag to move, double-click to center)
-                    Item {
-                        implicitWidth: 16
-                        Layout.fillHeight: true
-
-                        Text {
-                            anchors.centerIn: parent
-                            text: "󰇜"
-                            font.family: Theme.fontFamily
-                            font.pixelSize: Theme.fontSizeMd
-                            color: gripDragArea.containsMouse || gripDragArea.dragging ? Theme.accent : Theme.overlay0
-
-                            Behavior on color {
-                                ColorAnimation { duration: 150 }
-                            }
-                        }
-
-                        MouseArea {
-                            id: gripDragArea
-                            anchors.fill: parent
-                            hoverEnabled: true
-                            acceptedButtons: Qt.LeftButton
-                            cursorShape: dragging ? Qt.ClosedHandCursor : Qt.OpenHandCursor
-
-                            property bool dragging: false
-                            property real startGlobalX: 0
-                            property real startGlobalY: 0
-                            property real startOffsetX: 0
-                            property real startOffsetY: 0
-
-                            onPressed: function(mouse) {
-                                if (root.contextMenuOpen)
-                                    root.closeContextMenu();
-                                const globalPt = gripDragArea.mapToItem(root.contentItem, mouse.x, mouse.y);
-                                dragging = true;
-                                startGlobalX = globalPt.x;
-                                startGlobalY = globalPt.y;
-                                startOffsetX = root.dragOffsetX;
-                                startOffsetY = root.dragOffsetY;
-                            }
-
-                            onPositionChanged: function(mouse) {
-                                if (!dragging)
-                                    return;
-                                const globalPt = gripDragArea.mapToItem(root.contentItem, mouse.x, mouse.y);
-                                root.clampDragOffsets(
-                                    startOffsetX + (globalPt.x - startGlobalX),
-                                    startOffsetY + (globalPt.y - startGlobalY)
-                                );
-                            }
-
-                            onReleased: {
-                                dragging = false;
-                                searchInput.forceActiveFocus();
-                            }
-
-                            onCanceled: {
-                                dragging = false;
-                            }
-
-                            onDoubleClicked: {
-                                dragging = false;
-                                root.resetDragPosition();
-                                searchInput.forceActiveFocus();
-                            }
-                        }
-                    }
-
-                    // Compact Search Input Pill
+                    // Compact Recessed Search Input Well
                     Rectangle {
                         Layout.fillWidth: true
                         Layout.fillHeight: true
                         radius: Theme.radiusMd
-                        color: Theme.surface0
-                        border.width: Theme.borderWidth
-                        border.color: searchInput.activeFocus ? Theme.accent : Theme.surface1
+                        color: Qt.rgba(Theme.crust.r, Theme.crust.g, Theme.crust.b, searchInput.activeFocus ? 0.56 : 0.42)
+                        border.width: 0
 
-                        Behavior on border.color {
-                            ColorAnimation { duration: 180 }
+                        Behavior on color {
+                            CAnim { kind: "effectsFast" }
                         }
 
                         RowLayout {
@@ -1586,7 +1702,7 @@ PanelWindow {
                                 color: searchInput.activeFocus ? Theme.accent : Theme.subtext0
 
                                 Behavior on color {
-                                    ColorAnimation { duration: 180 }
+                                    CAnim { kind: "effectsFast" }
                                 }
                             }
 
@@ -1643,7 +1759,14 @@ PanelWindow {
                                 implicitWidth: 22
                                 implicitHeight: 22
                                 radius: Theme.radiusPill
-                                color: clearMouse.containsMouse ? Theme.surface1 : "transparent"
+                                border.width: 0
+                                color: clearMouse.containsMouse
+                                       ? Qt.rgba(Theme.surface2.r, Theme.surface2.g, Theme.surface2.b, 0.72)
+                                       : "transparent"
+
+                                Behavior on color {
+                                    CAnim { kind: "effectsFast" }
+                                }
 
                                 Text {
                                     anchors.centerIn: parent
@@ -1673,9 +1796,8 @@ PanelWindow {
                         implicitWidth: 62
                         Layout.fillHeight: true
                         radius: Theme.radiusPill
-                        color: Theme.surface0
-                        border.width: Theme.borderWidth
-                        border.color: Theme.surface1
+                        color: Qt.rgba(Theme.crust.r, Theme.crust.g, Theme.crust.b, 0.42)
+                        border.width: 0
 
                         Rectangle {
                             id: viewIndicator
@@ -1707,7 +1829,7 @@ PanelWindow {
                                     color: root.viewMode === "list" ? Theme.accentForeground : Theme.subtext0
 
                                     Behavior on color {
-                                        ColorAnimation { duration: 180 }
+                                        CAnim { kind: "effectsFast" }
                                     }
                                 }
 
@@ -1730,7 +1852,7 @@ PanelWindow {
                                     color: root.viewMode === "grid" ? Theme.accentForeground : Theme.subtext0
 
                                     Behavior on color {
-                                        ColorAnimation { duration: 180 }
+                                        CAnim { kind: "effectsFast" }
                                     }
                                 }
 
@@ -1749,9 +1871,8 @@ PanelWindow {
                         implicitWidth: 204
                         Layout.fillHeight: true
                         radius: Theme.radiusPill
-                        color: Theme.surface0
-                        border.width: Theme.borderWidth
-                        border.color: Theme.surface1
+                        color: Qt.rgba(Theme.crust.r, Theme.crust.g, Theme.crust.b, 0.42)
+                        border.width: 0
 
                         Rectangle {
                             id: tabIndicator
@@ -1788,7 +1909,7 @@ PanelWindow {
                                         color: root.activeMode === "apps" ? Theme.accentForeground : Theme.subtext0
 
                                         Behavior on color {
-                                            ColorAnimation { duration: 180 }
+                                            CAnim { kind: "effectsFast" }
                                         }
                                     }
 
@@ -1799,8 +1920,8 @@ PanelWindow {
                                         implicitWidth: appsCountText.implicitWidth + 6
                                         radius: Theme.radiusPill
                                         color: root.activeMode === "apps"
-                                               ? Qt.rgba(17 / 255, 17 / 255, 27 / 255, 0.22)
-                                               : Theme.surface1
+                                               ? Qt.rgba(Theme.accentForeground.r, Theme.accentForeground.g, Theme.accentForeground.b, 0.20)
+                                               : Qt.rgba(Theme.surface2.r, Theme.surface2.g, Theme.surface2.b, 0.50)
 
                                         Text {
                                             id: appsCountText
@@ -1838,7 +1959,7 @@ PanelWindow {
                                         color: root.activeMode === "clipboard" ? Theme.accentForeground : Theme.subtext0
 
                                         Behavior on color {
-                                            ColorAnimation { duration: 180 }
+                                            CAnim { kind: "effectsFast" }
                                         }
                                     }
 
@@ -1849,8 +1970,8 @@ PanelWindow {
                                         implicitWidth: clipCountText.implicitWidth + 6
                                         radius: Theme.radiusPill
                                         color: root.activeMode === "clipboard"
-                                               ? Qt.rgba(17 / 255, 17 / 255, 27 / 255, 0.22)
-                                               : Theme.surface1
+                                               ? Qt.rgba(Theme.accentForeground.r, Theme.accentForeground.g, Theme.accentForeground.b, 0.20)
+                                               : Qt.rgba(Theme.surface2.r, Theme.surface2.g, Theme.surface2.b, 0.50)
 
                                         Text {
                                             id: clipCountText
@@ -1881,25 +2002,20 @@ PanelWindow {
                         implicitWidth: 34
                         Layout.fillHeight: true
                         radius: Theme.radiusPill
+                        border.width: 0
                         scale: pinBtnMouse.pressed ? Theme.pressScale : 1.0
                         color: root.windowPinned
                                ? Theme.accentActive
-                               : (pinBtnMouse.containsMouse ? Theme.surfaceHover : Theme.surface0)
-                        border.width: Theme.borderWidth
-                        border.color: root.windowPinned
-                                      ? Theme.accentActive
-                                      : (pinBtnMouse.containsMouse ? Theme.accent : Theme.surface1)
+                               : (pinBtnMouse.containsMouse
+                                  ? Qt.rgba(Theme.surface2.r, Theme.surface2.g, Theme.surface2.b, 0.72)
+                                  : Qt.rgba(Theme.surface2.r, Theme.surface2.g, Theme.surface2.b, 0.50))
 
                         Behavior on scale {
                             Anim { kind: "spatialFast" }
                         }
 
                         Behavior on color {
-                            CAnim { kind: "effects" }
-                        }
-
-                        Behavior on border.color {
-                            CAnim { kind: "effects" }
+                            CAnim { kind: "effectsFast" }
                         }
 
                         Text {
@@ -1907,7 +2023,7 @@ PanelWindow {
                             text: root.windowPinned ? "󰐃" : "󰐄"
                             font.family: Theme.fontFamily
                             font.pixelSize: Theme.iconSizeSm
-                            color: root.windowPinned ? Theme.accentForeground : (pinBtnMouse.containsMouse ? Theme.accent : Theme.subtext0)
+                            color: root.windowPinned ? Theme.accentForeground : (pinBtnMouse.containsMouse ? Theme.text : Theme.subtext0)
                         }
 
                         MouseArea {
@@ -1921,11 +2037,11 @@ PanelWindow {
                 }
             }
 
-            // Header Divider
+            // Header Hairline Divider
             Rectangle {
                 Layout.fillWidth: true
                 implicitHeight: 1
-                color: Theme.surface0
+                color: Qt.rgba(Theme.text.r, Theme.text.g, Theme.text.b, 0.055)
             }
 
             // -----------------------------------------------------------------
@@ -1937,11 +2053,14 @@ PanelWindow {
                 visible: root.calcMatch !== null
                 implicitHeight: visible ? 40 : 0
                 radius: Theme.radiusMd
+                border.width: 0
                 color: calcMouse.containsMouse
-                       ? Qt.rgba(40 / 255, 140 / 255, 255 / 255, 0.24)
-                       : Qt.rgba(40 / 255, 140 / 255, 255 / 255, 0.15)
-                border.width: Theme.borderWidth
-                border.color: Theme.accentActive
+                       ? Qt.rgba(Theme.accentActive.r, Theme.accentActive.g, Theme.accentActive.b, 0.24)
+                       : Qt.rgba(Theme.accentActive.r, Theme.accentActive.g, Theme.accentActive.b, 0.16)
+
+                Behavior on color {
+                    CAnim { kind: "effectsFast" }
+                }
 
                 RowLayout {
                     anchors.fill: parent
@@ -2011,6 +2130,68 @@ PanelWindow {
             }
 
             // -----------------------------------------------------------------
+            // Hidden Apps Sub-header (Conditional, only when typing :hidden)
+            // -----------------------------------------------------------------
+            Item {
+                Layout.fillWidth: true
+                visible: root.showingHiddenApps
+                implicitHeight: visible ? 24 : 0
+
+                RowLayout {
+                    anchors.fill: parent
+                    anchors.leftMargin: 2
+                    anchors.rightMargin: 2
+                    spacing: Theme.spaceSm
+
+                    Text {
+                        text: root.hiddenAppCount > 0
+                              ? ("Hidden apps (" + root.hiddenAppCount + ") — right-click or click Unhide")
+                              : "No hidden apps"
+                        font.family: Theme.fontFamilySans
+                        font.pixelSize: Theme.fontSizeXs
+                        color: Theme.subtext0
+                    }
+
+                    Item {
+                        Layout.fillWidth: true
+                    }
+
+                    Rectangle {
+                        visible: root.hiddenAppCount > 0
+                        implicitHeight: 22
+                        implicitWidth: unhideAllLabel.implicitWidth + Theme.spaceSm * 2
+                        radius: Theme.radiusPill
+                        border.width: 0
+                        color: unhideAllMouse.containsMouse
+                               ? Qt.rgba(Theme.surface2.r, Theme.surface2.g, Theme.surface2.b, 0.72)
+                               : Qt.rgba(Theme.surface2.r, Theme.surface2.g, Theme.surface2.b, 0.50)
+
+                        Behavior on color {
+                            CAnim { kind: "effectsFast" }
+                        }
+
+                        Text {
+                            id: unhideAllLabel
+                            anchors.centerIn: parent
+                            text: "󰈈 Unhide All"
+                            font.family: Theme.fontFamily
+                            font.pixelSize: Theme.fontSizeXs
+                            font.weight: Font.DemiBold
+                            color: unhideAllMouse.containsMouse ? Theme.text : Theme.subtext1
+                        }
+
+                        MouseArea {
+                            id: unhideAllMouse
+                            anchors.fill: parent
+                            hoverEnabled: true
+                            cursorShape: Qt.PointingHandCursor
+                            onClicked: root.unhideAllApps()
+                        }
+                    }
+                }
+            }
+
+            // -----------------------------------------------------------------
             // Clipboard Sub-header (Count + Clear All Button)
             // -----------------------------------------------------------------
             Item {
@@ -2048,14 +2229,13 @@ PanelWindow {
                         implicitHeight: 22
                         implicitWidth: wipeLabel.implicitWidth + Theme.spaceSm * 2
                         radius: Theme.radiusPill
+                        border.width: 0
                         color: wipeMouse.containsMouse
-                               ? Qt.rgba(243 / 255, 139 / 255, 168 / 255, 0.22)
-                               : Theme.surface0
-                        border.width: Theme.borderWidth
-                        border.color: wipeMouse.containsMouse ? Theme.red : Theme.surface1
+                               ? Qt.rgba(Theme.red.r, Theme.red.g, Theme.red.b, 0.22)
+                               : Qt.rgba(Theme.surface2.r, Theme.surface2.g, Theme.surface2.b, 0.50)
 
                         Behavior on color {
-                            ColorAnimation { duration: 160 }
+                            CAnim { kind: "effectsFast" }
                         }
 
                         Text {
@@ -2104,9 +2284,8 @@ PanelWindow {
                         y: resultsList.currentItem ? resultsList.currentItem.y : 0
                         visible: resultsList.count > 0 && resultsList.currentItem !== null
                         radius: Theme.radiusMd
-                        color: Qt.rgba(40 / 255, 140 / 255, 255 / 255, 0.14)
-                        border.width: Theme.borderWidth
-                        border.color: Qt.rgba(137 / 255, 180 / 255, 250 / 255, 0.55)
+                        color: Qt.rgba(Theme.accent.r, Theme.accent.g, Theme.accent.b, 0.16)
+                        border.width: 0
 
                         Behavior on y {
                             Anim { kind: "spatialFast" }
@@ -2146,12 +2325,13 @@ PanelWindow {
                         Rectangle {
                             anchors.fill: parent
                             radius: Theme.radiusMd
+                            border.width: 0
                             color: (!rowDelegate.isSelected && rowMouse.containsMouse)
-                                   ? Qt.rgba(49 / 255, 50 / 255, 68 / 255, 0.55)
+                                   ? Qt.rgba(Theme.surface1.r, Theme.surface1.g, Theme.surface1.b, 0.42)
                                    : "transparent"
 
                             Behavior on color {
-                                ColorAnimation { duration: 140 }
+                                CAnim { kind: "effectsFast" }
                             }
                         }
 
@@ -2255,15 +2435,52 @@ PanelWindow {
                             }
 
                             Rectangle {
+                                visible: rowDelegate.isApps && rowDelegate.modelData.hidden
+                                implicitHeight: 20
+                                implicitWidth: rowUnhideLabel.implicitWidth + Theme.spaceSm * 2
+                                radius: Theme.radiusPill
+                                border.width: 0
+                                color: rowUnhideMouse.containsMouse
+                                       ? Qt.rgba(Theme.surface2.r, Theme.surface2.g, Theme.surface2.b, 0.72)
+                                       : Qt.rgba(Theme.surface2.r, Theme.surface2.g, Theme.surface2.b, 0.50)
+
+                                Behavior on color {
+                                    CAnim { kind: "effectsFast" }
+                                }
+
+                                Text {
+                                    id: rowUnhideLabel
+                                    anchors.centerIn: parent
+                                    text: "Unhide"
+                                    font.family: Theme.fontFamilySans
+                                    font.pixelSize: Theme.fontSizeXs
+                                    font.weight: Font.DemiBold
+                                    color: rowUnhideMouse.containsMouse ? Theme.text : Theme.subtext1
+                                }
+
+                                MouseArea {
+                                    id: rowUnhideMouse
+                                    anchors.fill: parent
+                                    hoverEnabled: true
+                                    cursorShape: Qt.PointingHandCursor
+                                    onClicked: function(mouse) {
+                                        mouse.accepted = true;
+                                        root.closeContextMenu();
+                                        if (rowDelegate.isApps)
+                                            root.unhideApp(rowDelegate.modelData);
+                                    }
+                                }
+                            }
+
+                            Rectangle {
                                 visible: rowDelegate.isApps && rowDelegate.modelData.category.length > 0
                                 implicitHeight: 20
                                 implicitWidth: catLabel.implicitWidth + Theme.spaceSm * 2
                                 radius: Theme.radiusPill
+                                border.width: 0
                                 color: rowDelegate.isSelected
-                                       ? Qt.rgba(137 / 255, 180 / 255, 250 / 255, 0.18)
-                                       : Theme.surface0
-                                border.width: 1
-                                border.color: rowDelegate.isSelected ? Theme.accent : Theme.surface1
+                                       ? Qt.rgba(Theme.accent.r, Theme.accent.g, Theme.accent.b, 0.20)
+                                       : Qt.rgba(Theme.surface2.r, Theme.surface2.g, Theme.surface2.b, 0.36)
 
                                 Text {
                                     id: catLabel
@@ -2290,16 +2507,17 @@ PanelWindow {
                                 implicitWidth: 58
                                 implicitHeight: 34
                                 radius: Theme.radiusSm
-                                color: Theme.surface0
-                                border.width: 1
-                                border.color: !rowDelegate.isApps
-                                              ? Qt.rgba(
-                                                    root.badgeColorFor(rowDelegate.modelData.kind).r,
-                                                    root.badgeColorFor(rowDelegate.modelData.kind).g,
-                                                    root.badgeColorFor(rowDelegate.modelData.kind).b,
-                                                    0.45
-                                                )
-                                              : Theme.surface1
+                                border.width: 0
+                                color: rowThumb.visible
+                                       ? Theme.crust
+                                       : (!rowDelegate.isApps
+                                          ? Qt.rgba(
+                                                root.badgeColorFor(rowDelegate.modelData.kind).r,
+                                                root.badgeColorFor(rowDelegate.modelData.kind).g,
+                                                root.badgeColorFor(rowDelegate.modelData.kind).b,
+                                                0.14
+                                            )
+                                          : Qt.rgba(Theme.surface2.r, Theme.surface2.g, Theme.surface2.b, 0.36))
 
                                 readonly property string thumbSource: (!rowDelegate.isApps && rowDelegate.modelData.isImage)
                                                                       ? root.previewSourceFor(rowDelegate.modelData.id)
@@ -2366,9 +2584,14 @@ PanelWindow {
                                 implicitWidth: 26
                                 implicitHeight: 26
                                 radius: Theme.radiusSm
+                                border.width: 0
                                 color: delMouse.containsMouse
-                                       ? Qt.rgba(243 / 255, 139 / 255, 168 / 255, 0.22)
+                                       ? Qt.rgba(Theme.red.r, Theme.red.g, Theme.red.b, 0.22)
                                        : "transparent"
+
+                                Behavior on color {
+                                    CAnim { kind: "effectsFast" }
+                                }
 
                                 Text {
                                     anchors.centerIn: parent
@@ -2417,12 +2640,9 @@ PanelWindow {
                         height: Math.max(0, resultsGrid.cellHeight - 8)
                         visible: resultsGrid.count > 0 && resultsGrid.currentItem !== null
                         radius: Theme.radiusMd
-                        color: (root.activeMode === "clipboard" && root.selectedClipboardItem && root.selectedClipboardItem.isImage)
-                               ? "transparent"
-                               : Qt.rgba(49 / 255, 50 / 255, 68 / 255, 0.92)
-                        border.width: Theme.borderWidth
-                        border.color: Theme.accent
-                        z: 2
+                        color: Qt.rgba(Theme.accent.r, Theme.accent.g, Theme.accent.b, 0.20)
+                        border.width: 0
+                        z: -1
 
                         Behavior on x {
                             Anim { kind: "spatialFast" }
@@ -2465,22 +2685,17 @@ PanelWindow {
                             anchors.fill: parent
                             anchors.margins: 4
                             radius: Theme.radiusMd
+                            border.width: 0
                             color: (!gridDelegate.isApps && gridDelegate.modelData.isImage)
                                    ? "transparent"
                                    : (gridDelegate.isSelected
                                       ? "transparent"
-                                      : (gridMouse.containsMouse ? Theme.surface0 : Theme.mantle))
-                            border.width: (!gridDelegate.isApps && gridDelegate.modelData.isImage) ? 0 : Theme.borderWidth
-                            border.color: gridDelegate.isSelected
-                                          ? "transparent"
-                                          : (gridMouse.containsMouse ? Theme.accent : Theme.surface0)
+                                      : (gridMouse.containsMouse
+                                         ? Qt.rgba(Theme.surface1.r, Theme.surface1.g, Theme.surface1.b, 0.45)
+                                         : Qt.rgba(Theme.surface0.r, Theme.surface0.g, Theme.surface0.b, 0.52)))
 
                             Behavior on color {
-                                ColorAnimation { duration: 150 }
-                            }
-
-                            Behavior on border.color {
-                                ColorAnimation { duration: 150 }
+                                CAnim { kind: "effectsFast" }
                             }
                         }
 
@@ -2585,11 +2800,8 @@ PanelWindow {
                             visible: !gridDelegate.isApps && gridDelegate.modelData.isImage
                             anchors.fill: gridCard
                             radius: Theme.radiusMd
-                            color: Theme.accentForeground
-                            border.width: Theme.borderWidth
-                            border.color: gridDelegate.isSelected
-                                          ? Theme.accent
-                                          : (gridMouse.containsMouse ? Theme.accent : Theme.surface1)
+                            color: Theme.crust
+                            border.width: 0
 
                             readonly property string thumbSource: (!gridDelegate.isApps && gridDelegate.modelData.isImage)
                                                                   ? root.previewSourceFor(gridDelegate.modelData.id)
@@ -2598,7 +2810,7 @@ PanelWindow {
                             Image {
                                 id: gridFullBleedThumb
                                 anchors.fill: parent
-                                anchors.margins: 1
+                                anchors.margins: 0
                                 visible: fullBleedImageCard.thumbSource !== "" && status === Image.Ready
                                 source: fullBleedImageCard.thumbSource
                                 fillMode: Image.PreserveAspectCrop
@@ -2615,6 +2827,13 @@ PanelWindow {
                                 color: Theme.mauve
                             }
 
+                            // Subtle borderless tonal selection wash
+                            Rectangle {
+                                anchors.fill: parent
+                                visible: gridDelegate.isSelected
+                                color: Qt.rgba(Theme.accent.r, Theme.accent.g, Theme.accent.b, 0.14)
+                            }
+
                             // Top gradient scrim for floating badges
                             Rectangle {
                                 anchors.top: parent.top
@@ -2622,7 +2841,7 @@ PanelWindow {
                                 anchors.right: parent.right
                                 height: 38
                                 gradient: Gradient {
-                                    GradientStop { position: 0.0; color: Qt.rgba(17 / 255, 17 / 255, 27 / 255, 0.85) }
+                                    GradientStop { position: 0.0; color: Qt.rgba(Theme.crust.r, Theme.crust.g, Theme.crust.b, 0.85) }
                                     GradientStop { position: 1.0; color: "transparent" }
                                 }
                             }
@@ -2636,7 +2855,7 @@ PanelWindow {
                                 visible: !gridDelegate.isApps && gridDelegate.modelData.imageCompactMeta.length > 0
                                 gradient: Gradient {
                                     GradientStop { position: 0.0; color: "transparent" }
-                                    GradientStop { position: 1.0; color: Qt.rgba(17 / 255, 17 / 255, 27 / 255, 0.82) }
+                                    GradientStop { position: 1.0; color: Qt.rgba(Theme.crust.r, Theme.crust.g, Theme.crust.b, 0.82) }
                                 }
                             }
 
@@ -2648,9 +2867,10 @@ PanelWindow {
                                 implicitHeight: 20
                                 implicitWidth: imgBadgeRow.implicitWidth + 10
                                 radius: Theme.radiusPill
-                                color: Qt.rgba(24 / 255, 24 / 255, 37 / 255, 0.82)
-                                border.width: 1
-                                border.color: Qt.rgba(203 / 255, 166 / 255, 247 / 255, 0.55)
+                                border.width: 0
+                                color: gridDelegate.isSelected
+                                       ? Theme.accentActive
+                                       : Qt.rgba(Theme.mantle.r, Theme.mantle.g, Theme.mantle.b, 0.84)
 
                                 Row {
                                     id: imgBadgeRow
@@ -2662,7 +2882,7 @@ PanelWindow {
                                         text: "󰋩"
                                         font.family: Theme.fontFamily
                                         font.pixelSize: Theme.fontSizeXs
-                                        color: Theme.mauve
+                                        color: gridDelegate.isSelected ? Theme.accentForeground : Theme.mauve
                                     }
 
                                     Text {
@@ -2671,7 +2891,7 @@ PanelWindow {
                                         font.family: Theme.fontFamily
                                         font.pixelSize: 9
                                         font.weight: Font.Bold
-                                        color: Theme.mauve
+                                        color: gridDelegate.isSelected ? Theme.accentForeground : Theme.mauve
                                     }
 
                                     Text {
@@ -2680,7 +2900,7 @@ PanelWindow {
                                         text: "󰐃"
                                         font.family: Theme.fontFamily
                                         font.pixelSize: Theme.fontSizeXs
-                                        color: Theme.accent
+                                        color: gridDelegate.isSelected ? Theme.accentForeground : Theme.accent
                                     }
                                 }
                             }
@@ -2694,11 +2914,10 @@ PanelWindow {
                                 implicitWidth: 22
                                 implicitHeight: 22
                                 radius: Theme.radiusPill
+                                border.width: 0
                                 color: imgGridDelMouse.containsMouse
-                                       ? Qt.rgba(243 / 255, 139 / 255, 168 / 255, 0.9)
-                                       : Qt.rgba(24 / 255, 24 / 255, 37 / 255, 0.82)
-                                border.width: 1
-                                border.color: imgGridDelMouse.containsMouse ? Theme.red : Theme.surface1
+                                       ? Theme.red
+                                       : Qt.rgba(Theme.mantle.r, Theme.mantle.g, Theme.mantle.b, 0.84)
 
                                 Text {
                                     anchors.centerIn: parent
@@ -2731,7 +2950,8 @@ PanelWindow {
                                 implicitHeight: 18
                                 implicitWidth: imgMetaText.implicitWidth + 10
                                 radius: Theme.radiusPill
-                                color: Qt.rgba(24 / 255, 24 / 255, 37 / 255, 0.82)
+                                border.width: 0
+                                color: Qt.rgba(Theme.mantle.r, Theme.mantle.g, Theme.mantle.b, 0.84)
 
                                 Text {
                                     id: imgMetaText
@@ -2759,16 +2979,15 @@ PanelWindow {
                                     implicitHeight: 18
                                     implicitWidth: gridBadgeRow.implicitWidth + 10
                                     radius: Theme.radiusPill
-                                    color: Theme.surface0
-                                    border.width: 1
-                                    border.color: !gridDelegate.isApps
-                                                  ? Qt.rgba(
-                                                        root.badgeColorFor(gridDelegate.modelData.kind).r,
-                                                        root.badgeColorFor(gridDelegate.modelData.kind).g,
-                                                        root.badgeColorFor(gridDelegate.modelData.kind).b,
-                                                        0.5
-                                                    )
-                                                  : Theme.surface1
+                                    border.width: 0
+                                    color: !gridDelegate.isApps
+                                           ? Qt.rgba(
+                                                 root.badgeColorFor(gridDelegate.modelData.kind).r,
+                                                 root.badgeColorFor(gridDelegate.modelData.kind).g,
+                                                 root.badgeColorFor(gridDelegate.modelData.kind).b,
+                                                 0.15
+                                             )
+                                           : Qt.rgba(Theme.surface2.r, Theme.surface2.g, Theme.surface2.b, 0.40)
 
                                     Row {
                                         id: gridBadgeRow
@@ -2811,9 +3030,14 @@ PanelWindow {
                                     implicitWidth: 20
                                     implicitHeight: 20
                                     radius: Theme.radiusSm
+                                    border.width: 0
                                     color: gridDelMouse.containsMouse
-                                           ? Qt.rgba(243 / 255, 139 / 255, 168 / 255, 0.22)
+                                           ? Qt.rgba(Theme.red.r, Theme.red.g, Theme.red.b, 0.22)
                                            : "transparent"
+
+                                    Behavior on color {
+                                        CAnim { kind: "effectsFast" }
+                                    }
 
                                     Text {
                                         anchors.centerIn: parent
@@ -2873,7 +3097,9 @@ PanelWindow {
                     Text {
                         Layout.alignment: Qt.AlignHCenter
                         text: root.activeMode === "apps"
-                              ? (root.calcMatch ? "Press Enter to copy calculation result" : "No matching applications")
+                              ? (root.showingHiddenApps
+                                 ? "No hidden applications"
+                                 : (root.calcMatch ? "Press Enter to copy calculation result" : "No matching applications"))
                               : (root.clipboardEntries.length === 0 ? "No clipboard history" : "No matching items")
                         font.family: Theme.fontFamilySans
                         font.pixelSize: Theme.fontSizeSm
@@ -2891,9 +3117,8 @@ PanelWindow {
                 visible: root.viewMode === "list" && root.selectedClipboardItem !== null && root.selectedClipboardItem.isImage
                 implicitHeight: visible ? 76 : 0
                 radius: Theme.radiusMd
-                color: Theme.mantle
-                border.width: Theme.borderWidth
-                border.color: Theme.surface1
+                color: Qt.rgba(Theme.crust.r, Theme.crust.g, Theme.crust.b, 0.45)
+                border.width: 0
 
                 readonly property string previewUrl: root.selectedClipboardItem
                                                    ? root.previewSourceFor(root.selectedClipboardItem.id)
@@ -2908,9 +3133,8 @@ PanelWindow {
                         implicitWidth: 112
                         Layout.fillHeight: true
                         radius: Theme.radiusSm
-                        color: Theme.accentForeground
-                        border.width: 1
-                        border.color: Theme.surface0
+                        color: Theme.crust
+                        border.width: 0
 
                         Image {
                             id: largeThumb
@@ -2989,9 +3213,8 @@ PanelWindow {
             x: Math.max(8, Math.min(paletteCard.width - width - 8, root.contextMenuAnchorX))
             y: Math.max(8, Math.min(paletteCard.height - height - 8, root.contextMenuAnchorY))
             radius: 12
-            color: Theme.mantle
-            border.width: Theme.borderWidth
-            border.color: Theme.surface1
+            color: Qt.rgba(Theme.crust.r, Theme.crust.g, Theme.crust.b, 0.96)
+            border.width: 0
             clip: true
 
             transformOrigin: Item.TopLeft
