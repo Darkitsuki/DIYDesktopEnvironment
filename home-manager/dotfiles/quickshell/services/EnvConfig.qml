@@ -30,6 +30,8 @@ QtObject {
     property string hyprmodPath: ""
     property string ddcutilPath: ""
     property string hdrTogglePath: ""
+    property string fdPath: ""
+    property string findPath: ""
 
     // Boolean feature flags
     readonly property bool hasHotspot: hotspotPath.length > 0
@@ -37,6 +39,8 @@ QtObject {
     readonly property bool hasHyprmod: hyprmodPath.length > 0
     readonly property bool hasDdcutil: ddcutilPath.length > 0
     readonly property bool hasHdrToggle: hdrTogglePath.length > 0
+    readonly property bool hasFd: fdPath.length > 0
+    readonly property bool hasFind: findPath.length > 0
     property bool hasRcloneSync: false
     property bool probed: false
 
@@ -52,7 +56,7 @@ QtObject {
             "sh",
             "-c",
             "if [ -n \"$1\" ]; then PATH=\"$1:$PATH\"; fi; " +
-            "for cmd in diy-hotspot diy-fan-boost hyprmod ddcutil hypr-hdr-toggle; do " +
+            "for cmd in diy-hotspot diy-fan-boost hyprmod ddcutil hypr-hdr-toggle fd fdfind find; do " +
             "  p=$(command -v \"$cmd\" 2>/dev/null || true); " +
             "  printf '%s=%s\\n' \"$cmd\" \"$p\"; " +
             "done; " +
@@ -83,6 +87,12 @@ QtObject {
                         root.ddcutilPath = val;
                     else if (key === "hypr-hdr-toggle")
                         root.hdrTogglePath = val;
+                    else if (key === "fd")
+                        root.fdPath = val;
+                    else if (key === "fdfind" && root.fdPath.length === 0)
+                        root.fdPath = val;
+                    else if (key === "find")
+                        root.findPath = val;
                     else if (key === "rclone-sync")
                         root.hasRcloneSync = (val === "1");
                 }

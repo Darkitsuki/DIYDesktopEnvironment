@@ -38,6 +38,10 @@ PanelWindow {
             return "command";
         if (trimmedStart.startsWith("@"))
             return "window";
+        if (trimmedStart.startsWith("?"))
+            return "web";
+        if (/^f\s+/i.test(trimmedStart) || trimmedStart.startsWith("~/") || trimmedStart.startsWith("/"))
+            return "file";
         if (trimmedStart.toLowerCase().startsWith(":hidden"))
             return "hidden";
         return "apps";
@@ -45,11 +49,23 @@ PanelWindow {
     readonly property bool showingHiddenApps: root.appsSubMode === "hidden"
     readonly property bool inCommandMode: root.appsSubMode === "command"
     readonly property bool inWindowMode: root.appsSubMode === "window"
+    readonly property bool inWebMode: root.appsSubMode === "web"
+    readonly property bool inFileMode: root.appsSubMode === "file"
     property var appUsageMap: ({})
     property string pendingUsageSavePayload: ""
     property var openWindows: []
     property bool windowsLoading: false
     property bool windowsRefreshPending: false
+    property var fileResults: []
+    property bool fileSearchLoading: false
+    property string fileSearchError: ""
+    property string fileSearchStatusHint: ""
+    property int fileSearchSeq: 0
+    property int activeFileSearchSeq: 0
+    property bool fileSearchPendingRestart: false
+    property var pendingFileSearchCommand: []
+    property string pendingFileSearchBackend: ""
+    property string activeFileSearchBackend: ""
     property var clipboardEntries: []
     property bool clipboardLoading: false
     property var decodedPreviews: ({})
@@ -97,6 +113,25 @@ PanelWindow {
         root.selectedIndex = 0;
         if (root.appsSubMode === "window")
             root.refreshOpenWindows();
+        if (root.appsSubMode === "file" && root.isOpen) {
+            root.scheduleFileSearch();
+        } else {
+            fileSearchDebounceTimer.stop();
+            root.fileSearchPendingRestart = false;
+            if (fileSearchProc.running)
+                fileSearchProc.running = false;
+            root.fileSearchLoading = false;
+        }
+    }
+
+    onIsOpenChanged: {
+        if (!root.isOpen) {
+            fileSearchDebounceTimer.stop();
+            root.fileSearchPendingRestart = false;
+            if (fileSearchProc.running)
+                fileSearchProc.running = false;
+            root.fileSearchLoading = false;
+        }
     }
 
     onActiveItemsChanged: {
@@ -328,10 +363,10 @@ PanelWindow {
         return null;
     }
 
-    readonly property var calcMatch: (root.inCommandMode || root.inWindowMode || root.showingHiddenApps)
+    readonly property var calcMatch: (root.inCommandMode || root.inWindowMode || root.inWebMode || root.inFileMode || root.showingHiddenApps)
         ? null
         : root.evaluateExpression(searchInput.text)
-    readonly property bool calcTakesEnter: calcMatch !== null && (calcMatch.explicit || activeItems.length === 0)
+    readonly property bool calcTakesEnter: calcMatch !== null && (calcMatch.explicit || root.filteredApps.length === 0)
 
     // -------------------------------------------------------------------------
     // Deterministic Pure-JS Fuzzy Matcher
@@ -346,7 +381,7 @@ PanelWindow {
         return (ch >= "A" && ch <= "Z") && (prev >= "a" && prev <= "z");
     }
 
-    function fuzzyScore(rawQuery, rawText) {
+    function fuzzyScore(rawQuery, rawText, allowSubsequence) {
         if (!rawQuery || !rawText)
             return 0;
         const q = String(rawQuery).trim().toLowerCase();
@@ -377,17 +412,24 @@ PanelWindow {
         if (firstIdx !== -1)
             return 520 - Math.min(100, firstIdx * 2) - Math.min(40, t.length - q.length);
 
-        // Ordered subsequence match (e.g. "ag" -> "Antigravity", "me" -> "Microsoft Edge")
+        if (allowSubsequence === false)
+            return 0;
+
+        // Ordered subsequence match (e.g. "ag" -> "Antigravity")
         let qi = 0;
         let prevMatch = -1;
         let score = 180;
         let gaps = 0;
+        let boundaryHits = 0;
         for (let ti = 0; ti < t.length && qi < q.length; ti++) {
             if (t[ti] === q[qi]) {
-                if (ti === 0)
+                if (ti === 0) {
                     score += 30;
-                else if (isWordBoundary(orig, ti))
+                    boundaryHits++;
+                } else if (isWordBoundary(orig, ti)) {
                     score += 24;
+                    boundaryHits++;
+                }
                 if (prevMatch !== -1) {
                     if (ti === prevMatch + 1)
                         score += 18;
@@ -401,9 +443,16 @@ PanelWindow {
         if (qi !== q.length)
             return 0;
 
+        if (gaps > Math.max(6, q.length * 3))
+            return 0;
+        if (q.length >= 3 && boundaryHits === 0)
+            return 0;
+
         score -= Math.min(110, gaps * 2);
         score -= Math.min(40, t.length - q.length);
-        return Math.max(1, Math.min(350, score));
+        if (score <= 0)
+            return 0;
+        return Math.min(350, score);
     }
 
     function fuzzyMultiFieldScore(rawQuery, weightedFields) {
@@ -419,7 +468,7 @@ PanelWindow {
                 const f = weightedFields[i];
                 if (!f || !f.text)
                     continue;
-                const s = root.fuzzyScore(tok, f.text) * (f.weight || 1.0);
+                const s = root.fuzzyScore(tok, f.text, f.subseq !== false) * (f.weight || 1.0);
                 if (s > best)
                     best = s;
             }
@@ -1032,10 +1081,11 @@ PanelWindow {
         for (let i = 0; i < catalog.length; i++) {
             const cmd = catalog[i];
             const score = root.fuzzyMultiFieldScore(q, [
-                { text: cmd.name, weight: 1.0 },
-                { text: cmd.category, weight: 0.75 },
-                { text: cmd.keywords, weight: 0.72 },
-                { text: cmd.subtitle, weight: 0.62 }
+                { text: cmd.name, weight: 1.0, subseq: true },
+                { text: cmd.id, weight: 0.85, subseq: true },
+                { text: cmd.category, weight: 0.75, subseq: false },
+                { text: cmd.keywords, weight: 0.72, subseq: false },
+                { text: cmd.subtitle, weight: 0.62, subseq: false }
             ]);
             if (score > 0)
                 scored.push({ cmd: cmd, score: score });
@@ -1184,9 +1234,10 @@ PanelWindow {
         for (let i = 0; i < wins.length; i++) {
             const w = wins[i];
             const score = root.fuzzyMultiFieldScore(q, [
-                { text: w.name, weight: 1.0 },
-                { text: w.className, weight: 0.85 },
-                { text: w.category + " " + w.workspaceName, weight: 0.72 }
+                { text: w.name, weight: 1.0, subseq: true },
+                { text: w.className, weight: 0.85, subseq: true },
+                { text: w.category, weight: 0.72, subseq: false },
+                { text: w.workspaceName, weight: 0.72, subseq: false }
             ]);
             if (score > 0)
                 scored.push({ win: w, score: score });
@@ -1197,6 +1248,381 @@ PanelWindow {
             return a.win.focusHistoryID - b.win.focusHistoryID;
         });
         return scored.map(function(x) { return x.win; });
+    }
+
+    // -------------------------------------------------------------------------
+    // Web Search (?), Fallback Commands & On-Demand File Search (f , ~/, /)
+    // -------------------------------------------------------------------------
+    readonly property var webEngines: [
+        {
+            id: "web_google",
+            bang: "",
+            name: "Google Search",
+            glyph: "󰊭",
+            category: "Web",
+            urlPrefix: "https://www.google.com/search?q=",
+            hint: "? <query>"
+        },
+        {
+            id: "web_archwiki",
+            bang: "aw",
+            name: "Arch Wiki",
+            glyph: "",
+            category: "Arch",
+            urlPrefix: "https://wiki.archlinux.org/index.php?search=",
+            hint: "?aw <query>"
+        },
+        {
+            id: "web_github",
+            bang: "gh",
+            name: "GitHub",
+            glyph: "",
+            category: "Code",
+            urlPrefix: "https://github.com/search?q=",
+            hint: "?gh <query>"
+        },
+        {
+            id: "web_aur",
+            bang: "aur",
+            name: "AUR",
+            glyph: "󰏗",
+            category: "Arch",
+            urlPrefix: "https://aur.archlinux.org/packages?K=",
+            hint: "?aur <query>"
+        },
+        {
+            id: "web_archpkg",
+            bang: "pkg",
+            name: "Arch Packages",
+            glyph: "󰏖",
+            category: "Arch",
+            urlPrefix: "https://archlinux.org/packages/?q=",
+            hint: "?pkg <query>"
+        }
+    ]
+
+    readonly property var filteredWebActions: {
+        const raw = (searchInput.text || "").replace(/^\s+/, "");
+        const afterQ = raw.startsWith("?") ? raw.slice(1).replace(/^\s+/, "") : "";
+        let matchedBang = "";
+        let query = afterQ.trim();
+
+        const bangMatch = afterQ.match(/^(aw|gh|aur|pkg)(?:\s+(.*))?$/i);
+        if (bangMatch) {
+            matchedBang = bangMatch[1].toLowerCase();
+            query = (bangMatch[2] || "").trim();
+        }
+
+        const engines = root.webEngines;
+        const ordered = [];
+        for (let i = 0; i < engines.length; i++) {
+            if (engines[i].bang === matchedBang)
+                ordered.push(engines[i]);
+        }
+        for (let i = 0; i < engines.length; i++) {
+            if (engines[i].bang !== matchedBang)
+                ordered.push(engines[i]);
+        }
+
+        const encoded = query.length > 0 ? encodeURIComponent(query) : "";
+        const items = [];
+        for (let i = 0; i < ordered.length; i++) {
+            const eng = ordered[i];
+            const url = encoded.length > 0 ? (eng.urlPrefix + encoded) : "";
+            items.push({
+                itemKind: "web",
+                id: eng.id,
+                bang: eng.bang,
+                name: query.length > 0 ? ("Search " + eng.name + " for \"" + query + "\"") : eng.name,
+                subtitle: query.length > 0 ? url : ("Type " + eng.hint + " to search"),
+                category: eng.category,
+                iconName: "",
+                glyph: eng.glyph,
+                url: url,
+                prefillText: eng.bang.length > 0 ? ("?" + eng.bang + " ") : "? ",
+                pinned: false,
+                hidden: false
+            });
+        }
+        return items;
+    }
+
+    readonly property var fallbackItems: {
+        if (root.appsSubMode !== "apps")
+            return [];
+        const q = (searchInput.text || "").trim();
+        if (q.length === 0 || root.filteredApps.length > 0 || root.calcMatch !== null)
+            return [];
+        const encoded = encodeURIComponent(q);
+        const terminalBin = (Quickshell.env("TERMINAL") || "").trim() || "kitty";
+        return [
+            {
+                itemKind: "fallback",
+                id: "fb_web",
+                name: "Search Web for \"" + q + "\"",
+                subtitle: "Open Google Search in default browser",
+                category: "Web",
+                iconName: "",
+                glyph: "󰊭",
+                action: "open_url",
+                url: "https://www.google.com/search?q=" + encoded,
+                rawQuery: q,
+                pinned: false,
+                hidden: false
+            },
+            {
+                itemKind: "fallback",
+                id: "fb_archwiki",
+                name: "Search Arch Wiki for \"" + q + "\"",
+                subtitle: "Open Arch Wiki search in default browser",
+                category: "Arch",
+                iconName: "",
+                glyph: "",
+                action: "open_url",
+                url: "https://wiki.archlinux.org/index.php?search=" + encoded,
+                rawQuery: q,
+                pinned: false,
+                hidden: false
+            },
+            {
+                itemKind: "fallback",
+                id: "fb_terminal",
+                name: "Run \"" + q + "\" in Terminal",
+                subtitle: "Execute command in " + terminalBin,
+                category: "Terminal",
+                iconName: "",
+                glyph: "",
+                action: "run_terminal",
+                url: "",
+                rawQuery: q,
+                pinned: false,
+                hidden: false
+            }
+        ];
+    }
+
+    function parseFileSearchQuery(rawText) {
+        const trimmedStart = (rawText || "").replace(/^\s+/, "");
+        const home = EnvConfig.homeDir;
+        if (/^f\s+/i.test(trimmedStart)) {
+            const pattern = trimmedStart.replace(/^f\s+/i, "").trim();
+            if (home.length === 0)
+                return { invalid: true, error: "HOME directory unavailable", needsInput: false, searchRoot: "", pattern: "", maxDepth: 6 };
+            return {
+                invalid: false,
+                error: "",
+                needsInput: pattern.length === 0,
+                searchRoot: home,
+                pattern: pattern,
+                maxDepth: 6
+            };
+        }
+        if (trimmedStart.startsWith("~/") || trimmedStart.startsWith("/")) {
+            if (trimmedStart.startsWith("~/") && home.length === 0)
+                return { invalid: true, error: "HOME directory unavailable", needsInput: false, searchRoot: "", pattern: "", maxDepth: 6 };
+            const expanded = trimmedStart.startsWith("~/")
+                ? (home + trimmedStart.slice(1))
+                : trimmedStart;
+            if (expanded.endsWith("/")) {
+                const dirPath = expanded.length > 1 ? expanded.replace(/\/+$/, "") : "/";
+                return {
+                    invalid: false,
+                    error: "",
+                    needsInput: false,
+                    searchRoot: dirPath,
+                    pattern: "",
+                    maxDepth: 1
+                };
+            }
+            const lastSlash = expanded.lastIndexOf("/");
+            const dirPath = lastSlash <= 0 ? "/" : expanded.slice(0, lastSlash);
+            const pattern = expanded.slice(lastSlash + 1);
+            return {
+                invalid: false,
+                error: "",
+                needsInput: false,
+                searchRoot: dirPath,
+                pattern: pattern,
+                maxDepth: 6
+            };
+        }
+        return { invalid: true, error: "", needsInput: false, searchRoot: "", pattern: "", maxDepth: 6 };
+    }
+
+    function scheduleFileSearch() {
+        if (!root.isOpen || !root.inFileMode)
+            return;
+        fileSearchDebounceTimer.restart();
+    }
+
+    function runFileSearch() {
+        if (!root.isOpen || !root.inFileMode)
+            return;
+        const parsed = parseFileSearchQuery(searchInput.text);
+        root.fileSearchSeq += 1;
+        const seq = root.fileSearchSeq;
+
+        if (parsed.needsInput) {
+            root.fileResults = [];
+            root.fileSearchLoading = false;
+            root.fileSearchError = "";
+            root.fileSearchStatusHint = "Type a filename after f to search your home folder";
+            return;
+        }
+        if (parsed.invalid || !parsed.searchRoot) {
+            root.fileResults = [];
+            root.fileSearchLoading = false;
+            root.fileSearchError = parsed.error || "Invalid search path";
+            root.fileSearchStatusHint = "";
+            return;
+        }
+
+        let cmd = [];
+        let backend = "";
+        if (EnvConfig.hasFd) {
+            backend = "fd";
+            cmd = [
+                EnvConfig.fdPath,
+                "--color=never",
+                "--fixed-strings",
+                "--max-results", "30",
+                "--max-depth", String(parsed.maxDepth),
+                "--exclude", ".git",
+                "--exclude", "node_modules",
+                "--exclude", ".cache",
+                "--",
+                parsed.pattern,
+                parsed.searchRoot
+            ];
+        } else if (EnvConfig.hasFind) {
+            backend = "find";
+            if (parsed.pattern.length === 0) {
+                cmd = [
+                    "sh", "-c",
+                    "find \"$1\" -mindepth 1 -maxdepth 1 -printf '%y\\t%p\\n' 2>/dev/null | head -n 30",
+                    "_", parsed.searchRoot
+                ];
+            } else {
+                const escGlob = parsed.pattern.replace(/([\\*?\[\]])/g, "\\$1");
+                cmd = [
+                    "sh", "-c",
+                    "find \"$1\" -mindepth 1 -maxdepth \"$3\" \\( -name .git -o -name node_modules -o -name .cache \\) -prune -o -iname \"*$2*\" -printf '%y\\t%p\\n' 2>/dev/null | head -n 30",
+                    "_", parsed.searchRoot, escGlob, String(parsed.maxDepth)
+                ];
+            }
+        } else {
+            root.fileResults = [];
+            root.fileSearchLoading = false;
+            root.fileSearchError = "File search requires fd (or find) in PATH";
+            root.fileSearchStatusHint = "";
+            return;
+        }
+
+        root.fileSearchLoading = true;
+        root.fileSearchError = "";
+        root.fileSearchStatusHint = "";
+
+        if (fileSearchProc.running) {
+            root.pendingFileSearchCommand = cmd;
+            root.pendingFileSearchBackend = backend;
+            root.fileSearchPendingRestart = true;
+            fileSearchProc.running = false;
+            return;
+        }
+
+        root.activeFileSearchSeq = seq;
+        root.activeFileSearchBackend = backend;
+        fileSearchProc.command = cmd;
+        fileSearchProc.running = true;
+    }
+
+    function iconForFileExt(ext) {
+        const e = (ext || "").toUpperCase();
+        if (e === "QML" || e === "JS" || e === "TS" || e === "TSX" || e === "PY" || e === "RS" || e === "LUA" || e === "SH" || e === "NIX" || e === "JSON" || e === "TOML" || e === "YAML" || e === "YML" || e === "CSS" || e === "HTML" || e === "C" || e === "CPP" || e === "GO")
+            return "";
+        if (e === "MD" || e === "TXT" || e === "LOG" || e === "CONF" || e === "INI")
+            return "󰈙";
+        if (e === "PDF")
+            return "󰈦";
+        if (e === "PNG" || e === "JPG" || e === "JPEG" || e === "WEBP" || e === "SVG" || e === "GIF")
+            return "󰋩";
+        if (e === "MP4" || e === "MKV" || e === "WEBM" || e === "MP3" || e === "FLAC" || e === "OGG" || e === "WAV")
+            return "󰎁";
+        if (e === "ZIP" || e === "TAR" || e === "GZ" || e === "XZ" || e === "ZST" || e === "7Z")
+            return "󰗄";
+        return "󰈔";
+    }
+
+    function parseFileSearchOutput(rawText, backend) {
+        if (!rawText || rawText.trim().length === 0) {
+            root.fileResults = [];
+            return;
+        }
+        const home = EnvConfig.homeDir;
+        const lines = rawText.split("\n");
+        const items = [];
+        for (let i = 0; i < lines.length && items.length < 30; i++) {
+            const line = lines[i].replace(/\r$/, "");
+            if (line.length === 0)
+                continue;
+            let isDir = false;
+            let rawPath = line;
+            if (backend === "find") {
+                const tabIdx = line.indexOf("\t");
+                if (tabIdx <= 0)
+                    continue;
+                isDir = (line.slice(0, tabIdx) === "d");
+                rawPath = line.slice(tabIdx + 1);
+            } else {
+                if (rawPath.length > 1 && rawPath.endsWith("/"))
+                    isDir = true;
+            }
+            const fullPath = rawPath.length > 1 ? rawPath.replace(/\/+$/, "") : rawPath;
+            if (fullPath.length === 0)
+                continue;
+            const lastSlash = fullPath.lastIndexOf("/");
+            const baseName = lastSlash >= 0 ? (fullPath.slice(lastSlash + 1) || "/") : fullPath;
+            const parentDir = lastSlash > 0 ? fullPath.slice(0, lastSlash) : "/";
+            let displayPath = fullPath;
+            if (home.length > 0) {
+                if (fullPath === home)
+                    displayPath = "~";
+                else if (fullPath.startsWith(home + "/"))
+                    displayPath = "~" + fullPath.slice(home.length);
+            }
+            let badge = "Folder";
+            let glyph = "󰉋";
+            if (!isDir) {
+                const dotIdx = baseName.lastIndexOf(".");
+                const ext = (dotIdx > 0 && dotIdx < baseName.length - 1)
+                    ? baseName.slice(dotIdx + 1).toUpperCase().slice(0, 6)
+                    : "";
+                badge = ext.length > 0 ? ext : "File";
+                glyph = root.iconForFileExt(ext);
+            }
+            items.push({
+                itemKind: "file",
+                id: fullPath,
+                fullPath: fullPath,
+                parentDir: parentDir,
+                isDir: isDir,
+                name: baseName,
+                subtitle: displayPath,
+                category: badge,
+                iconName: "",
+                glyph: glyph,
+                pinned: false,
+                hidden: false
+            });
+        }
+        items.sort(function(a, b) {
+            if (a.isDir !== b.isDir)
+                return a.isDir ? -1 : 1;
+            if (a.fullPath.length !== b.fullPath.length)
+                return a.fullPath.length - b.fullPath.length;
+            return a.name.localeCompare(b.name);
+        });
+        root.fileResults = items;
     }
 
     // -------------------------------------------------------------------------
@@ -1224,7 +1650,7 @@ PanelWindow {
         const hidden = root.hiddenAppIds;
         const usageMap = root.appUsageMap;
         const nowSec = Math.floor(Date.now() / 1000);
-        const rawQ = (root.inCommandMode || root.inWindowMode) ? "" : searchInput.text.trim().toLowerCase();
+        const rawQ = (root.inCommandMode || root.inWindowMode || root.inWebMode || root.inFileMode) ? "" : searchInput.text.trim().toLowerCase();
         const hiddenView = rawQ.startsWith(":hidden");
         const q = hiddenView ? rawQ.slice(7).trim() : rawQ;
         const matches = [];
@@ -1246,11 +1672,11 @@ PanelWindow {
             let matchScore = 0;
             if (q.length > 0) {
                 matchScore = root.fuzzyMultiFieldScore(q, [
-                    { text: name, weight: 1.0 },
-                    { text: genericName, weight: 0.78 },
-                    { text: keywords, weight: 0.72 },
-                    { text: id, weight: 0.68 },
-                    { text: comment, weight: 0.58 }
+                    { text: name, weight: 1.0, subseq: true },
+                    { text: genericName, weight: 0.78, subseq: false },
+                    { text: keywords, weight: 0.72, subseq: false },
+                    { text: id, weight: 0.68, subseq: true },
+                    { text: comment, weight: 0.58, subseq: false }
                 ]);
                 if (matchScore <= 0)
                     continue;
@@ -1351,6 +1777,12 @@ PanelWindow {
             return root.filteredCommands;
         if (root.inWindowMode)
             return root.filteredWindows;
+        if (root.inWebMode)
+            return root.filteredWebActions;
+        if (root.inFileMode)
+            return root.fileResults;
+        if (root.filteredApps.length === 0 && root.fallbackItems.length > 0)
+            return root.fallbackItems;
         return root.filteredApps;
     }
     readonly property var selectedClipboardItem: {
@@ -1709,6 +2141,55 @@ PanelWindow {
     }
 
     Process {
+        id: fileSearchProc
+        stdout: StdioCollector {
+            onStreamFinished: {
+                if (root.activeFileSearchSeq !== root.fileSearchSeq || !root.isOpen || !root.inFileMode)
+                    return;
+                root.parseFileSearchOutput(text, root.activeFileSearchBackend);
+                root.fileSearchLoading = false;
+            }
+        }
+        onExited: function(exitCode) {
+            if (root.fileSearchPendingRestart) {
+                root.fileSearchPendingRestart = false;
+                fileSearchRestartTimer.restart();
+                return;
+            }
+            if (root.activeFileSearchSeq !== root.fileSearchSeq)
+                return;
+            root.fileSearchLoading = false;
+            if (exitCode !== 0 && root.fileResults.length === 0)
+                root.fileSearchError = "Folder not found or inaccessible";
+        }
+    }
+
+    Timer {
+        id: fileSearchDebounceTimer
+        interval: 120
+        repeat: false
+        onTriggered: root.runFileSearch()
+    }
+
+    Timer {
+        id: fileSearchRestartTimer
+        interval: 0
+        repeat: false
+        onTriggered: {
+            if (!root.isOpen || !root.inFileMode || fileSearchProc.running || root.pendingFileSearchCommand.length === 0)
+                return;
+            const cmd = root.pendingFileSearchCommand;
+            const backend = root.pendingFileSearchBackend;
+            root.pendingFileSearchCommand = [];
+            root.pendingFileSearchBackend = "";
+            root.activeFileSearchSeq = root.fileSearchSeq;
+            root.activeFileSearchBackend = backend;
+            fileSearchProc.command = cmd;
+            fileSearchProc.running = true;
+        }
+    }
+
+    Process {
         id: clipListProc
         command: ["cliphist", "list"]
         stdout: StdioCollector {
@@ -1790,6 +2271,75 @@ PanelWindow {
     readonly property var contextMenuActions: {
         if (!root.contextMenuItem)
             return [];
+        if (root.contextMenuKind === "web") {
+            const w = root.contextMenuItem;
+            if (w.url && w.url.length > 0) {
+                return [
+                    {
+                        id: "web_open",
+                        label: "Open in Browser",
+                        icon: "󰖟",
+                        destructive: false
+                    },
+                    {
+                        id: "web_copy_url",
+                        label: "Copy URL",
+                        icon: "󰆏",
+                        destructive: false
+                    }
+                ];
+            }
+            return [
+                {
+                    id: "web_prefill",
+                    label: "Use Search Engine",
+                    icon: "󰍉",
+                    destructive: false
+                }
+            ];
+        }
+        if (root.contextMenuKind === "fallback") {
+            return [
+                {
+                    id: "fb_run",
+                    label: "Run Action",
+                    icon: "󰐊",
+                    destructive: false
+                }
+            ];
+        }
+        if (root.contextMenuKind === "file") {
+            const f = root.contextMenuItem;
+            const actions = [
+                {
+                    id: "file_open",
+                    label: "Open",
+                    icon: "󰏌",
+                    destructive: false
+                },
+                {
+                    id: "file_open_parent",
+                    label: "Open Containing Folder",
+                    icon: "󰉋",
+                    destructive: false
+                },
+                {
+                    id: "file_copy_path",
+                    label: "Copy Path",
+                    icon: "󰆏",
+                    destructive: false
+                }
+            ];
+            if (f.isDir) {
+                actions.push({
+                    id: "file_open_terminal",
+                    label: "Open in Terminal",
+                    icon: "",
+                    destructive: false
+                });
+            }
+            return actions;
+        }
         if (root.contextMenuKind === "command") {
             return [
                 {
@@ -1947,7 +2497,25 @@ PanelWindow {
         if (!item)
             return;
 
-        if (actionId === "cmd_run") {
+        if (actionId === "web_open" || actionId === "web_prefill") {
+            activateWebItem(item);
+        } else if (actionId === "web_copy_url") {
+            copyTextToClipboard(item.url || "");
+            if (!root.windowPinned)
+                close();
+        } else if (actionId === "fb_run") {
+            activateFallbackItem(item);
+        } else if (actionId === "file_open") {
+            activateFileItem(item);
+        } else if (actionId === "file_open_parent") {
+            openFileParentDir(item);
+        } else if (actionId === "file_copy_path") {
+            copyTextToClipboard(item.fullPath || "");
+            if (!root.windowPinned)
+                close();
+        } else if (actionId === "file_open_terminal") {
+            openDirInTerminal(item);
+        } else if (actionId === "cmd_run") {
             activateCommandItem(item);
         } else if (actionId === "win_focus") {
             focusWindowItem(item);
@@ -2266,6 +2834,67 @@ PanelWindow {
         windowRefreshTimer.restart();
     }
 
+    function activateWebItem(item) {
+        if (!item)
+            return;
+        if (item.url && item.url.length > 0) {
+            Quickshell.execDetached(["xdg-open", item.url]);
+            if (!root.windowPinned)
+                close();
+        } else if (item.prefillText) {
+            searchInput.text = item.prefillText;
+            searchInput.cursorPosition = searchInput.text.length;
+            searchInput.forceActiveFocus();
+        }
+    }
+
+    function activateFallbackItem(item) {
+        if (!item)
+            return;
+        if (item.action === "open_url" && item.url) {
+            Quickshell.execDetached(["xdg-open", item.url]);
+        } else if (item.action === "run_terminal" && item.rawQuery) {
+            const terminalBin = (Quickshell.env("TERMINAL") || "").trim() || "kitty";
+            Quickshell.execDetached([
+                terminalBin, "-e",
+                "sh", "-c",
+                "sh -c \"$1\"; printf '\\n[Press Enter to close] '; read -r _",
+                "_", item.rawQuery
+            ]);
+        }
+        if (!root.windowPinned)
+            close();
+    }
+
+    function activateFileItem(item) {
+        if (!item || !item.fullPath)
+            return;
+        Quickshell.execDetached(["xdg-open", item.fullPath]);
+        if (!root.windowPinned)
+            close();
+    }
+
+    function openFileParentDir(item) {
+        if (!item || !item.parentDir)
+            return;
+        Quickshell.execDetached(["xdg-open", item.parentDir]);
+        if (!root.windowPinned)
+            close();
+    }
+
+    function openDirInTerminal(item) {
+        if (!item || !item.fullPath)
+            return;
+        const terminalBin = (Quickshell.env("TERMINAL") || "").trim() || "kitty";
+        Quickshell.execDetached([
+            "sh", "-c",
+            "cd \"$1\" && exec \"$2\"",
+            "_", item.fullPath, terminalBin
+        ]);
+        if (!root.windowPinned)
+            close();
+    }
+
     function activateAppsTabItem(item) {
         if (!item)
             return;
@@ -2273,6 +2902,12 @@ PanelWindow {
             activateCommandItem(item);
         else if (item.itemKind === "window")
             focusWindowItem(item);
+        else if (item.itemKind === "web")
+            activateWebItem(item);
+        else if (item.itemKind === "fallback")
+            activateFallbackItem(item);
+        else if (item.itemKind === "file")
+            activateFileItem(item);
         else
             activateAppItem(item);
     }
@@ -2669,10 +3304,14 @@ PanelWindow {
                                       ? ""
                                       : (root.inWindowMode
                                          ? "󰖯"
-                                         : (root.showingHiddenApps ? "󰈉" : ""))
+                                         : (root.inWebMode
+                                            ? "󰖟"
+                                            : (root.inFileMode
+                                               ? "󰉋"
+                                               : (root.showingHiddenApps ? "󰈉" : ""))))
                                 font.family: Theme.fontFamily
                                 font.pixelSize: Theme.iconSizeSm
-                                color: (searchInput.activeFocus || root.inCommandMode || root.inWindowMode || root.showingHiddenApps)
+                                color: (searchInput.activeFocus || root.inCommandMode || root.inWindowMode || root.inWebMode || root.inFileMode || root.showingHiddenApps)
                                        ? Theme.accent
                                        : Theme.subtext0
 
@@ -2692,7 +3331,7 @@ PanelWindow {
                                     anchors.right: parent.right
                                     visible: searchInput.text.length === 0
                                     text: root.activeMode === "apps"
-                                          ? "Search apps, > cmd, @ win, = calc..."
+                                          ? "Apps, > cmd, @ win, ? web, f file, = calc"
                                           : "Search clipboard history..."
                                     font.family: Theme.fontFamilySans
                                     font.pixelSize: Theme.fontSizeSm
@@ -2720,6 +3359,8 @@ PanelWindow {
                                             return;
                                         }
                                         root.selectedIndex = 0;
+                                        if (root.isOpen && root.inFileMode)
+                                            root.scheduleFileSearch();
                                     }
 
                                     Keys.onPressed: function(event) {
@@ -3169,11 +3810,11 @@ PanelWindow {
             }
 
             // -----------------------------------------------------------------
-            // Command / Window Sub-header (Conditional, only for > or @ modes)
+            // Command / Window / Web / File Sub-header (Conditional)
             // -----------------------------------------------------------------
             Item {
                 Layout.fillWidth: true
-                visible: root.inCommandMode || root.inWindowMode
+                visible: root.inCommandMode || root.inWindowMode || root.inWebMode || root.inFileMode
                 implicitHeight: visible ? 24 : 0
 
                 RowLayout {
@@ -3188,6 +3829,19 @@ PanelWindow {
                                 const c = root.filteredCommands.length;
                                 return "Command Palette — " + c + (c === 1 ? " command" : " commands");
                             }
+                            if (root.inWebMode)
+                                return "Web Search — ? default, ?aw, ?gh, ?aur, ?pkg";
+                            if (root.inFileMode) {
+                                if (root.fileSearchLoading)
+                                    return "Searching files...";
+                                if (root.fileSearchError.length > 0)
+                                    return root.fileSearchError;
+                                if (root.fileSearchStatusHint.length > 0)
+                                    return root.fileSearchStatusHint;
+                                const fCount = root.fileResults.length;
+                                const tool = EnvConfig.hasFd ? "fd" : "find";
+                                return "Files (" + tool + ") — " + fCount + (fCount === 1 ? " match" : " matches");
+                            }
                             if (root.windowsLoading)
                                 return "Loading open windows...";
                             const w = root.filteredWindows.length;
@@ -3196,6 +3850,8 @@ PanelWindow {
                         font.family: Theme.fontFamilySans
                         font.pixelSize: Theme.fontSizeXs
                         color: Theme.subtext0
+                        elide: Text.ElideRight
+                        Layout.fillWidth: true
                     }
 
                     Item {
@@ -3394,10 +4050,9 @@ PanelWindow {
                             onClicked: function(mouse) {
                                 root.selectedIndex = rowDelegate.index;
                                 if (mouse.button === Qt.RightButton) {
+                                    const kindMap = { "command": "command", "window": "window", "web": "web", "file": "file", "fallback": "fallback" };
                                     const ctxKind = rowDelegate.isApps
-                                        ? (rowDelegate.modelData.itemKind === "command"
-                                           ? "command"
-                                           : (rowDelegate.modelData.itemKind === "window" ? "window" : "apps"))
+                                        ? (kindMap[rowDelegate.modelData.itemKind] || "apps")
                                         : "clipboard";
                                     root.openContextMenu(
                                         ctxKind,
@@ -3812,10 +4467,9 @@ PanelWindow {
                             onClicked: function(mouse) {
                                 root.selectedIndex = gridDelegate.index;
                                 if (mouse.button === Qt.RightButton) {
+                                    const kindMap = { "command": "command", "window": "window", "web": "web", "file": "file", "fallback": "fallback" };
                                     const ctxKind = gridDelegate.isApps
-                                        ? (gridDelegate.modelData.itemKind === "command"
-                                           ? "command"
-                                           : (gridDelegate.modelData.itemKind === "window" ? "window" : "apps"))
+                                        ? (kindMap[gridDelegate.modelData.itemKind] || "apps")
                                         : "clipboard";
                                     root.openContextMenu(
                                         ctxKind,
@@ -4223,7 +4877,10 @@ PanelWindow {
                 // Empty State
                 ColumnLayout {
                     anchors.centerIn: parent
-                    visible: root.activeItems.length === 0 && !root.clipboardLoading && !(root.inWindowMode && root.windowsLoading)
+                    visible: root.activeItems.length === 0
+                             && !root.clipboardLoading
+                             && !(root.inWindowMode && root.windowsLoading)
+                             && !(root.inFileMode && root.fileSearchLoading)
                     spacing: Theme.spaceXs
 
                     Text {
@@ -4232,7 +4889,11 @@ PanelWindow {
                               ? ""
                               : (root.inWindowMode
                                  ? "󰖯"
-                                 : (root.activeMode === "apps" ? "󰍉" : "󰅌"))
+                                 : (root.inWebMode
+                                    ? "󰖟"
+                                    : (root.inFileMode
+                                       ? "󰉋"
+                                       : (root.activeMode === "apps" ? "󰍉" : "󰅌"))))
                         font.family: Theme.fontFamily
                         font.pixelSize: 26
                         color: Theme.overlay0
@@ -4245,6 +4906,15 @@ PanelWindow {
                                 return "No matching commands";
                             if (root.inWindowMode)
                                 return root.openWindows.length === 0 ? "No open windows" : "No matching windows";
+                            if (root.inWebMode)
+                                return "Type a search query after ?";
+                            if (root.inFileMode) {
+                                if (root.fileSearchError.length > 0)
+                                    return root.fileSearchError;
+                                if (root.fileSearchStatusHint.length > 0)
+                                    return root.fileSearchStatusHint;
+                                return "No matching files";
+                            }
                             if (root.activeMode === "apps") {
                                 if (root.showingHiddenApps)
                                     return "No hidden applications";
