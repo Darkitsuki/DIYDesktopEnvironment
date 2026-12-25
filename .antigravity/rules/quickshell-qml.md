@@ -7,7 +7,7 @@ Applies when editing `shell.qml`, `Theme.qml`, `qmldir`, `services/*.qml`, or `w
 - **Strict Component Scoping:** Begin widget files with `pragma ComponentBehavior: Bound` and declare `required property` on delegates (`BarWindow`, `BarPopoutHost`, `WorkspacePopout`, `WorkspacesWidget`, `LauncherPopup`, `SnippingOverlay`, `StatusCluster`, `TrayOverflowPopup`, `ControlCenterWindow`).
 - **Singleton Theme & Services:** Define all colors, fonts, spacing, radii, and bar heights (`barHeight: 30`, `pillHeight: 28`, `radiusLg: 16`) in `Theme.qml` (`pragma Singleton`, registered via `qmldir`: `singleton Theme 1.0 Theme.qml`). Shared runtime singletons (`EnvConfig`, `ShellConfig`, `NetworkService`, `ThemeHyprService`, `AudioService`, `DisplayService`, `PowerThermalService`, `StateOverrides`) live under `services/` (registered via `services/qmldir`) and are imported via `import "../services"` in `widgets/`. Never duplicate palette hex values when a `Theme.*` token fits or duplicate per-monitor subprocess polling when a shared singleton exists.
 - **Registry-Driven Control Center Pages:** `ControlCenterWindow.qml` loads pages dynamically from a single `tabs` registry (`pageFile`) via one `Loader.setSource(Qt.resolvedUrl("pages/" + tab.pageFile), { closeWindow: ... })` so adding a tab only requires a `tabs` entry and its `pages/<Name>Page.qml`.
-- **No `eval`:** Keep arithmetic evaluation strictly parser-based (`evaluateExpression` in `LauncherPopup.qml`).
+- **No `eval` & Qt6 QV4 Safety:** Keep arithmetic evaluation strictly parser-based (`evaluateExpression` in `LauncherPopup.qml`). Never use `String.prototype.trimStart()`/`trimEnd()` (use `.replace(/^\s+/, "")` / `.replace(/\s+$/, "")`), never assign `Text.implicitHeight` (read-only; use `Layout.preferredHeight`), and never restart a `Process` synchronously inside `onExited` (defer via a 0 ms `Timer`). Export `.pragma library` JS symbols with top-level `var`.
 
 ## Layer-Shell Namespaces & IPC Targets
 
@@ -17,7 +17,8 @@ Applies when editing `shell.qml`, `Theme.qml`, `qmldir`, `services/*.qml`, or `w
 | `BarPopoutHost.qml` | `quickshell-popout` | `WlrLayer.Overlay`, `ExclusionMode.Ignore` |
 | `WorkspacePopout.qml` | `quickshell-ws-popout` | `WlrLayer.Overlay`, `ExclusionMode.Ignore` |
 | `MprisWidget.qml` | `quickshell-media-island` | `WlrLayer.Top`, `ExclusionMode.Ignore` |
-| `LauncherPopup.qml` | `quickshell-launcher` | `WlrLayer.Overlay`, `ExclusionMode.Ignore` |
+| `LauncherPopup.qml` | `quickshell-launcher` | `WlrLayer.Overlay`, `ExclusionMode.Ignore` (Apps / `>` / `@` / `?` / `f ` / `=` / `:hidden` + `cb ` handoff) |
+| `ClipboardPopup.qml` | `quickshell-clipboard` | `WlrLayer.Overlay`, `ExclusionMode.Ignore` (4 tabs: Clipboard, Emoji, Kaomoji, Symbols + `widgets/clipboard/InsertCatalog.js`) |
 | `WallpaperPicker.qml` | `quickshell-wallpaper` | `WlrLayer.Overlay`, `ExclusionMode.Ignore` |
 | `ControlCenterWindow.qml` | `xdg_toplevel` (`FloatingWindow`, title `"Control Center"`) | Native tiled desktop window (default tiled on Hyprland) |
 | `QuickSettingsPopup.qml` | `quickshell-quick-settings` | `WlrLayer.Overlay`, `ExclusionMode.Ignore` |
@@ -30,7 +31,8 @@ Applies when editing `shell.qml`, `Theme.qml`, `qmldir`, `services/*.qml`, or `w
 | `BottomEdgeDock.qml` | `quickshell-edge-bottom` | `WlrLayer.Top`, `ExclusionMode.Ignore` |
 
 - **`IpcHandler` Targets in `shell.qml`:**
-  - `target: "launcher"` -> `openApps()`, `openClipboard()`, `toggle()`
+  - `target: "launcher"` -> `openApps()`, `openClipboard()` (delegates to `clipboardPopup.openTab("clipboard")`), `toggle()`
+  - `target: "clipboard"` -> `open()`, `openEmoji()`, `openKaomoji()`, `openSymbols()`, `toggle()`
   - `target: "wallpaper"` -> `open()`, `close()`, `toggle()`
   - `target: "settings"` -> `open(tab)` (`network`, `sound`, `display`, `power`, `appearance`, `keybinds`, `hyprland`), `close()`, `toggle()`
   - `target: "popups"` -> `toggleQuickSettings()`, `toggleAudioMenu()`, `togglePowerMenu()`, `togglePerfOverlay()`, `closeAll()`, `showOsd(kind, value, muted)`, `showVolume()`, `showMic()`, `showBrightness()`
@@ -40,7 +42,7 @@ Applies when editing `shell.qml`, `Theme.qml`, `qmldir`, `services/*.qml`, or `w
 
 ## Clipboard Paste Focus-Release Timing
 
-- In `LauncherPopup.qml`, clipboard activation (`copyAndPasteEntry`) MUST release exclusive Wayland keyboard focus before dispatching paste:
+- In `ClipboardPopup.qml` (backed by offline `widgets/clipboard/InsertCatalog.js`), clipboard/insert activation (`pasteCliphistEntry`, `pastePlainText` using argv-safe `["wl-copy", "--", text]`) MUST release exclusive Wayland keyboard focus before dispatching paste:
   - **Unpinned:** Set `root.forceHideNow = true` and `close()`, then restart `pasteDispatchTimer` (`85ms`).
   - **Pinned:** Set `root.temporarilyUnfocusedForPaste = true` (switches `WlrLayershell.keyboardFocus` to `WlrKeyboardFocus.None`), restart `pasteDispatchTimer` (`85ms`) and `restoreFocusTimer` (`140ms`).
 - `pasteDispatchTimer` inspects `hyprctl activewindow -j` and sends `CTRL SHIFT V` for terminals (`kitty`, `alacritty`, `foot`, `wezterm`, `ghostty`, `konsole`, `gnome-terminal`) or `CTRL V` otherwise (`hl.dsp.send_shortcut` with `wtype` fallback). Never remove these delays or paste will target the popup itself.

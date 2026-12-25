@@ -13,12 +13,11 @@ import "../services"
 PanelWindow {
     id: root
 
+    signal openClipboardRequested()
+
     property bool isOpen: false
     property bool windowPinned: false
-    property bool forceHideNow: false
-    property bool temporarilyUnfocusedForPaste: false
 
-    property string activeMode: "apps" // "apps" | "clipboard"
     property string viewMode: "list"   // "list" | "grid"
     property int selectedIndex: 0
 
@@ -26,13 +25,10 @@ PanelWindow {
     property real dragOffsetY: 0
 
     property var pinnedAppIds: ({})
-    property var pinnedClipboardKeys: ({})
     property var hiddenAppIds: ({})
     readonly property int hiddenAppCount: Object.keys(root.hiddenAppIds).length
     property string pendingHiddenSavePayload: ""
     readonly property string appsSubMode: {
-        if (root.activeMode !== "apps")
-            return "";
         const trimmedStart = (searchInput.text || "").replace(/^\s+/, "");
         if (trimmedStart.startsWith(">"))
             return "command";
@@ -66,13 +62,6 @@ PanelWindow {
     property var pendingFileSearchCommand: []
     property string pendingFileSearchBackend: ""
     property string activeFileSearchBackend: ""
-    property var clipboardEntries: []
-    property bool clipboardLoading: false
-    property var decodedPreviews: ({})
-    property int previewRevision: 0
-    property var previewQueue: []
-    property string activePreviewId: ""
-    property string activePreviewOutPath: ""
 
     property bool contextMenuOpen: false
     property string contextMenuKind: ""
@@ -82,11 +71,9 @@ PanelWindow {
 
     readonly property string stateDir: ShellConfig.stateDir
     readonly property string appPinsFilePath: stateDir.length > 0 ? (stateDir + "/launcher-pins.json") : ""
-    readonly property string clipPinsFilePath: stateDir.length > 0 ? (stateDir + "/clipboard-pins.json") : ""
     readonly property string hiddenAppsFilePath: stateDir.length > 0 ? (stateDir + "/launcher-hidden.json") : ""
     readonly property string usageFilePath: stateDir.length > 0 ? (stateDir + "/launcher-usage.json") : ""
     readonly property string legacyAppPinsFilePath: EnvConfig.homeDir.length > 0 ? (EnvConfig.homeDir + "/.local/state/quickshell-launcher-pins.json") : ""
-    readonly property string legacyClipPinsFilePath: EnvConfig.homeDir.length > 0 ? (EnvConfig.homeDir + "/.local/state/quickshell-clipboard-pins.json") : ""
 
     readonly property var focusedScreen: {
         const screens = Quickshell.screens;
@@ -104,7 +91,6 @@ PanelWindow {
 
     Component.onCompleted: {
         loadAppPins();
-        loadClipPins();
         loadHiddenApps();
         loadAppUsage();
     }
@@ -491,7 +477,7 @@ PanelWindow {
     }
 
     // -------------------------------------------------------------------------
-    // Persistent App/Clipboard Pinning & Hidden Apps
+    // Persistent App Pinning & Hidden Apps
     // -------------------------------------------------------------------------
     function loadAppPins() {
         if (appPinsLoadProc.running || (root.appPinsFilePath.length === 0 && root.legacyAppPinsFilePath.length === 0))
@@ -526,41 +512,6 @@ PanelWindow {
             updated[appItem.id] = true;
         root.pinnedAppIds = updated;
         saveAppPins(updated);
-    }
-
-    function loadClipPins() {
-        if (clipPinsLoadProc.running || (root.clipPinsFilePath.length === 0 && root.legacyClipPinsFilePath.length === 0))
-            return;
-        clipPinsLoadProc.command = [
-            "sh", "-c",
-            "if [ -n \"$1\" ] && [ -r \"$1\" ]; then cat \"$1\"; elif [ -n \"$2\" ] && [ -r \"$2\" ]; then cat \"$2\"; else printf '[]'; fi",
-            "_", root.clipPinsFilePath, root.legacyClipPinsFilePath
-        ];
-        clipPinsLoadProc.running = true;
-    }
-
-    function saveClipPins(pinsMap) {
-        if (root.clipPinsFilePath.length === 0)
-            return;
-        const payload = JSON.stringify(Object.keys(pinsMap));
-        clipPinsSaveProc.command = [
-            "sh", "-c",
-            "mkdir -p \"$(dirname \"$1\")\" && printf '%s\\n' \"$2\" > \"$1\"",
-            "_", root.clipPinsFilePath, payload
-        ];
-        clipPinsSaveProc.running = true;
-    }
-
-    function toggleClipboardPin(clipItem) {
-        if (!clipItem || !clipItem.rawLine)
-            return;
-        const updated = Object.assign({}, root.pinnedClipboardKeys);
-        if (updated[clipItem.rawLine])
-            delete updated[clipItem.rawLine];
-        else
-            updated[clipItem.rawLine] = true;
-        root.pinnedClipboardKeys = updated;
-        saveClipPins(updated);
     }
 
     function loadHiddenApps() {
@@ -1626,7 +1577,7 @@ PanelWindow {
     }
 
     // -------------------------------------------------------------------------
-    // Apps & Clipboard Models
+    // Apps & Submode Models
     // -------------------------------------------------------------------------
     function pickCategory(categories) {
         if (!categories || categories.length === 0)
@@ -1739,40 +1690,7 @@ PanelWindow {
         return matches;
     }
 
-    readonly property var filteredClipboard: {
-        const pins = root.pinnedClipboardKeys;
-        const q = searchInput.text.trim().toLowerCase();
-        const pinnedMatches = [];
-        const regularMatches = [];
-
-        for (let i = 0; i < root.clipboardEntries.length; i++) {
-            const base = root.clipboardEntries[i];
-            if (q.length > 0 && base.searchText.indexOf(q) === -1)
-                continue;
-            const isPinned = !!pins[base.rawLine];
-            const item = {
-                id: base.id,
-                rawLine: base.rawLine,
-                preview: base.preview,
-                displayTitle: base.displayTitle,
-                kind: base.kind,
-                isImage: base.isImage,
-                imageMeta: base.imageMeta,
-                imageCompactMeta: base.imageCompactMeta,
-                searchText: base.searchText,
-                pinned: isPinned
-            };
-            if (isPinned)
-                pinnedMatches.push(item);
-            else
-                regularMatches.push(item);
-        }
-        return pinnedMatches.concat(regularMatches);
-    }
-
     readonly property var activeItems: {
-        if (root.activeMode === "clipboard")
-            return root.filteredClipboard;
         if (root.inCommandMode)
             return root.filteredCommands;
         if (root.inWindowMode)
@@ -1785,168 +1703,9 @@ PanelWindow {
             return root.fallbackItems;
         return root.filteredApps;
     }
-    readonly property var selectedClipboardItem: {
-        if (root.activeMode !== "clipboard")
-            return null;
-        if (root.selectedIndex < 0 || root.selectedIndex >= root.filteredClipboard.length)
-            return null;
-        return root.filteredClipboard[root.selectedIndex];
-    }
-
-    onSelectedClipboardItemChanged: {
-        if (selectedClipboardItem && selectedClipboardItem.isImage)
-            root.requestImagePreview(selectedClipboardItem);
-    }
 
     // -------------------------------------------------------------------------
-    // Clipboard Parsing & Decoding
-    // -------------------------------------------------------------------------
-    function formatCompactImageMeta(meta) {
-        if (!meta)
-            return "";
-        const sizeMatch = meta.match(/(\d+\s*[KMG]i?B)/i);
-        const dimMatch = meta.match(/(\d+x\d+)/i);
-        const fmtMatch = meta.match(/\b(png|jpe?g|webp|gif|bmp|tiff|avif)\b/i);
-        const parts = [];
-        if (dimMatch)
-            parts.push(dimMatch[1]);
-        if (sizeMatch)
-            parts.push(sizeMatch[1]);
-        if (fmtMatch && parts.length < 2)
-            parts.push(fmtMatch[1].toUpperCase());
-        return parts.length > 0 ? parts.join(" · ") : meta;
-    }
-
-    function parseClipboardLine(line) {
-        const tabIdx = line.indexOf("\t");
-        if (tabIdx === -1)
-            return null;
-        const id = line.slice(0, tabIdx).trim();
-        const preview = line.slice(tabIdx + 1);
-        const trimmed = preview.trim();
-        if (!id)
-            return null;
-
-        let kind = "TEXT";
-        let isImage = false;
-        let imageMeta = "";
-        let imageCompactMeta = "";
-        let displayTitle = trimmed;
-
-        const imgMatch = trimmed.match(/^\[\[\s*binary data\s+(.+?)\s*\]\]$/i);
-        if (imgMatch) {
-            const meta = imgMatch[1].trim();
-            if (/\b(png|jpe?g|webp|gif|bmp|tiff|avif|ico|svg)\b/i.test(meta)) {
-                kind = "IMAGE";
-                isImage = true;
-                imageMeta = meta;
-                imageCompactMeta = formatCompactImageMeta(meta);
-                displayTitle = "Image  •  " + meta;
-            }
-        } else if (/^(https?:\/\/|www\.|ftp:\/\/|file:\/\/)\S+/i.test(trimmed)) {
-            kind = "URL";
-        } else if (
-            /^#!/.test(trimmed) ||
-            /^(const|let|var|function|import|export|class|def|fn|pub|struct|enum|SELECT|INSERT|UPDATE|DELETE|systemctl|hyprctl|git|nix|sudo)\b/.test(trimmed) ||
-            /(=>|::|&&|\|\||<\/[a-zA-Z]+>|\$\{[A-Za-z_])/.test(trimmed) ||
-            (/[{}();]/.test(trimmed) && /[=<>+\-*/]/.test(trimmed))
-        ) {
-            kind = "CODE";
-        }
-
-        return {
-            id: id,
-            rawLine: line,
-            preview: preview,
-            displayTitle: displayTitle,
-            kind: kind,
-            isImage: isImage,
-            imageMeta: imageMeta,
-            imageCompactMeta: imageCompactMeta,
-            searchText: (displayTitle + " " + preview + " " + kind).toLowerCase()
-        };
-    }
-
-    function parseClipboardOutput(rawText) {
-        const lines = rawText.split("\n");
-        const parsed = [];
-        for (let i = 0; i < lines.length; i++) {
-            const line = lines[i];
-            if (!line || line.trim().length === 0)
-                continue;
-            const item = parseClipboardLine(line);
-            if (item)
-                parsed.push(item);
-        }
-        root.clipboardEntries = parsed;
-        if (root.selectedIndex >= parsed.length)
-            root.selectedIndex = Math.max(0, parsed.length - 1);
-        if (root.activeMode === "clipboard" && root.filteredClipboard.length > 0 && root.filteredClipboard[0].isImage)
-            root.requestImagePreview(root.filteredClipboard[0]);
-    }
-
-    function refreshClipboard() {
-        if (clipListProc.running)
-            return;
-        root.clipboardLoading = true;
-        clipListProc.running = true;
-    }
-
-    function requestImagePreview(item) {
-        if (!item || !item.isImage || !item.id)
-            return;
-        if (root.decodedPreviews[item.id] !== undefined)
-            return;
-        if (root.activePreviewId === item.id)
-            return;
-        for (let i = 0; i < root.previewQueue.length; i++) {
-            if (root.previewQueue[i].id === item.id)
-                return;
-        }
-        const nextQueue = root.previewQueue.slice();
-        nextQueue.push({ id: item.id, rawLine: item.rawLine });
-        root.previewQueue = nextQueue;
-        processNextPreview();
-    }
-
-    function processNextPreview() {
-        if (previewDecoderProc.running || root.previewQueue.length === 0)
-            return;
-        const queueCopy = root.previewQueue.slice();
-        let nextIdx = 0;
-        if (root.selectedClipboardItem) {
-            for (let i = 0; i < queueCopy.length; i++) {
-                if (queueCopy[i].id === root.selectedClipboardItem.id) {
-                    nextIdx = i;
-                    break;
-                }
-            }
-        }
-        const next = queueCopy.splice(nextIdx, 1)[0];
-        root.previewQueue = queueCopy;
-        root.activePreviewId = next.id;
-        root.activePreviewOutPath = "/tmp/qs-cliphist-preview-" + next.id + ".png";
-        previewDecoderProc.command = [
-            "sh", "-c",
-            "out=\"$1\"; [ -s \"$out\" ] || printf '%s\\n' \"$2\" | cliphist decode > \"$out\"",
-            "_", root.activePreviewOutPath, next.rawLine
-        ];
-        previewDecoderProc.running = true;
-    }
-
-    function previewSourceFor(itemId) {
-        // Bind dependency to previewRevision so delegates update when decode completes
-        const _rev = root.previewRevision;
-        if (!itemId)
-            return "";
-        const val = root.decodedPreviews[itemId];
-        if (!val || val === "error")
-            return "";
-        return val;
-    }
-
-    // -------------------------------------------------------------------------
-    // Processes & Auto-Paste Timers
+    // Processes & Timers
     // -------------------------------------------------------------------------
     Process {
         id: appPinsLoadProc
@@ -1976,36 +1735,6 @@ PanelWindow {
 
     Process {
         id: appPinsSaveProc
-    }
-
-    Process {
-        id: clipPinsLoadProc
-        stdout: StdioCollector {
-            onStreamFinished: {
-                const raw = text.trim();
-                if (!raw) {
-                    root.pinnedClipboardKeys = ({});
-                    return;
-                }
-                try {
-                    const parsed = JSON.parse(raw);
-                    const map = {};
-                    if (Array.isArray(parsed)) {
-                        for (let i = 0; i < parsed.length; i++) {
-                            if (typeof parsed[i] === "string" && parsed[i].length > 0)
-                                map[parsed[i]] = true;
-                        }
-                    }
-                    root.pinnedClipboardKeys = map;
-                } catch (e) {
-                    root.pinnedClipboardKeys = ({});
-                }
-            }
-        }
-    }
-
-    Process {
-        id: clipPinsSaveProc
     }
 
     Process {
@@ -2189,82 +1918,6 @@ PanelWindow {
         }
     }
 
-    Process {
-        id: clipListProc
-        command: ["cliphist", "list"]
-        stdout: StdioCollector {
-            onStreamFinished: {
-                root.parseClipboardOutput(text);
-                root.clipboardLoading = false;
-            }
-        }
-        onExited: function(exitCode) {
-            if (exitCode !== 0) {
-                root.clipboardEntries = [];
-                root.clipboardLoading = false;
-            }
-        }
-    }
-
-    Process {
-        id: previewDecoderProc
-        onExited: function(exitCode) {
-            const updated = Object.assign({}, root.decodedPreviews);
-            updated[root.activePreviewId] = (exitCode === 0) ? ("file://" + root.activePreviewOutPath) : "error";
-            root.decodedPreviews = updated;
-            root.previewRevision += 1;
-            root.activePreviewId = "";
-            root.processNextPreview();
-        }
-    }
-
-    Process {
-        id: clipDeleteProc
-        onExited: function() {
-            root.refreshClipboard();
-        }
-    }
-
-    Process {
-        id: clipWipeProc
-        onExited: function() {
-            root.clipboardEntries = [];
-            root.selectedIndex = 0;
-        }
-    }
-
-    Timer {
-        id: pasteDispatchTimer
-        interval: 85
-        repeat: false
-        onTriggered: {
-            Quickshell.execDetached([
-                "sh", "-c",
-                "eval \"$(hyprctl activewindow -j 2>/dev/null | python3 -c 'import json,shlex,sys; d=json.load(sys.stdin); print(\"win_class=\"+shlex.quote((d.get(\"class\") or d.get(\"initialClass\") or \"\").lower())); print(\"win_addr=\"+shlex.quote(d.get(\"address\") or \"\"))' 2>/dev/null || true)\"; " +
-                "target=\"activewindow\"; [ -n \"${win_addr:-}\" ] && target=\"address:$win_addr\"; " +
-                "case \"${win_class:-}\" in " +
-                "*kitty*|*alacritty*|*foot*|*wezterm*|*ghostty*|*konsole*|*gnome-terminal*) " +
-                "  hyprctl dispatch \"hl.dsp.send_shortcut({ mods = \\\"CTRL SHIFT\\\", key = \\\"V\\\", window = \\\"$target\\\" })\" >/dev/null 2>&1 || " +
-                "  { command -v wtype >/dev/null 2>&1 && wtype -M ctrl -M shift -k v -m shift -m ctrl; } ;; " +
-                "*) " +
-                "  hyprctl dispatch \"hl.dsp.send_shortcut({ mods = \\\"CTRL\\\", key = \\\"V\\\", window = \\\"$target\\\" })\" >/dev/null 2>&1 || " +
-                "  { command -v wtype >/dev/null 2>&1 && wtype -M ctrl -k v -m ctrl; } ;; " +
-                "esac"
-            ]);
-        }
-    }
-
-    Timer {
-        id: restoreFocusTimer
-        interval: 140
-        repeat: false
-        onTriggered: {
-            root.temporarilyUnfocusedForPaste = false;
-            if (root.isOpen)
-                focusTimer.restart();
-        }
-    }
-
     // -------------------------------------------------------------------------
     // Context Menu Actions & Helpers
     // -------------------------------------------------------------------------
@@ -2412,66 +2065,6 @@ PanelWindow {
             }
             return actions;
         }
-        if (root.contextMenuKind === "clipboard") {
-            const clip = root.contextMenuItem;
-            const actions = [
-                {
-                    id: "clip_paste",
-                    label: "Paste Now",
-                    icon: "󰆒",
-                    destructive: false
-                },
-                {
-                    id: "clip_copy",
-                    label: "Copy Only",
-                    icon: "󰆏",
-                    destructive: false
-                }
-            ];
-            if (clip.kind === "TEXT" || clip.kind === "URL" || clip.kind === "CODE") {
-                actions.push({
-                    id: "clip_copy_trimmed",
-                    label: "Copy Trimmed Text",
-                    icon: "󰃢",
-                    destructive: false
-                });
-            }
-            actions.push({
-                id: "clip_pin",
-                label: clip.pinned ? "Unpin" : "Pin to Top",
-                icon: clip.pinned ? "󰐄" : "󰐃",
-                destructive: false
-            });
-            if (clip.kind === "URL") {
-                actions.push({
-                    id: "clip_open_url",
-                    label: "Open in Browser",
-                    icon: "󰖟",
-                    destructive: false
-                });
-            }
-            if (clip.isImage) {
-                actions.push({
-                    id: "clip_save_image",
-                    label: "Save Image to Pictures",
-                    icon: "󰋩",
-                    destructive: false
-                });
-            }
-            actions.push({
-                id: "clip_delete",
-                label: "Delete Entry",
-                icon: "",
-                destructive: true
-            });
-            actions.push({
-                id: "clip_wipe",
-                label: "Clear All History",
-                icon: "󰃨",
-                destructive: true
-            });
-            return actions;
-        }
         return [];
     }
 
@@ -2544,63 +2137,21 @@ PanelWindow {
         } else if (actionId === "app_unhide_all") {
             unhideAllApps();
             searchInput.forceActiveFocus();
-        } else if (actionId === "clip_paste") {
-            copyAndPasteEntry(item.rawLine, !root.windowPinned);
-        } else if (actionId === "clip_copy") {
-            copyEntryOnly(item.rawLine);
-            if (!root.windowPinned)
-                close();
-        } else if (actionId === "clip_copy_trimmed") {
-            Quickshell.execDetached([
-                "sh", "-c",
-                "printf '%s\\n' \"$1\" | cliphist decode | python3 -c 'import sys; sys.stdout.write(sys.stdin.read().strip())' | wl-copy",
-                "_", item.rawLine
-            ]);
-            if (!root.windowPinned)
-                close();
-        } else if (actionId === "clip_pin") {
-            toggleClipboardPin(item);
-            searchInput.forceActiveFocus();
-        } else if (actionId === "clip_open_url") {
-            Quickshell.execDetached([
-                "sh", "-c",
-                "url=$(printf '%s\\n' \"$1\" | cliphist decode | python3 -c 'import sys; sys.stdout.write(sys.stdin.read().strip())'); [ -n \"$url\" ] && exec xdg-open \"$url\"",
-                "_", item.rawLine
-            ]);
-            if (!root.windowPinned)
-                close();
-        } else if (actionId === "clip_save_image") {
-            Quickshell.execDetached([
-                "sh", "-c",
-                "mkdir -p \"$HOME/Pictures\" && fname=\"Clipboard-$(date +%Y%m%d-%H%M%S).png\" && out=\"$HOME/Pictures/$fname\" && printf '%s\\n' \"$1\" | cliphist decode > \"$out\" && if command -v notify-send >/dev/null 2>&1; then notify-send -u low -t 3000 \"Clipboard\" \"Image saved to ~/Pictures/$fname\"; fi",
-                "_", item.rawLine
-            ]);
-            if (!root.windowPinned)
-                close();
-        } else if (actionId === "clip_delete") {
-            deleteClipboardItem(item);
-            searchInput.forceActiveFocus();
-        } else if (actionId === "clip_wipe") {
-            wipeClipboard();
-            searchInput.forceActiveFocus();
         }
     }
 
     // -------------------------------------------------------------------------
-    // Mode / View / Open / Close / Drag / Paste Actions
+    // View / Open / Close / Drag Actions
     // -------------------------------------------------------------------------
     function openMode(mode) {
-        const targetMode = (mode === "clipboard") ? "clipboard" : "apps";
+        if (mode === "clipboard") {
+            root.openClipboardRequested();
+            return;
+        }
         closeContextMenu();
-        root.forceHideNow = false;
-        root.temporarilyUnfocusedForPaste = false;
 
         if (root.isOpen) {
-            if (root.activeMode === targetMode) {
-                close();
-                return;
-            }
-            switchMode(targetMode);
+            close();
             return;
         }
 
@@ -2609,11 +2160,8 @@ PanelWindow {
             root.dragOffsetY = 0;
         }
 
-        root.activeMode = targetMode;
         searchInput.text = "";
         root.selectedIndex = 0;
-        if (targetMode === "clipboard")
-            refreshClipboard();
         root.isOpen = true;
         focusTimer.restart();
     }
@@ -2622,22 +2170,7 @@ PanelWindow {
         if (root.isOpen)
             close();
         else
-            openMode(root.activeMode);
-    }
-
-    function switchMode(mode) {
-        const targetMode = (mode === "clipboard") ? "clipboard" : "apps";
-        closeContextMenu();
-        if (root.activeMode === targetMode) {
-            searchInput.forceActiveFocus();
-            return;
-        }
-        root.activeMode = targetMode;
-        root.selectedIndex = 0;
-        if (targetMode === "clipboard")
-            refreshClipboard();
-        syncViewScroll();
-        searchInput.forceActiveFocus();
+            openMode("apps");
     }
 
     function setViewMode(mode) {
@@ -2701,33 +2234,6 @@ PanelWindow {
         if (!text)
             return;
         Quickshell.execDetached(["sh", "-c", "printf '%s' \"$1\" | wl-copy", "_", text]);
-    }
-
-    function copyEntryOnly(rawLine) {
-        if (!rawLine)
-            return;
-        Quickshell.execDetached([
-            "sh", "-c",
-            "printf '%s\\n' \"$1\" | cliphist decode | wl-copy",
-            "_", rawLine
-        ]);
-    }
-
-    function copyAndPasteEntry(rawLine, closeAfter) {
-        if (!rawLine)
-            return;
-
-        copyEntryOnly(rawLine);
-
-        if (closeAfter && !root.windowPinned) {
-            root.forceHideNow = true;
-            close();
-        } else {
-            root.temporarilyUnfocusedForPaste = true;
-            restoreFocusTimer.restart();
-        }
-
-        pasteDispatchTimer.restart();
     }
 
     function copyCalcResult() {
@@ -2912,48 +2418,6 @@ PanelWindow {
             activateAppItem(item);
     }
 
-    function activateClipboardItem(item) {
-        if (!item || !item.rawLine)
-            return;
-        copyAndPasteEntry(item.rawLine, !root.windowPinned);
-    }
-
-    function deleteClipboardItem(item) {
-        if (!item || !item.rawLine || clipDeleteProc.running || clipWipeProc.running)
-            return;
-        const updated = Object.assign({}, root.decodedPreviews);
-        delete updated[item.id];
-        root.decodedPreviews = updated;
-
-        if (root.pinnedClipboardKeys[item.rawLine]) {
-            const pinsUpdated = Object.assign({}, root.pinnedClipboardKeys);
-            delete pinsUpdated[item.rawLine];
-            root.pinnedClipboardKeys = pinsUpdated;
-            saveClipPins(pinsUpdated);
-        }
-
-        clipDeleteProc.command = [
-            "sh", "-c",
-            "printf '%s\\n' \"$1\" | cliphist delete && rm -f -- \"/tmp/qs-cliphist-preview-$2.png\"",
-            "_", item.rawLine, item.id
-        ];
-        clipDeleteProc.running = true;
-    }
-
-    function wipeClipboard() {
-        if (clipWipeProc.running || clipDeleteProc.running)
-            return;
-        root.decodedPreviews = ({});
-        root.previewQueue = [];
-        root.pinnedClipboardKeys = ({});
-        saveClipPins({});
-        clipWipeProc.command = [
-            "sh", "-c",
-            "cliphist wipe && rm -f /tmp/qs-cliphist-preview-*.png && if command -v notify-send >/dev/null 2>&1; then notify-send -u low -t 2000 \"Clipboard\" \"History cleared\"; fi"
-        ];
-        clipWipeProc.running = true;
-    }
-
     function activateCurrent() {
         if (root.calcTakesEnter) {
             copyCalcResult();
@@ -2962,11 +2426,7 @@ PanelWindow {
         const items = root.activeItems;
         if (items.length === 0 || root.selectedIndex < 0 || root.selectedIndex >= items.length)
             return;
-        const item = items[root.selectedIndex];
-        if (root.activeMode === "apps")
-            activateAppsTabItem(item);
-        else
-            activateClipboardItem(item);
+        activateAppsTabItem(items[root.selectedIndex]);
     }
 
     function handleKeyPress(event) {
@@ -2994,9 +2454,8 @@ PanelWindow {
 
         if (event.key === Qt.Key_Tab || event.key === Qt.Key_Backtab) {
             event.accepted = true;
-            switchMode(root.activeMode === "apps" ? "clipboard" : "apps");
         } else if (root.viewMode === "grid") {
-            const cols = root.activeMode === "apps" ? 4 : 2;
+            const cols = 4;
             if (event.key === Qt.Key_Down || (ctrl && (event.key === Qt.Key_N || event.key === Qt.Key_J))) {
                 event.accepted = true;
                 moveSelection(cols);
@@ -3012,10 +2471,6 @@ PanelWindow {
             } else if (event.key === Qt.Key_Return || event.key === Qt.Key_Enter) {
                 event.accepted = true;
                 activateCurrent();
-            } else if (event.key === Qt.Key_Delete && root.activeMode === "clipboard") {
-                event.accepted = true;
-                if (root.selectedClipboardItem)
-                    deleteClipboardItem(root.selectedClipboardItem);
             } else if (event.key === Qt.Key_Delete && root.inWindowMode) {
                 event.accepted = true;
                 if (root.selectedIndex >= 0 && root.selectedIndex < root.filteredWindows.length)
@@ -3031,10 +2486,6 @@ PanelWindow {
             } else if (event.key === Qt.Key_Return || event.key === Qt.Key_Enter) {
                 event.accepted = true;
                 activateCurrent();
-            } else if (event.key === Qt.Key_Delete && root.activeMode === "clipboard") {
-                event.accepted = true;
-                if (root.selectedClipboardItem)
-                    deleteClipboardItem(root.selectedClipboardItem);
             } else if (event.key === Qt.Key_Delete && root.inWindowMode) {
                 event.accepted = true;
                 if (root.selectedIndex >= 0 && root.selectedIndex < root.filteredWindows.length)
@@ -3043,51 +2494,31 @@ PanelWindow {
         }
     }
 
-    function badgeColorFor(kind) {
-        if (kind === "IMAGE")
-            return Theme.mauve;
-        if (kind === "URL")
-            return Theme.accent;
-        if (kind === "CODE")
-            return Theme.green;
-        return Theme.subtext0;
-    }
-
-    function badgeIconFor(kind) {
-        if (kind === "IMAGE")
-            return "󰋩";
-        if (kind === "URL")
-            return "󰖟";
-        if (kind === "CODE")
-            return "";
-        return "󰈙";
-    }
-
     Timer {
         id: focusTimer
         interval: 16
         repeat: false
         onTriggered: {
-            if (root.isOpen && !root.temporarilyUnfocusedForPaste)
+            if (root.isOpen)
                 searchInput.forceActiveFocus();
         }
     }
 
     onVisibleChanged: {
-        if (visible && root.isOpen && !root.temporarilyUnfocusedForPaste)
+        if (visible && root.isOpen)
             focusTimer.restart();
     }
 
     // -------------------------------------------------------------------------
     // Layer-Shell Window Configuration
     // -------------------------------------------------------------------------
-    visible: !root.forceHideNow && (root.isOpen || paletteCard.opacity > 0.01)
+    visible: root.isOpen || paletteCard.opacity > 0.01
     color: "transparent"
     screen: root.focusedScreen
 
     WlrLayershell.namespace: "quickshell-launcher"
     WlrLayershell.layer: WlrLayer.Overlay
-    WlrLayershell.keyboardFocus: (root.isOpen && !root.temporarilyUnfocusedForPaste) ? WlrKeyboardFocus.Exclusive : WlrKeyboardFocus.None
+    WlrLayershell.keyboardFocus: root.isOpen ? WlrKeyboardFocus.Exclusive : WlrKeyboardFocus.None
     WlrLayershell.exclusionMode: ExclusionMode.Ignore
 
     anchors {
@@ -3330,9 +2761,7 @@ PanelWindow {
                                     anchors.left: parent.left
                                     anchors.right: parent.right
                                     visible: searchInput.text.length === 0
-                                    text: root.activeMode === "apps"
-                                          ? "Apps, > cmd, @ win, ? web, f file, = calc"
-                                          : "Search clipboard history..."
+                                    text: "Apps, > cmd, @ win, ? web, f file, = calc"
                                     font.family: Theme.fontFamilySans
                                     font.pixelSize: Theme.fontSizeSm
                                     color: Theme.overlay1
@@ -3352,10 +2781,10 @@ PanelWindow {
                                     clip: true
 
                                     onTextChanged: {
-                                        if (root.activeMode === "apps" && text.startsWith("cb ")) {
-                                            const remainder = text.slice(3);
-                                            root.switchMode("clipboard");
-                                            text = remainder;
+                                        const trimmedStart = (text || "").replace(/^\s+/, "");
+                                        if (/^cb\s+/i.test(trimmedStart)) {
+                                            text = "";
+                                            root.openClipboardRequested();
                                             return;
                                         }
                                         root.selectedIndex = 0;
@@ -3481,136 +2910,23 @@ PanelWindow {
                         }
                     }
 
-                    // Segmented Pill Mode Switcher (Apps | Clipboard)
+                    // Compact Item Count Pill
                     Rectangle {
-                        id: tabSwitcher
-                        implicitWidth: 204
+                        visible: root.activeItems.length > 0
+                        implicitWidth: Math.max(30, appsCountText.implicitWidth + 14)
                         Layout.fillHeight: true
                         radius: Theme.radiusPill
                         color: Qt.rgba(Theme.crust.r, Theme.crust.g, Theme.crust.b, 0.42)
                         border.width: 0
 
-                        Rectangle {
-                            id: tabIndicator
-                            y: 3
-                            height: parent.height - 6
-                            width: (parent.width - 6) / 2
-                            x: root.activeMode === "apps" ? 3 : 3 + width
-                            radius: Theme.radiusPill
-                            color: Theme.accentActive
-
-                            Behavior on x {
-                                Anim { kind: "spatialFast" }
-                            }
-                        }
-
-                        Row {
-                            anchors.fill: parent
-                            anchors.margins: 3
-
-                            Item {
-                                width: parent.width / 2
-                                height: parent.height
-
-                                Row {
-                                    anchors.centerIn: parent
-                                    spacing: 4
-
-                                    Text {
-                                        anchors.verticalCenter: parent.verticalCenter
-                                        text: "󰀻 Apps"
-                                        font.family: Theme.fontFamily
-                                        font.pixelSize: Theme.fontSizeXs
-                                        font.weight: root.activeMode === "apps" ? Font.Bold : Font.Medium
-                                        color: root.activeMode === "apps" ? Theme.accentForeground : Theme.subtext0
-
-                                        Behavior on color {
-                                            CAnim { kind: "effectsFast" }
-                                        }
-                                    }
-
-                                    Rectangle {
-                                        anchors.verticalCenter: parent.verticalCenter
-                                        visible: (root.activeMode === "apps" ? root.activeItems.length : root.filteredApps.length) > 0
-                                        implicitHeight: 14
-                                        implicitWidth: appsCountText.implicitWidth + 6
-                                        radius: Theme.radiusPill
-                                        color: root.activeMode === "apps"
-                                               ? Qt.rgba(Theme.accentForeground.r, Theme.accentForeground.g, Theme.accentForeground.b, 0.20)
-                                               : Qt.rgba(Theme.surface2.r, Theme.surface2.g, Theme.surface2.b, 0.50)
-
-                                        Text {
-                                            id: appsCountText
-                                            anchors.centerIn: parent
-                                            text: (root.activeMode === "apps"
-                                                   ? root.activeItems.length
-                                                   : root.filteredApps.length).toString()
-                                            font.family: Theme.fontFamily
-                                            font.pixelSize: 9
-                                            font.weight: Font.Bold
-                                            color: root.activeMode === "apps" ? Theme.accentForeground : Theme.subtext0
-                                        }
-                                    }
-                                }
-
-                                MouseArea {
-                                    anchors.fill: parent
-                                    cursorShape: Qt.PointingHandCursor
-                                    onClicked: root.switchMode("apps")
-                                }
-                            }
-
-                            Item {
-                                width: parent.width / 2
-                                height: parent.height
-
-                                Row {
-                                    anchors.centerIn: parent
-                                    spacing: 4
-
-                                    Text {
-                                        anchors.verticalCenter: parent.verticalCenter
-                                        text: "󰅌 Clipboard"
-                                        font.family: Theme.fontFamily
-                                        font.pixelSize: Theme.fontSizeXs
-                                        font.weight: root.activeMode === "clipboard" ? Font.Bold : Font.Medium
-                                        color: root.activeMode === "clipboard" ? Theme.accentForeground : Theme.subtext0
-
-                                        Behavior on color {
-                                            CAnim { kind: "effectsFast" }
-                                        }
-                                    }
-
-                                    Rectangle {
-                                        anchors.verticalCenter: parent.verticalCenter
-                                        visible: root.clipboardEntries.length > 0
-                                        implicitHeight: 14
-                                        implicitWidth: clipCountText.implicitWidth + 6
-                                        radius: Theme.radiusPill
-                                        color: root.activeMode === "clipboard"
-                                               ? Qt.rgba(Theme.accentForeground.r, Theme.accentForeground.g, Theme.accentForeground.b, 0.20)
-                                               : Qt.rgba(Theme.surface2.r, Theme.surface2.g, Theme.surface2.b, 0.50)
-
-                                        Text {
-                                            id: clipCountText
-                                            anchors.centerIn: parent
-                                            text: (root.activeMode === "clipboard"
-                                                   ? root.filteredClipboard.length
-                                                   : root.clipboardEntries.length).toString()
-                                            font.family: Theme.fontFamily
-                                            font.pixelSize: 9
-                                            font.weight: Font.Bold
-                                            color: root.activeMode === "clipboard" ? Theme.accentForeground : Theme.subtext0
-                                        }
-                                    }
-                                }
-
-                                MouseArea {
-                                    anchors.fill: parent
-                                    cursorShape: Qt.PointingHandCursor
-                                    onClicked: root.switchMode("clipboard")
-                                }
-                            }
+                        Text {
+                            id: appsCountText
+                            anchors.centerIn: parent
+                            text: root.activeItems.length.toString()
+                            font.family: Theme.fontFamily
+                            font.pixelSize: Theme.fontSizeXs
+                            font.weight: Font.Bold
+                            color: Theme.subtext1
                         }
                     }
 
@@ -3894,81 +3210,13 @@ PanelWindow {
             }
 
             // -----------------------------------------------------------------
-            // Clipboard Sub-header (Count + Clear All Button)
-            // -----------------------------------------------------------------
-            Item {
-                Layout.fillWidth: true
-                visible: root.activeMode === "clipboard"
-                implicitHeight: visible ? 24 : 0
-
-                RowLayout {
-                    anchors.fill: parent
-                    anchors.leftMargin: 2
-                    anchors.rightMargin: 2
-                    spacing: Theme.spaceSm
-
-                    Text {
-                        text: {
-                            if (root.clipboardLoading)
-                                return "Loading clipboard history...";
-                            const total = root.clipboardEntries.length;
-                            const shown = root.filteredClipboard.length;
-                            if (searchInput.text.trim().length > 0)
-                                return shown + " / " + total + " matching";
-                            return total + (total === 1 ? " item" : " items");
-                        }
-                        font.family: Theme.fontFamilySans
-                        font.pixelSize: Theme.fontSizeXs
-                        color: Theme.subtext0
-                    }
-
-                    Item {
-                        Layout.fillWidth: true
-                    }
-
-                    Rectangle {
-                        visible: root.clipboardEntries.length > 0
-                        implicitHeight: 22
-                        implicitWidth: wipeLabel.implicitWidth + Theme.spaceSm * 2
-                        radius: Theme.radiusPill
-                        border.width: 0
-                        color: wipeMouse.containsMouse
-                               ? Qt.rgba(Theme.red.r, Theme.red.g, Theme.red.b, 0.22)
-                               : Qt.rgba(Theme.surface2.r, Theme.surface2.g, Theme.surface2.b, 0.50)
-
-                        Behavior on color {
-                            CAnim { kind: "effectsFast" }
-                        }
-
-                        Text {
-                            id: wipeLabel
-                            anchors.centerIn: parent
-                            text: " Clear All"
-                            font.family: Theme.fontFamily
-                            font.pixelSize: Theme.fontSizeXs
-                            font.weight: Font.DemiBold
-                            color: wipeMouse.containsMouse ? Theme.red : Theme.subtext1
-                        }
-
-                        MouseArea {
-                            id: wipeMouse
-                            anchors.fill: parent
-                            hoverEnabled: true
-                            cursorShape: Qt.PointingHandCursor
-                            onClicked: root.wipeClipboard()
-                        }
-                    }
-                }
-            }
-
-            // -----------------------------------------------------------------
             // Zone 3: Unified Results Viewport (ListView + GridView)
             // -----------------------------------------------------------------
             Item {
                 Layout.fillWidth: true
                 Layout.fillHeight: true
 
-                // Compact List View (44 px Apps / 48 px Clipboard)
+                // Compact List View (44 px rows)
                 ListView {
                     id: resultsList
                     anchors.fill: parent
@@ -4004,24 +3252,13 @@ PanelWindow {
                         required property int index
 
                         readonly property bool isSelected: index === root.selectedIndex
-                        readonly property bool isApps: root.activeMode === "apps"
 
                         width: resultsList.width
-                        height: isApps ? 44 : 48
+                        height: 44
                         scale: rowMouse.pressed ? Theme.pressScale : 1.0
 
                         Behavior on scale {
                             Anim { kind: "spatialFast" }
-                        }
-
-                        Component.onCompleted: {
-                            if (!isApps && modelData && modelData.isImage)
-                                root.requestImagePreview(modelData);
-                        }
-
-                        onModelDataChanged: {
-                            if (!isApps && modelData && modelData.isImage)
-                                root.requestImagePreview(modelData);
                         }
 
                         Rectangle {
@@ -4051,9 +3288,7 @@ PanelWindow {
                                 root.selectedIndex = rowDelegate.index;
                                 if (mouse.button === Qt.RightButton) {
                                     const kindMap = { "command": "command", "window": "window", "web": "web", "file": "file", "fallback": "fallback" };
-                                    const ctxKind = rowDelegate.isApps
-                                        ? (kindMap[rowDelegate.modelData.itemKind] || "apps")
-                                        : "clipboard";
+                                    const ctxKind = kindMap[rowDelegate.modelData.itemKind] || "apps";
                                     root.openContextMenu(
                                         ctxKind,
                                         rowDelegate.modelData,
@@ -4067,16 +3302,12 @@ PanelWindow {
                                     root.closeContextMenu();
                                     return;
                                 }
-                                if (rowDelegate.isApps)
-                                    root.activateAppsTabItem(rowDelegate.modelData);
-                                else
-                                    root.activateClipboardItem(rowDelegate.modelData);
+                                root.activateAppsTabItem(rowDelegate.modelData);
                             }
                         }
 
                         // Apps / Command / Window List Row Content (44 px)
                         RowLayout {
-                            visible: rowDelegate.isApps
                             anchors.fill: parent
                             anchors.leftMargin: Theme.spaceSm
                             anchors.rightMargin: Theme.spaceSm
@@ -4091,7 +3322,7 @@ PanelWindow {
                                     anchors.fill: parent
                                     implicitSize: 30
                                     asynchronous: true
-                                    source: (rowDelegate.isApps && rowDelegate.modelData.iconName)
+                                    source: rowDelegate.modelData.iconName
                                             ? Quickshell.iconPath(rowDelegate.modelData.iconName, true)
                                             : ""
                                     visible: status === Image.Ready
@@ -4108,11 +3339,11 @@ PanelWindow {
 
                                     Text {
                                         anchors.centerIn: parent
-                                        text: (rowDelegate.isApps && rowDelegate.modelData.glyph)
+                                        text: rowDelegate.modelData.glyph
                                               ? rowDelegate.modelData.glyph
                                               : "󰣆"
                                         font.family: Theme.fontFamily
-                                        font.pixelSize: (rowDelegate.isApps && rowDelegate.modelData.itemKind === "app") ? 18 : 16
+                                        font.pixelSize: rowDelegate.modelData.itemKind === "app" ? 18 : 16
                                         color: rowDelegate.isSelected ? Theme.accent : Theme.subtext1
                                     }
                                 }
@@ -4124,7 +3355,7 @@ PanelWindow {
 
                                 Text {
                                     Layout.fillWidth: true
-                                    text: rowDelegate.isApps ? (rowDelegate.modelData.name || "") : ""
+                                    text: rowDelegate.modelData.name || ""
                                     font.family: Theme.fontFamilySans
                                     font.pixelSize: Theme.fontSizeMd
                                     font.weight: Font.Bold
@@ -4135,7 +3366,7 @@ PanelWindow {
                                 Text {
                                     Layout.fillWidth: true
                                     visible: text.length > 0
-                                    text: rowDelegate.isApps ? (rowDelegate.modelData.subtitle || "") : ""
+                                    text: rowDelegate.modelData.subtitle || ""
                                     font.family: Theme.fontFamilySans
                                     font.pixelSize: Theme.fontSizeXs
                                     color: Theme.subtext0
@@ -4144,7 +3375,7 @@ PanelWindow {
                             }
 
                             Text {
-                                visible: rowDelegate.isApps && !!rowDelegate.modelData.pinned
+                                visible: !!rowDelegate.modelData.pinned
                                 text: "󰐃"
                                 font.family: Theme.fontFamily
                                 font.pixelSize: Theme.fontSizeSm
@@ -4152,7 +3383,7 @@ PanelWindow {
                             }
 
                             Rectangle {
-                                visible: rowDelegate.isApps && !!rowDelegate.modelData.hidden
+                                visible: !!rowDelegate.modelData.hidden
                                 implicitHeight: 20
                                 implicitWidth: rowUnhideLabel.implicitWidth + Theme.spaceSm * 2
                                 radius: Theme.radiusPill
@@ -4183,14 +3414,13 @@ PanelWindow {
                                     onClicked: function(mouse) {
                                         mouse.accepted = true;
                                         root.closeContextMenu();
-                                        if (rowDelegate.isApps)
-                                            root.unhideApp(rowDelegate.modelData);
+                                        root.unhideApp(rowDelegate.modelData);
                                     }
                                 }
                             }
 
                             Rectangle {
-                                visible: rowDelegate.isApps && !!rowDelegate.modelData.category && rowDelegate.modelData.category.length > 0
+                                visible: !!rowDelegate.modelData.category && rowDelegate.modelData.category.length > 0
                                 implicitHeight: 20
                                 implicitWidth: catLabel.implicitWidth + Theme.spaceSm * 2
                                 radius: Theme.radiusPill
@@ -4202,7 +3432,7 @@ PanelWindow {
                                 Text {
                                     id: catLabel
                                     anchors.centerIn: parent
-                                    text: rowDelegate.isApps ? (rowDelegate.modelData.category || "") : ""
+                                    text: rowDelegate.modelData.category || ""
                                     font.family: Theme.fontFamily
                                     font.pixelSize: Theme.fontSizeXs
                                     color: rowDelegate.isSelected ? Theme.accent : Theme.subtext0
@@ -4211,7 +3441,7 @@ PanelWindow {
 
                             // Inline Close Window Button (Window Switcher mode only)
                             Rectangle {
-                                visible: rowDelegate.isApps && rowDelegate.modelData.itemKind === "window"
+                                visible: rowDelegate.modelData.itemKind === "window"
                                          && (rowMouse.containsMouse || rowWinCloseMouse.containsMouse || rowDelegate.isSelected)
                                 implicitWidth: 22
                                 implicitHeight: 22
@@ -4241,131 +3471,7 @@ PanelWindow {
                                     onClicked: function(mouse) {
                                         mouse.accepted = true;
                                         root.closeContextMenu();
-                                        if (rowDelegate.isApps)
-                                            root.closeWindowItem(rowDelegate.modelData);
-                                    }
-                                }
-                            }
-                        }
-
-                        // Clipboard List Row Content (48 px)
-                        RowLayout {
-                            visible: !rowDelegate.isApps
-                            anchors.fill: parent
-                            anchors.leftMargin: Theme.spaceSm
-                            anchors.rightMargin: 6
-                            spacing: Theme.spaceSm
-
-                            // Left Type Badge / Thumbnail Preview
-                            ClippingRectangle {
-                                id: listThumbBox
-                                implicitWidth: 58
-                                implicitHeight: 34
-                                radius: Theme.radiusSm
-                                border.width: 0
-                                color: rowThumb.visible
-                                       ? Theme.crust
-                                       : (!rowDelegate.isApps
-                                          ? Qt.rgba(
-                                                root.badgeColorFor(rowDelegate.modelData.kind).r,
-                                                root.badgeColorFor(rowDelegate.modelData.kind).g,
-                                                root.badgeColorFor(rowDelegate.modelData.kind).b,
-                                                0.14
-                                            )
-                                          : Qt.rgba(Theme.surface2.r, Theme.surface2.g, Theme.surface2.b, 0.36))
-
-                                readonly property string thumbSource: (!rowDelegate.isApps && rowDelegate.modelData.isImage)
-                                                                      ? root.previewSourceFor(rowDelegate.modelData.id)
-                                                                      : ""
-
-                                Image {
-                                    id: rowThumb
-                                    anchors.fill: parent
-                                    visible: listThumbBox.thumbSource !== "" && status === Image.Ready
-                                    source: listThumbBox.thumbSource
-                                    fillMode: Image.PreserveAspectCrop
-                                    asynchronous: true
-                                    cache: false
-                                }
-
-                                Row {
-                                    anchors.centerIn: parent
-                                    spacing: 3
-                                    visible: !rowThumb.visible
-
-                                    Text {
-                                        anchors.verticalCenter: parent.verticalCenter
-                                        text: !rowDelegate.isApps ? root.badgeIconFor(rowDelegate.modelData.kind) : ""
-                                        font.family: Theme.fontFamily
-                                        font.pixelSize: Theme.fontSizeSm
-                                        color: !rowDelegate.isApps ? root.badgeColorFor(rowDelegate.modelData.kind) : Theme.subtext0
-                                    }
-
-                                    Text {
-                                        anchors.verticalCenter: parent.verticalCenter
-                                        text: !rowDelegate.isApps ? rowDelegate.modelData.kind : ""
-                                        font.family: Theme.fontFamily
-                                        font.pixelSize: 9
-                                        font.weight: Font.Bold
-                                        color: !rowDelegate.isApps ? root.badgeColorFor(rowDelegate.modelData.kind) : Theme.subtext0
-                                    }
-                                }
-                            }
-
-                            Text {
-                                Layout.fillWidth: true
-                                text: !rowDelegate.isApps ? rowDelegate.modelData.displayTitle : ""
-                                font.family: (!rowDelegate.isApps && (rowDelegate.modelData.kind === "CODE" || rowDelegate.modelData.kind === "URL"))
-                                             ? Theme.fontFamily
-                                             : Theme.fontFamilySans
-                                font.pixelSize: Theme.fontSizeSm
-                                font.weight: rowDelegate.isSelected ? Font.DemiBold : Font.Normal
-                                color: rowDelegate.isSelected ? Theme.text : Theme.subtext1
-                                elide: Text.ElideRight
-                                maximumLineCount: 2
-                                wrapMode: Text.WrapAnywhere
-                            }
-
-                            Text {
-                                visible: !rowDelegate.isApps && rowDelegate.modelData.pinned
-                                text: "󰐃"
-                                font.family: Theme.fontFamily
-                                font.pixelSize: Theme.fontSizeSm
-                                color: Theme.accent
-                            }
-
-                            // Inline Delete Button
-                            Rectangle {
-                                implicitWidth: 26
-                                implicitHeight: 26
-                                radius: Theme.radiusSm
-                                border.width: 0
-                                color: delMouse.containsMouse
-                                       ? Qt.rgba(Theme.red.r, Theme.red.g, Theme.red.b, 0.22)
-                                       : "transparent"
-
-                                Behavior on color {
-                                    CAnim { kind: "effectsFast" }
-                                }
-
-                                Text {
-                                    anchors.centerIn: parent
-                                    text: ""
-                                    font.family: Theme.fontFamily
-                                    font.pixelSize: Theme.fontSizeSm
-                                    color: delMouse.containsMouse ? Theme.red : Theme.overlay1
-                                }
-
-                                MouseArea {
-                                    id: delMouse
-                                    anchors.fill: parent
-                                    hoverEnabled: true
-                                    cursorShape: Qt.PointingHandCursor
-                                    onClicked: function(mouse) {
-                                        mouse.accepted = true;
-                                        root.closeContextMenu();
-                                        if (!rowDelegate.isApps)
-                                            root.deleteClipboardItem(rowDelegate.modelData);
+                                        root.closeWindowItem(rowDelegate.modelData);
                                     }
                                 }
                             }
@@ -4373,7 +3479,7 @@ PanelWindow {
                     }
                 }
 
-                // Grid View (4 cols x 76 px in Apps, 2 cols x 126 px card in Clipboard)
+                // Grid View (4 cols x 76 px cards)
                 GridView {
                     id: resultsGrid
                     anchors.fill: parent
@@ -4383,9 +3489,9 @@ PanelWindow {
                     currentIndex: root.selectedIndex
                     model: root.viewMode === "grid" ? root.activeItems : []
 
-                    readonly property int columns: root.activeMode === "apps" ? 4 : 2
+                    readonly property int columns: 4
                     cellWidth: Math.floor(width / columns)
-                    cellHeight: root.activeMode === "apps" ? 84 : 134
+                    cellHeight: 84
 
                     highlightFollowsCurrentItem: false
                     highlight: Rectangle {
@@ -4414,7 +3520,6 @@ PanelWindow {
                         required property int index
 
                         readonly property bool isSelected: index === root.selectedIndex
-                        readonly property bool isApps: root.activeMode === "apps"
 
                         width: resultsGrid.cellWidth
                         height: resultsGrid.cellHeight
@@ -4424,30 +3529,17 @@ PanelWindow {
                             Anim { kind: "spatialFast" }
                         }
 
-                        Component.onCompleted: {
-                            if (!isApps && modelData && modelData.isImage)
-                                root.requestImagePreview(modelData);
-                        }
-
-                        onModelDataChanged: {
-                            if (!isApps && modelData && modelData.isImage)
-                                root.requestImagePreview(modelData);
-                        }
-
-                        // Card shell for Apps & non-image Clipboard items
                         Rectangle {
                             id: gridCard
                             anchors.fill: parent
                             anchors.margins: 4
                             radius: Theme.radiusMd
                             border.width: 0
-                            color: (!gridDelegate.isApps && gridDelegate.modelData.isImage)
+                            color: gridDelegate.isSelected
                                    ? "transparent"
-                                   : (gridDelegate.isSelected
-                                      ? "transparent"
-                                      : (gridMouse.containsMouse
-                                         ? Qt.rgba(Theme.surface1.r, Theme.surface1.g, Theme.surface1.b, 0.45)
-                                         : Qt.rgba(Theme.surface0.r, Theme.surface0.g, Theme.surface0.b, 0.52)))
+                                   : (gridMouse.containsMouse
+                                      ? Qt.rgba(Theme.surface1.r, Theme.surface1.g, Theme.surface1.b, 0.45)
+                                      : Qt.rgba(Theme.surface0.r, Theme.surface0.g, Theme.surface0.b, 0.52))
 
                             Behavior on color {
                                 CAnim { kind: "effectsFast" }
@@ -4468,9 +3560,7 @@ PanelWindow {
                                 root.selectedIndex = gridDelegate.index;
                                 if (mouse.button === Qt.RightButton) {
                                     const kindMap = { "command": "command", "window": "window", "web": "web", "file": "file", "fallback": "fallback" };
-                                    const ctxKind = gridDelegate.isApps
-                                        ? (kindMap[gridDelegate.modelData.itemKind] || "apps")
-                                        : "clipboard";
+                                    const ctxKind = kindMap[gridDelegate.modelData.itemKind] || "apps";
                                     root.openContextMenu(
                                         ctxKind,
                                         gridDelegate.modelData,
@@ -4484,23 +3574,19 @@ PanelWindow {
                                     root.closeContextMenu();
                                     return;
                                 }
-                                if (gridDelegate.isApps)
-                                    root.activateAppsTabItem(gridDelegate.modelData);
-                                else
-                                    root.activateClipboardItem(gridDelegate.modelData);
+                                root.activateAppsTabItem(gridDelegate.modelData);
                             }
                         }
 
                         // Apps / Command / Window Grid Card Content (76 px card)
                         Item {
-                            visible: gridDelegate.isApps
                             anchors.fill: gridCard
                             anchors.margins: 6
 
                             Text {
                                 anchors.top: parent.top
                                 anchors.right: parent.right
-                                visible: gridDelegate.isApps && !!gridDelegate.modelData.pinned
+                                visible: !!gridDelegate.modelData.pinned
                                 text: "󰐃"
                                 font.family: Theme.fontFamily
                                 font.pixelSize: Theme.fontSizeXs
@@ -4510,7 +3596,7 @@ PanelWindow {
                             Rectangle {
                                 anchors.top: parent.top
                                 anchors.right: parent.right
-                                visible: gridDelegate.isApps && gridDelegate.modelData.itemKind === "window"
+                                visible: gridDelegate.modelData.itemKind === "window"
                                          && !!gridDelegate.modelData.category && gridDelegate.modelData.category.length > 0
                                 implicitHeight: 14
                                 implicitWidth: gridWsLabel.implicitWidth + 8
@@ -4523,7 +3609,7 @@ PanelWindow {
                                 Text {
                                     id: gridWsLabel
                                     anchors.centerIn: parent
-                                    text: gridDelegate.isApps ? (gridDelegate.modelData.category || "") : ""
+                                    text: gridDelegate.modelData.category || ""
                                     font.family: Theme.fontFamily
                                     font.pixelSize: 8
                                     font.weight: Font.Bold
@@ -4546,7 +3632,7 @@ PanelWindow {
                                         anchors.fill: parent
                                         implicitSize: 34
                                         asynchronous: true
-                                        source: (gridDelegate.isApps && gridDelegate.modelData.iconName)
+                                        source: gridDelegate.modelData.iconName
                                                 ? Quickshell.iconPath(gridDelegate.modelData.iconName, true)
                                                 : ""
                                         visible: status === Image.Ready
@@ -4563,11 +3649,11 @@ PanelWindow {
 
                                         Text {
                                             anchors.centerIn: parent
-                                            text: (gridDelegate.isApps && gridDelegate.modelData.glyph)
+                                            text: gridDelegate.modelData.glyph
                                                   ? gridDelegate.modelData.glyph
                                                   : "󰣆"
                                             font.family: Theme.fontFamily
-                                            font.pixelSize: (gridDelegate.isApps && gridDelegate.modelData.itemKind === "app") ? 20 : 18
+                                            font.pixelSize: gridDelegate.modelData.itemKind === "app" ? 20 : 18
                                             color: gridDelegate.isSelected ? Theme.accent : Theme.subtext1
                                         }
                                     }
@@ -4576,7 +3662,7 @@ PanelWindow {
                                 Text {
                                     Layout.fillWidth: true
                                     horizontalAlignment: Text.AlignHCenter
-                                    text: gridDelegate.isApps ? (gridDelegate.modelData.name || "") : ""
+                                    text: gridDelegate.modelData.name || ""
                                     font.family: Theme.fontFamilySans
                                     font.pixelSize: Theme.fontSizeXs
                                     font.weight: gridDelegate.isSelected ? Font.Bold : Font.Medium
@@ -4587,290 +3673,6 @@ PanelWindow {
                                 }
                             }
                         }
-
-                        // Full-Bleed Clipboard IMAGE Card (126 px card, 10 px radius)
-                        ClippingRectangle {
-                            id: fullBleedImageCard
-                            visible: !gridDelegate.isApps && gridDelegate.modelData.isImage
-                            anchors.fill: gridCard
-                            radius: Theme.radiusMd
-                            color: Theme.crust
-                            border.width: 0
-
-                            readonly property string thumbSource: (!gridDelegate.isApps && gridDelegate.modelData.isImage)
-                                                                  ? root.previewSourceFor(gridDelegate.modelData.id)
-                                                                  : ""
-
-                            Image {
-                                id: gridFullBleedThumb
-                                anchors.fill: parent
-                                anchors.margins: 0
-                                visible: fullBleedImageCard.thumbSource !== "" && status === Image.Ready
-                                source: fullBleedImageCard.thumbSource
-                                fillMode: Image.PreserveAspectCrop
-                                asynchronous: true
-                                cache: false
-                            }
-
-                            Text {
-                                anchors.centerIn: parent
-                                visible: !gridFullBleedThumb.visible
-                                text: "󰋩"
-                                font.family: Theme.fontFamily
-                                font.pixelSize: 28
-                                color: Theme.mauve
-                            }
-
-                            // Subtle borderless tonal selection wash
-                            Rectangle {
-                                anchors.fill: parent
-                                visible: gridDelegate.isSelected
-                                color: Qt.rgba(Theme.accent.r, Theme.accent.g, Theme.accent.b, 0.14)
-                            }
-
-                            // Top gradient scrim for floating badges
-                            Rectangle {
-                                anchors.top: parent.top
-                                anchors.left: parent.left
-                                anchors.right: parent.right
-                                height: 38
-                                gradient: Gradient {
-                                    GradientStop { position: 0.0; color: Qt.rgba(Theme.crust.r, Theme.crust.g, Theme.crust.b, 0.85) }
-                                    GradientStop { position: 1.0; color: "transparent" }
-                                }
-                            }
-
-                            // Bottom gradient scrim for metadata pill
-                            Rectangle {
-                                anchors.bottom: parent.bottom
-                                anchors.left: parent.left
-                                anchors.right: parent.right
-                                height: 30
-                                visible: !gridDelegate.isApps && gridDelegate.modelData.imageCompactMeta.length > 0
-                                gradient: Gradient {
-                                    GradientStop { position: 0.0; color: "transparent" }
-                                    GradientStop { position: 1.0; color: Qt.rgba(Theme.crust.r, Theme.crust.g, Theme.crust.b, 0.82) }
-                                }
-                            }
-
-                            // Floating Top-Left IMAGE Badge (+ Pin icon)
-                            Rectangle {
-                                anchors.top: parent.top
-                                anchors.left: parent.left
-                                anchors.margins: 6
-                                implicitHeight: 20
-                                implicitWidth: imgBadgeRow.implicitWidth + 10
-                                radius: Theme.radiusPill
-                                border.width: 0
-                                color: gridDelegate.isSelected
-                                       ? Theme.accentActive
-                                       : Qt.rgba(Theme.mantle.r, Theme.mantle.g, Theme.mantle.b, 0.84)
-
-                                Row {
-                                    id: imgBadgeRow
-                                    anchors.centerIn: parent
-                                    spacing: 4
-
-                                    Text {
-                                        anchors.verticalCenter: parent.verticalCenter
-                                        text: "󰋩"
-                                        font.family: Theme.fontFamily
-                                        font.pixelSize: Theme.fontSizeXs
-                                        color: gridDelegate.isSelected ? Theme.accentForeground : Theme.mauve
-                                    }
-
-                                    Text {
-                                        anchors.verticalCenter: parent.verticalCenter
-                                        text: "IMAGE"
-                                        font.family: Theme.fontFamily
-                                        font.pixelSize: 9
-                                        font.weight: Font.Bold
-                                        color: gridDelegate.isSelected ? Theme.accentForeground : Theme.mauve
-                                    }
-
-                                    Text {
-                                        anchors.verticalCenter: parent.verticalCenter
-                                        visible: !gridDelegate.isApps && gridDelegate.modelData.pinned
-                                        text: "󰐃"
-                                        font.family: Theme.fontFamily
-                                        font.pixelSize: Theme.fontSizeXs
-                                        color: gridDelegate.isSelected ? Theme.accentForeground : Theme.accent
-                                    }
-                                }
-                            }
-
-                            // Floating Top-Right Delete Button
-                            Rectangle {
-                                visible: gridMouse.containsMouse || imgGridDelMouse.containsMouse || gridDelegate.isSelected
-                                anchors.top: parent.top
-                                anchors.right: parent.right
-                                anchors.margins: 6
-                                implicitWidth: 22
-                                implicitHeight: 22
-                                radius: Theme.radiusPill
-                                border.width: 0
-                                color: imgGridDelMouse.containsMouse
-                                       ? Theme.red
-                                       : Qt.rgba(Theme.mantle.r, Theme.mantle.g, Theme.mantle.b, 0.84)
-
-                                Text {
-                                    anchors.centerIn: parent
-                                    text: ""
-                                    font.family: Theme.fontFamily
-                                    font.pixelSize: Theme.fontSizeXs
-                                    color: imgGridDelMouse.containsMouse ? Theme.accentForeground : Theme.text
-                                }
-
-                                MouseArea {
-                                    id: imgGridDelMouse
-                                    anchors.fill: parent
-                                    hoverEnabled: true
-                                    cursorShape: Qt.PointingHandCursor
-                                    onClicked: function(mouse) {
-                                        mouse.accepted = true;
-                                        root.closeContextMenu();
-                                        if (!gridDelegate.isApps)
-                                            root.deleteClipboardItem(gridDelegate.modelData);
-                                    }
-                                }
-                            }
-
-                            // Floating Bottom-Left Dimensions/Size Pill
-                            Rectangle {
-                                visible: !gridDelegate.isApps && gridDelegate.modelData.imageCompactMeta.length > 0
-                                anchors.bottom: parent.bottom
-                                anchors.left: parent.left
-                                anchors.margins: 6
-                                implicitHeight: 18
-                                implicitWidth: imgMetaText.implicitWidth + 10
-                                radius: Theme.radiusPill
-                                border.width: 0
-                                color: Qt.rgba(Theme.mantle.r, Theme.mantle.g, Theme.mantle.b, 0.84)
-
-                                Text {
-                                    id: imgMetaText
-                                    anchors.centerIn: parent
-                                    text: !gridDelegate.isApps ? gridDelegate.modelData.imageCompactMeta : ""
-                                    font.family: Theme.fontFamily
-                                    font.pixelSize: 9
-                                    color: Theme.subtext1
-                                }
-                            }
-                        }
-
-                        // Clipboard TEXT / URL / CODE Grid Card Content (126 px card)
-                        ColumnLayout {
-                            visible: !gridDelegate.isApps && !gridDelegate.modelData.isImage
-                            anchors.fill: gridCard
-                            anchors.margins: Theme.spaceSm
-                            spacing: 6
-
-                            RowLayout {
-                                Layout.fillWidth: true
-                                spacing: 4
-
-                                Rectangle {
-                                    implicitHeight: 18
-                                    implicitWidth: gridBadgeRow.implicitWidth + 10
-                                    radius: Theme.radiusPill
-                                    border.width: 0
-                                    color: !gridDelegate.isApps
-                                           ? Qt.rgba(
-                                                 root.badgeColorFor(gridDelegate.modelData.kind).r,
-                                                 root.badgeColorFor(gridDelegate.modelData.kind).g,
-                                                 root.badgeColorFor(gridDelegate.modelData.kind).b,
-                                                 0.15
-                                             )
-                                           : Qt.rgba(Theme.surface2.r, Theme.surface2.g, Theme.surface2.b, 0.40)
-
-                                    Row {
-                                        id: gridBadgeRow
-                                        anchors.centerIn: parent
-                                        spacing: 3
-
-                                        Text {
-                                            anchors.verticalCenter: parent.verticalCenter
-                                            text: !gridDelegate.isApps ? root.badgeIconFor(gridDelegate.modelData.kind) : ""
-                                            font.family: Theme.fontFamily
-                                            font.pixelSize: Theme.fontSizeXs
-                                            color: !gridDelegate.isApps ? root.badgeColorFor(gridDelegate.modelData.kind) : Theme.subtext0
-                                        }
-
-                                        Text {
-                                            anchors.verticalCenter: parent.verticalCenter
-                                            text: !gridDelegate.isApps ? gridDelegate.modelData.kind : ""
-                                            font.family: Theme.fontFamily
-                                            font.pixelSize: 9
-                                            font.weight: Font.Bold
-                                            color: !gridDelegate.isApps ? root.badgeColorFor(gridDelegate.modelData.kind) : Theme.subtext0
-                                        }
-                                    }
-                                }
-
-                                Text {
-                                    visible: !gridDelegate.isApps && gridDelegate.modelData.pinned
-                                    text: "󰐃"
-                                    font.family: Theme.fontFamily
-                                    font.pixelSize: Theme.fontSizeXs
-                                    color: Theme.accent
-                                }
-
-                                Item {
-                                    Layout.fillWidth: true
-                                }
-
-                                Rectangle {
-                                    visible: gridMouse.containsMouse || gridDelMouse.containsMouse || gridDelegate.isSelected
-                                    implicitWidth: 20
-                                    implicitHeight: 20
-                                    radius: Theme.radiusSm
-                                    border.width: 0
-                                    color: gridDelMouse.containsMouse
-                                           ? Qt.rgba(Theme.red.r, Theme.red.g, Theme.red.b, 0.22)
-                                           : "transparent"
-
-                                    Behavior on color {
-                                        CAnim { kind: "effectsFast" }
-                                    }
-
-                                    Text {
-                                        anchors.centerIn: parent
-                                        text: ""
-                                        font.family: Theme.fontFamily
-                                        font.pixelSize: Theme.fontSizeXs
-                                        color: gridDelMouse.containsMouse ? Theme.red : Theme.overlay1
-                                    }
-
-                                    MouseArea {
-                                        id: gridDelMouse
-                                        anchors.fill: parent
-                                        hoverEnabled: true
-                                        cursorShape: Qt.PointingHandCursor
-                                        onClicked: function(mouse) {
-                                            mouse.accepted = true;
-                                            root.closeContextMenu();
-                                            if (!gridDelegate.isApps)
-                                                root.deleteClipboardItem(gridDelegate.modelData);
-                                        }
-                                    }
-                                }
-                            }
-
-                            Text {
-                                Layout.fillWidth: true
-                                Layout.fillHeight: true
-                                verticalAlignment: Text.AlignTop
-                                text: !gridDelegate.isApps ? gridDelegate.modelData.displayTitle : ""
-                                font.family: (!gridDelegate.isApps && (gridDelegate.modelData.kind === "CODE" || gridDelegate.modelData.kind === "URL"))
-                                             ? Theme.fontFamily
-                                             : Theme.fontFamilySans
-                                font.pixelSize: Theme.fontSizeSm
-                                color: gridDelegate.isSelected ? Theme.text : Theme.subtext1
-                                elide: Text.ElideRight
-                                maximumLineCount: 4
-                                wrapMode: Text.WrapAnywhere
-                            }
-                        }
                     }
                 }
 
@@ -4878,7 +3680,6 @@ PanelWindow {
                 ColumnLayout {
                     anchors.centerIn: parent
                     visible: root.activeItems.length === 0
-                             && !root.clipboardLoading
                              && !(root.inWindowMode && root.windowsLoading)
                              && !(root.inFileMode && root.fileSearchLoading)
                     spacing: Theme.spaceXs
@@ -4891,9 +3692,7 @@ PanelWindow {
                                  ? "󰖯"
                                  : (root.inWebMode
                                     ? "󰖟"
-                                    : (root.inFileMode
-                                       ? "󰉋"
-                                       : (root.activeMode === "apps" ? "󰍉" : "󰅌"))))
+                                    : (root.inFileMode ? "󰉋" : "󰍉")))
                         font.family: Theme.fontFamily
                         font.pixelSize: 26
                         color: Theme.overlay0
@@ -4915,98 +3714,13 @@ PanelWindow {
                                     return root.fileSearchStatusHint;
                                 return "No matching files";
                             }
-                            if (root.activeMode === "apps") {
-                                if (root.showingHiddenApps)
-                                    return "No hidden applications";
-                                return root.calcMatch ? "Press Enter to copy calculation result" : "No matching applications";
-                            }
-                            return root.clipboardEntries.length === 0 ? "No clipboard history" : "No matching items";
+                            if (root.showingHiddenApps)
+                                return "No hidden applications";
+                            return root.calcMatch ? "Press Enter to copy calculation result" : "No matching applications";
                         }
                         font.family: Theme.fontFamilySans
                         font.pixelSize: Theme.fontSizeSm
                         color: Theme.overlay1
-                    }
-                }
-            }
-
-            // -----------------------------------------------------------------
-            // Inline Image Preview Card (Selected Clipboard Image in List View)
-            // -----------------------------------------------------------------
-            Rectangle {
-                id: imagePreviewCard
-                Layout.fillWidth: true
-                visible: root.viewMode === "list" && root.selectedClipboardItem !== null && root.selectedClipboardItem.isImage
-                implicitHeight: visible ? 76 : 0
-                radius: Theme.radiusMd
-                color: Qt.rgba(Theme.crust.r, Theme.crust.g, Theme.crust.b, 0.45)
-                border.width: 0
-
-                readonly property string previewUrl: root.selectedClipboardItem
-                                                   ? root.previewSourceFor(root.selectedClipboardItem.id)
-                                                   : ""
-
-                RowLayout {
-                    anchors.fill: parent
-                    anchors.margins: 6
-                    spacing: Theme.spaceSm
-
-                    ClippingRectangle {
-                        implicitWidth: 112
-                        Layout.fillHeight: true
-                        radius: Theme.radiusSm
-                        color: Theme.crust
-                        border.width: 0
-
-                        Image {
-                            id: largeThumb
-                            anchors.fill: parent
-                            anchors.margins: 2
-                            visible: imagePreviewCard.previewUrl !== "" && status === Image.Ready
-                            source: imagePreviewCard.previewUrl
-                            fillMode: Image.PreserveAspectFit
-                            asynchronous: true
-                            cache: false
-                        }
-
-                        Text {
-                            anchors.centerIn: parent
-                            visible: !largeThumb.visible
-                            text: "󰋩"
-                            font.family: Theme.fontFamily
-                            font.pixelSize: 22
-                            color: Theme.mauve
-                        }
-                    }
-
-                    ColumnLayout {
-                        Layout.fillWidth: true
-                        spacing: 2
-
-                        Text {
-                            text: "Clipboard Image Preview"
-                            font.family: Theme.fontFamilySans
-                            font.pixelSize: Theme.fontSizeSm
-                            font.weight: Font.Bold
-                            color: Theme.mauve
-                        }
-
-                        Text {
-                            text: root.selectedClipboardItem ? root.selectedClipboardItem.imageMeta : ""
-                            font.family: Theme.fontFamily
-                            font.pixelSize: Theme.fontSizeXs
-                            color: Theme.text
-                            elide: Text.ElideRight
-                            Layout.fillWidth: true
-                        }
-
-                        Text {
-                            text: "Press Enter to paste  •  Del to delete"
-                            font.family: Theme.fontFamilySans
-                            font.pixelSize: Theme.fontSizeXs
-                            color: Theme.subtext0
-                            elide: Text.ElideRight
-                            Layout.fillWidth: true
-                        }
                     }
                 }
             }

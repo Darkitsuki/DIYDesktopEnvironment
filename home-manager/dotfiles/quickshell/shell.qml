@@ -44,6 +44,7 @@ ShellRoot {
             if (isOpen && clipboardPopup.isOpen)
                 clipboardPopup.close();
         }
+        onOpenClipboardRequested: clipboardPopup.openTab("clipboard")
     }
 
     ClipboardPopup {
