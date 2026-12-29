@@ -70,16 +70,12 @@ PanelWindow {
                     radius: Theme.radiusLg
                     scale: startMouse.pressed ? Theme.pressScale : 1.0
                     color: startMouse.containsMouse ? Theme.surfaceHover : Theme.surfaceTranslucent
-                    border.width: Theme.borderWidth
-                    border.color: startMouse.containsMouse ? Theme.accent : Theme.glassBorder
+                    border.width: 0
 
                     Behavior on scale {
                         Anim { kind: "spatialFast" }
                     }
                     Behavior on color {
-                        CAnim { kind: "effects" }
-                    }
-                    Behavior on border.color {
                         CAnim { kind: "effects" }
                     }
 

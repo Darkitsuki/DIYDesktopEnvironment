@@ -192,8 +192,7 @@ PanelWindow {
         height: contentCol.implicitHeight + Theme.spaceMd * 2
         radius: Theme.radiusLg
         color: Theme.surfaceElevated
-        border.width: Theme.borderWidth
-        border.color: Theme.borderColor
+        border.width: 0
         clip: true
 
         opacity: root.isOpen ? 1.0 : 0.0
@@ -320,14 +319,11 @@ PanelWindow {
                                 if (hovered)
                                     return Theme.surfaceHover;
                                 if (isActiveWin)
-                                    return Qt.rgba(Theme.accent.r, Theme.accent.g, Theme.accent.b, 0.14);
+                                    return Qt.rgba(Theme.accent.r, Theme.accent.g, Theme.accent.b, 0.18);
                                 return "transparent";
                             }
 
-                            border.width: isActiveWin ? Theme.borderWidth : 0
-                            border.color: isActiveWin
-                                ? Qt.rgba(Theme.accent.r, Theme.accent.g, Theme.accent.b, 0.40)
-                                : "transparent"
+                            border.width: 0
 
                             Behavior on scale {
                                 Anim { kind: "spatialFast" }

@@ -24,8 +24,7 @@ Rectangle {
     radius: Theme.radiusLg
     scale: clockMouse.pressed ? Theme.pressScale : 1.0
     color: (clockMouse.containsMouse || root.calendarOpen) ? Theme.surfaceHover : Theme.surfaceTranslucent
-    border.width: Theme.borderWidth
-    border.color: (clockMouse.containsMouse || root.calendarOpen) ? Theme.accent : Theme.glassBorder
+    border.width: 0
 
     Behavior on implicitWidth {
         Anim { kind: "spatial" }
@@ -36,10 +35,6 @@ Rectangle {
     }
 
     Behavior on color {
-        CAnim { kind: "effects" }
-    }
-
-    Behavior on border.color {
         CAnim { kind: "effects" }
     }
 

@@ -114,14 +114,10 @@ RowLayout {
         implicitWidth: visible ? (trayRow.implicitWidth + Theme.spaceSm * 2) : 0
         radius: Theme.radiusLg
         color: Theme.surfaceTranslucent
-        border.width: Theme.borderWidth
-        border.color: root.driveOpen ? Theme.accent : Theme.glassBorder
+        border.width: 0
 
         Behavior on implicitWidth {
             Anim { kind: "spatial" }
-        }
-        Behavior on border.color {
-            CAnim { kind: "effects" }
         }
 
         RowLayout {
@@ -253,8 +249,8 @@ RowLayout {
             Rectangle {
                 visible: root.trayVisible && root.gdriveVisible
                 implicitWidth: 1
-                implicitHeight: 14
-                color: Theme.surface1
+                implicitHeight: 12
+                color: Qt.rgba(Theme.text.r, Theme.text.g, Theme.text.b, 0.14)
             }
 
             Rectangle {
@@ -327,7 +323,10 @@ RowLayout {
     // -------------------------------------------------------------------------
     Rectangle {
         id: quickSettingsCluster
-        visible: ShellConfig.showQuickSettings && (ShellConfig.showNetwork || ShellConfig.showAudio || (ShellConfig.showBattery && root.hasBattery))
+        readonly property bool showNet: ShellConfig.showNetwork
+        readonly property bool showAudio: ShellConfig.showAudio
+        readonly property bool showBattery: ShellConfig.showBattery && root.hasBattery
+        visible: ShellConfig.showQuickSettings && (showNet || showAudio || showBattery)
 
         readonly property bool isLowBattery: root.hasBattery && !root.batteryCharging && root.batteryPct <= 15
         readonly property string netTooltipText: {
@@ -353,8 +352,8 @@ RowLayout {
         radius: Theme.radiusLg
         scale: (clusterMouse.pressed || audioMouse.pressed) ? Theme.pressScale : 1.0
         color: clusterHover.hovered ? Theme.surfaceHover : Theme.surfaceTranslucent
-        border.width: Theme.borderWidth
-        border.color: isLowBattery ? Theme.red : (clusterHover.hovered ? Theme.accent : Theme.glassBorder)
+        border.width: isLowBattery ? Theme.borderWidth : 0
+        border.color: isLowBattery ? Theme.red : "transparent"
 
         Behavior on implicitWidth {
             Anim { kind: "spatial" }
@@ -398,7 +397,7 @@ RowLayout {
             // Wi-Fi / Network Icon + Live Speed
             Item {
                 id: netSegment
-                visible: ShellConfig.showNetwork
+                visible: quickSettingsCluster.showNet
                 implicitWidth: visible ? netRow.implicitWidth : 0
                 implicitHeight: Theme.pillHeight
 
@@ -422,6 +421,8 @@ RowLayout {
                         id: netSpeedLabel
                         visible: NetworkService.netType !== "none"
                         Layout.alignment: Qt.AlignVCenter
+                        Layout.minimumWidth: 48
+                        horizontalAlignment: Text.AlignRight
                         text: NetworkService.formatNetSpeed(Math.max(NetworkService.netRxBps, NetworkService.netTxBps)) + "/s"
                         font.family: Theme.fontFamily
                         font.pixelSize: Theme.fontSizeMd
@@ -453,8 +454,7 @@ RowLayout {
                                 implicitHeight: netTipLabel.implicitHeight + Theme.spaceXs * 2
                                 radius: Theme.radiusMd
                                 color: Theme.surfaceElevated
-                                border.width: Theme.borderWidth
-                                border.color: Theme.borderColor
+                                border.width: 0
                                 scale: netHover.hovered ? 1.0 : 0.96
                                 transformOrigin: Item.Top
 
@@ -476,12 +476,35 @@ RowLayout {
                 }
             }
 
+            Rectangle {
+                visible: quickSettingsCluster.showNet && (quickSettingsCluster.showAudio || quickSettingsCluster.showBattery)
+                Layout.alignment: Qt.AlignVCenter
+                implicitWidth: 1
+                implicitHeight: 10
+                color: Qt.rgba(Theme.text.r, Theme.text.g, Theme.text.b, 0.14)
+            }
+
             // Audio Icon + %
             Item {
                 id: audioSegment
-                visible: ShellConfig.showAudio
-                implicitWidth: visible ? audioLabel.implicitWidth : 0
+                visible: quickSettingsCluster.showAudio
+                implicitWidth: visible ? (audioLabel.implicitWidth + 12) : 0
                 implicitHeight: Theme.pillHeight
+
+                Rectangle {
+                    anchors.verticalCenter: parent.verticalCenter
+                    anchors.left: parent.left
+                    anchors.right: parent.right
+                    height: 20
+                    radius: Theme.radiusMd
+                    color: audioMouse.containsMouse
+                        ? Qt.rgba(Theme.surface2.r, Theme.surface2.g, Theme.surface2.b, 0.42)
+                        : "transparent"
+
+                    Behavior on color {
+                        CAnim { kind: "effectsFast" }
+                    }
+                }
 
                 Text {
                     id: audioLabel
@@ -526,10 +549,18 @@ RowLayout {
                 }
             }
 
+            Rectangle {
+                visible: quickSettingsCluster.showAudio && quickSettingsCluster.showBattery
+                Layout.alignment: Qt.AlignVCenter
+                implicitWidth: 1
+                implicitHeight: 10
+                color: Qt.rgba(Theme.text.r, Theme.text.g, Theme.text.b, 0.14)
+            }
+
             // Battery Icon + %
             Item {
                 id: batterySegment
-                visible: ShellConfig.showBattery && root.hasBattery
+                visible: quickSettingsCluster.showBattery
                 implicitWidth: visible ? batteryLabel.implicitWidth : 0
                 implicitHeight: Theme.pillHeight
 
@@ -573,8 +604,7 @@ RowLayout {
                                 implicitHeight: batteryTipLabel.implicitHeight + Theme.spaceXs * 2
                                 radius: Theme.radiusMd
                                 color: Theme.surfaceElevated
-                                border.width: Theme.borderWidth
-                                border.color: Theme.borderColor
+                                border.width: 0
                                 scale: batteryHover.hovered ? 1.0 : 0.96
                                 transformOrigin: Item.Top
 

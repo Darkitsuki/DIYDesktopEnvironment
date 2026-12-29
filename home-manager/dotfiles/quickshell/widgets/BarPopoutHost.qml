@@ -183,8 +183,7 @@ PanelWindow {
         height: targetHeight
         radius: Theme.radiusLg
         color: Theme.surfaceElevated
-        border.width: Theme.borderWidth
-        border.color: Theme.borderColor
+        border.width: 0
         clip: true
 
         opacity: root.isOpen ? 1.0 : 0.0
@@ -330,8 +329,7 @@ PanelWindow {
                             radius: Theme.radiusSm
                             scale: openFolderMouse.pressed ? Theme.pressScale : 1.0
                             color: openFolderMouse.containsMouse ? Theme.surfaceHover : Theme.surface0
-                            border.width: Theme.borderWidth
-                            border.color: Theme.glassBorder
+                            border.width: 0
 
                             Behavior on scale {
                                 Anim { kind: "spatialFast" }
@@ -435,8 +433,7 @@ PanelWindow {
                             radius: Theme.radiusSm
                             scale: todayMouse.pressed ? Theme.pressScale : 1.0
                             color: todayMouse.containsMouse ? Theme.surfaceHover : Theme.surface0
-                            border.width: Theme.borderWidth
-                            border.color: Theme.glassBorder
+                            border.width: 0
 
                             Behavior on scale {
                                 Anim { kind: "spatialFast" }

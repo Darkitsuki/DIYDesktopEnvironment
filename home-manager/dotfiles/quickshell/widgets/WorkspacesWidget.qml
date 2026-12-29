@@ -359,8 +359,7 @@ Rectangle {
     implicitWidth: wsRow.implicitWidth + Theme.spaceXs * 2
     radius: Theme.radiusLg
     color: Theme.surfaceTranslucent
-    border.width: Theme.borderWidth
-    border.color: Theme.glassBorder
+    border.width: 0
 
     Behavior on implicitWidth {
         Anim { kind: "spatial" }
@@ -436,18 +435,8 @@ Rectangle {
                     return "transparent";
                 }
 
-                border.width: Theme.borderWidth
-                border.color: {
-                    if (isUrgent && !isActive)
-                        return Theme.red;
-                    if (isActive)
-                        return "transparent";
-                    if (hovered)
-                        return Qt.rgba(Theme.accent.r, Theme.accent.g, Theme.accent.b, 0.45);
-                    if (isPopulated)
-                        return Qt.rgba(Theme.text.r, Theme.text.g, Theme.text.b, 0.06);
-                    return "transparent";
-                }
+                border.width: (isUrgent && !isActive) ? Theme.borderWidth : 0
+                border.color: (isUrgent && !isActive) ? Theme.red : "transparent"
 
                 Behavior on implicitWidth {
                     Anim { kind: "spatialFast" }
@@ -485,7 +474,7 @@ Rectangle {
                                 return Theme.accent;
                             if (wsPill.isPopulated)
                                 return Theme.text;
-                            return Theme.overlay0;
+                            return Qt.rgba(Theme.subtext0.r, Theme.subtext0.g, Theme.subtext0.b, 0.78);
                         }
 
                         Behavior on color {
@@ -587,14 +576,7 @@ Rectangle {
                 return Qt.rgba(Theme.surface1.r, Theme.surface1.g, Theme.surface1.b, 0.42);
             }
 
-            border.width: Theme.borderWidth
-            border.color: {
-                if (root.specialMagicActive)
-                    return Theme.mauve;
-                if (hovered)
-                    return Qt.rgba(Theme.mauve.r, Theme.mauve.g, Theme.mauve.b, 0.45);
-                return Qt.rgba(Theme.text.r, Theme.text.g, Theme.text.b, 0.06);
-            }
+            border.width: 0
 
             Behavior on implicitWidth {
                 Anim { kind: "spatialFast" }
@@ -603,9 +585,6 @@ Rectangle {
                 Anim { kind: "spatialFast" }
             }
             Behavior on color {
-                CAnim { kind: "effects" }
-            }
-            Behavior on border.color {
                 CAnim { kind: "effects" }
             }
 

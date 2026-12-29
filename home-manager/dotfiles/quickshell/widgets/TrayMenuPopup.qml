@@ -124,8 +124,7 @@ PopupWindow {
                 implicitHeight: menuCol.implicitHeight + Theme.spaceSm * 2
                 radius: Theme.radiusLg
                 color: Theme.baseTranslucent
-                border.width: Theme.borderWidth
-                border.color: Theme.borderColor
+                border.width: 0
                 scale: root.isOpen ? 1.0 : 0.96
                 transformOrigin: Item.Top
 
