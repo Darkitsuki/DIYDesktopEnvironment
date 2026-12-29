@@ -29,6 +29,30 @@ PanelWindow {
     property var pendingClients: []
     property real pendingAnchorX: 0
 
+    readonly property string screenName: (modelData && modelData.name) ? modelData.name : ""
+
+    readonly property var targetMonitor: {
+        const mons = Hyprland.monitors.values;
+        for (let i = 0; i < mons.length; i++) {
+            if (mons[i] && mons[i].name === root.screenName)
+                return mons[i];
+        }
+        return null;
+    }
+
+    readonly property bool hasFullscreen: {
+        if (targetMonitor && targetMonitor.activeWorkspace)
+            return !!targetMonitor.activeWorkspace.hasFullscreen;
+        if (Hyprland.focusedWorkspace)
+            return !!Hyprland.focusedWorkspace.hasFullscreen;
+        return false;
+    }
+
+    onHasFullscreenChanged: {
+        if (hasFullscreen)
+            root.closeImmediate();
+    }
+
     function computeAnchorX(triggerItem) {
         if (triggerItem) {
             const pt = triggerItem.mapToItem(null, triggerItem.width / 2, 0);
@@ -53,7 +77,7 @@ PanelWindow {
     }
 
     function scheduleOpen(key, label, scratchpad, clientList, triggerItem) {
-        if (!clientList || clientList.length === 0) {
+        if (root.hasFullscreen || !clientList || clientList.length === 0) {
             root.closeImmediate();
             return;
         }

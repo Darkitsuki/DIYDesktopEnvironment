@@ -92,12 +92,14 @@ PanelWindow {
                         anchors.fill: parent
                         hoverEnabled: true
                         cursorShape: Qt.PointingHandCursor
-                        acceptedButtons: Qt.LeftButton | Qt.RightButton
+                        acceptedButtons: Qt.LeftButton | Qt.RightButton | Qt.MiddleButton
                         onClicked: function(mouse) {
                             if (mouse.button === Qt.LeftButton)
                                 Quickshell.execDetached(["quickshell", "ipc", "call", "launcher", "openApps"]);
                             else if (mouse.button === Qt.RightButton)
                                 Quickshell.execDetached(["quickshell", "ipc", "call", "launcher", "openClipboard"]);
+                            else if (mouse.button === Qt.MiddleButton)
+                                Quickshell.execDetached(["quickshell", "ipc", "call", "settings", "toggle"]);
                         }
                     }
                 }

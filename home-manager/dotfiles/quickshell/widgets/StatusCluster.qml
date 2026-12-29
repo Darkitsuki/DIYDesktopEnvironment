@@ -377,13 +377,15 @@ RowLayout {
             anchors.fill: parent
             z: 0
             cursorShape: Qt.PointingHandCursor
-            acceptedButtons: Qt.LeftButton | Qt.RightButton
+            acceptedButtons: Qt.LeftButton | Qt.RightButton | Qt.MiddleButton
 
             onClicked: function(mouse) {
                 if (mouse.button === Qt.LeftButton) {
                     Quickshell.execDetached(["quickshell", "ipc", "call", "popups", "toggleQuickSettings"]);
                 } else if (mouse.button === Qt.RightButton) {
                     Quickshell.execDetached(["quickshell", "ipc", "call", "popups", "togglePowerMenu"]);
+                } else if (mouse.button === Qt.MiddleButton) {
+                    Quickshell.execDetached(["quickshell", "ipc", "call", "settings", "toggle"]);
                 }
             }
         }

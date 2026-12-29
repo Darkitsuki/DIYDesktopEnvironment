@@ -6,6 +6,7 @@ import Quickshell.Wayland
 import QtQuick
 import QtQuick.Layouts
 import ".."
+import "../services"
 
 PanelWindow {
     id: root
@@ -24,7 +25,40 @@ PanelWindow {
 
     property int monthOffset: 0
 
+    readonly property string screenName: (modelData && modelData.name) ? modelData.name : ""
+
+    readonly property var targetMonitor: {
+        const mons = Hyprland.monitors.values;
+        for (let i = 0; i < mons.length; i++) {
+            if (mons[i] && mons[i].name === root.screenName)
+                return mons[i];
+        }
+        return null;
+    }
+
+    readonly property bool hasFullscreen: {
+        if (targetMonitor && targetMonitor.activeWorkspace)
+            return !!targetMonitor.activeWorkspace.hasFullscreen;
+        if (Hyprland.focusedWorkspace)
+            return !!Hyprland.focusedWorkspace.hasFullscreen;
+        return false;
+    }
+
+    readonly property string dataDir: {
+        const xdg = (Quickshell.env("XDG_DATA_HOME") || "").trim();
+        if (xdg.length > 0)
+            return xdg;
+        return EnvConfig.homeDir.length > 0 ? (EnvConfig.homeDir + "/.local/share") : "";
+    }
+
+    onHasFullscreenChanged: {
+        if (hasFullscreen && root.isOpen)
+            root.close();
+    }
+
     function open(kind, triggerItem) {
+        if (root.hasFullscreen)
+            return;
         if (triggerItem && root.barWindow && root.barWindow.width > 0) {
             const pt = triggerItem.mapToItem(null, triggerItem.width / 2, 0);
             const distFromRight = root.barWindow.width - pt.x;
@@ -316,7 +350,11 @@ PanelWindow {
                                 hoverEnabled: true
                                 cursorShape: Qt.PointingHandCursor
                                 onClicked: {
-                                    Quickshell.execDetached(["/home/HoaHung/.local/share/nautilus/scripts/Sync Google Drive Now"]);
+                                    const syncScript = root.dataDir.length > 0
+                                        ? (root.dataDir + "/nautilus/scripts/Sync Google Drive Now")
+                                        : "";
+                                    if (syncScript.length > 0)
+                                        Quickshell.execDetached([syncScript]);
                                     root.close();
                                 }
                             }
@@ -353,7 +391,13 @@ PanelWindow {
                                 hoverEnabled: true
                                 cursorShape: Qt.PointingHandCursor
                                 onClicked: {
-                                    Quickshell.execDetached(["nautilus", "/run/media/HoaHung/08444857444849A0/Google Drive"]);
+                                    const gdriveDir = EnvConfig.sdCardMount.length > 0
+                                        ? (/\/Google Drive\/?$/.test(EnvConfig.sdCardMount)
+                                            ? EnvConfig.sdCardMount
+                                            : (EnvConfig.sdCardMount + "/Google Drive"))
+                                        : EnvConfig.homeDir;
+                                    if (gdriveDir.length > 0)
+                                        Quickshell.execDetached(["nautilus", gdriveDir]);
                                     root.close();
                                 }
                             }
