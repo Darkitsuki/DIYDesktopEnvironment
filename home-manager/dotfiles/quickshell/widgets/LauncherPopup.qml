@@ -17,6 +17,9 @@ PanelWindow {
 
     property bool isOpen: false
     property bool windowPinned: false
+    property bool forceHideNow: false
+    property bool temporarilyUnfocusedForFocus: false
+    property string pendingFocusAddress: ""
 
     property string viewMode: "list"   // "list" | "grid"
     property int selectedIndex: 0
@@ -111,7 +114,11 @@ PanelWindow {
     }
 
     onIsOpenChanged: {
-        if (!root.isOpen) {
+        if (root.isOpen) {
+            root.forceHideNow = false;
+            root.temporarilyUnfocusedForFocus = false;
+        } else {
+            root.temporarilyUnfocusedForFocus = false;
             fileSearchDebounceTimer.stop();
             root.fileSearchPendingRestart = false;
             if (fileSearchProc.running)
@@ -2149,6 +2156,10 @@ PanelWindow {
             return;
         }
         closeContextMenu();
+        focusWindowTimer.stop();
+        root.pendingFocusAddress = "";
+        root.forceHideNow = false;
+        root.temporarilyUnfocusedForFocus = false;
 
         if (root.isOpen) {
             close();
@@ -2166,6 +2177,16 @@ PanelWindow {
         focusTimer.restart();
     }
 
+    function restoreInteractiveFocus() {
+        if (root.temporarilyUnfocusedForFocus) {
+            focusWindowTimer.stop();
+            root.pendingFocusAddress = "";
+            root.temporarilyUnfocusedForFocus = false;
+        }
+        if (root.isOpen && !root.forceHideNow)
+            focusTimer.restart();
+    }
+
     function toggleCurrent() {
         if (root.isOpen)
             close();
@@ -2180,7 +2201,7 @@ PanelWindow {
             root.viewMode = targetView;
             syncViewScroll();
         }
-        searchInput.forceActiveFocus();
+        restoreInteractiveFocus();
     }
 
     function toggleViewMode() {
@@ -2189,7 +2210,7 @@ PanelWindow {
 
     function toggleWindowPin() {
         root.windowPinned = !root.windowPinned;
-        searchInput.forceActiveFocus();
+        restoreInteractiveFocus();
     }
 
     function syncViewScroll() {
@@ -2326,9 +2347,14 @@ PanelWindow {
     function focusWindowItem(item) {
         if (!item || !item.address || !/^0x[0-9a-fA-F]+$/.test(item.address))
             return;
-        Hyprland.dispatch("hl.dsp.focus({ window = \"address:" + item.address + "\" })");
-        if (!root.windowPinned)
+        root.pendingFocusAddress = item.address;
+        if (!root.windowPinned) {
+            root.forceHideNow = true;
             close();
+        } else {
+            root.temporarilyUnfocusedForFocus = true;
+        }
+        focusWindowTimer.restart();
     }
 
     function closeWindowItem(item) {
@@ -2495,30 +2521,44 @@ PanelWindow {
     }
 
     Timer {
+        id: focusWindowTimer
+        interval: 85
+        repeat: false
+        onTriggered: {
+            const addr = root.pendingFocusAddress;
+            root.pendingFocusAddress = "";
+            if (addr && /^0x[0-9a-fA-F]+$/.test(addr))
+                Hyprland.dispatch("hl.dsp.focus({ window = \"address:" + addr + "\" })");
+            if (!root.isOpen && paletteCard.opacity <= 0.01)
+                root.forceHideNow = false;
+        }
+    }
+
+    Timer {
         id: focusTimer
         interval: 16
         repeat: false
         onTriggered: {
-            if (root.isOpen)
+            if (root.isOpen && !root.forceHideNow && !root.temporarilyUnfocusedForFocus)
                 searchInput.forceActiveFocus();
         }
     }
 
     onVisibleChanged: {
-        if (visible && root.isOpen)
+        if (visible && root.isOpen && !root.forceHideNow && !root.temporarilyUnfocusedForFocus)
             focusTimer.restart();
     }
 
     // -------------------------------------------------------------------------
     // Layer-Shell Window Configuration
     // -------------------------------------------------------------------------
-    visible: root.isOpen || paletteCard.opacity > 0.01
+    visible: !root.forceHideNow && (root.isOpen || paletteCard.opacity > 0.01)
     color: "transparent"
     screen: root.focusedScreen
 
     WlrLayershell.namespace: "quickshell-launcher"
     WlrLayershell.layer: WlrLayer.Overlay
-    WlrLayershell.keyboardFocus: root.isOpen ? WlrKeyboardFocus.Exclusive : WlrKeyboardFocus.None
+    WlrLayershell.keyboardFocus: (root.isOpen && !root.forceHideNow && !root.temporarilyUnfocusedForFocus) ? WlrKeyboardFocus.Exclusive : WlrKeyboardFocus.None
     WlrLayershell.exclusionMode: ExclusionMode.Ignore
 
     anchors {
@@ -2561,6 +2601,11 @@ PanelWindow {
 
         opacity: root.isOpen ? 1.0 : 0.0
         scale: root.isOpen ? 1.0 : 0.96
+
+        onOpacityChanged: {
+            if (!root.isOpen && opacity <= 0.01 && root.forceHideNow)
+                root.forceHideNow = false;
+        }
 
         Behavior on opacity {
             Anim { kind: "effects" }
@@ -2613,6 +2658,7 @@ PanelWindow {
 
             onPressed: function(mouse) {
                 mouse.accepted = true;
+                root.restoreInteractiveFocus();
                 if (root.contextMenuOpen)
                     root.closeContextMenu();
                 if (mouse.button === Qt.LeftButton) {
@@ -2672,6 +2718,7 @@ PanelWindow {
                     property real startOffsetY: 0
 
                     onPressed: function(mouse) {
+                        root.restoreInteractiveFocus();
                         if (root.contextMenuOpen)
                             root.closeContextMenu();
                         const globalPt = headerDragArea.mapToItem(root.contentItem, mouse.x, mouse.y);
@@ -2719,6 +2766,13 @@ PanelWindow {
                         radius: Theme.radiusMd
                         color: Qt.rgba(Theme.crust.r, Theme.crust.g, Theme.crust.b, searchInput.activeFocus ? 0.56 : 0.42)
                         border.width: 0
+
+                        TapHandler {
+                            onPressedChanged: {
+                                if (pressed)
+                                    root.restoreInteractiveFocus();
+                            }
+                        }
 
                         Behavior on color {
                             CAnim { kind: "effectsFast" }
