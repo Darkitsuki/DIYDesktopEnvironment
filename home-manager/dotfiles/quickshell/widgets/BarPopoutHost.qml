@@ -391,13 +391,8 @@ PanelWindow {
                                 hoverEnabled: true
                                 cursorShape: Qt.PointingHandCursor
                                 onClicked: {
-                                    const gdriveDir = EnvConfig.sdCardMount.length > 0
-                                        ? (/\/Google Drive\/?$/.test(EnvConfig.sdCardMount)
-                                            ? EnvConfig.sdCardMount
-                                            : (EnvConfig.sdCardMount + "/Google Drive"))
-                                        : EnvConfig.homeDir;
-                                    if (gdriveDir.length > 0)
-                                        Quickshell.execDetached(["nautilus", gdriveDir]);
+                                    if (EnvConfig.googleDriveDir.length > 0)
+                                        Quickshell.execDetached(["nautilus", EnvConfig.googleDriveDir]);
                                     root.close();
                                 }
                             }

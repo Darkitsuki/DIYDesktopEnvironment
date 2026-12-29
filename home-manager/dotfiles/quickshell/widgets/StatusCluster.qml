@@ -301,11 +301,8 @@ RowLayout {
                             if (root.popoutHost)
                                 root.popoutHost.toggle("drive", driveBtn);
                         } else if (mouse.button === Qt.RightButton) {
-                            const gdriveDir = EnvConfig.sdCardMount.length > 0
-                                ? (EnvConfig.sdCardMount + "/Google Drive")
-                                : EnvConfig.homeDir;
-                            if (gdriveDir.length > 0)
-                                Quickshell.execDetached(["nautilus", gdriveDir]);
+                            if (EnvConfig.googleDriveDir.length > 0)
+                                Quickshell.execDetached(["nautilus", EnvConfig.googleDriveDir]);
                         }
                     }
 

@@ -23,6 +23,12 @@ QtObject {
     }
     readonly property string batteryDevice: (Quickshell.env("DIY_BATTERY_DEVICE") || "").trim()
     readonly property string sdCardMount: (Quickshell.env("DIY_SD_CARD_MOUNT") || "").trim()
+    readonly property string googleDriveDir: {
+        const mount = sdCardMount.replace(/\/+$/, "");
+        if (mount.length === 0)
+            return homeDir;
+        return /\/Google Drive$/.test(mount) ? mount : (mount + "/Google Drive");
+    }
 
     // Resolved executable paths from startup PATH probe
     property string hotspotPath: ""
