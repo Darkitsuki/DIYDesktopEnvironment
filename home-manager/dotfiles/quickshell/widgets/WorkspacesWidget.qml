@@ -6,6 +6,7 @@ import Quickshell.Hyprland
 import QtQuick
 import QtQuick.Layouts
 import ".."
+import "../services"
 
 Rectangle {
     id: root
@@ -269,8 +270,8 @@ Rectangle {
         if (root.wsPopout)
             root.wsPopout.closeImmediate();
         if (typeof target === "number") {
-            if (Theme.homeDir !== "")
-                Quickshell.execDetached([Theme.homeDir + "/.config/hypr/scripts/ws-glide.sh", String(target)]);
+            if (ThemeHyprService.configDir.length > 0)
+                Quickshell.execDetached([ThemeHyprService.configDir + "/hypr/scripts/ws-glide.sh", String(target)]);
             else
                 Hyprland.dispatch("hl.dsp.focus({ workspace = " + target + " })");
         } else {

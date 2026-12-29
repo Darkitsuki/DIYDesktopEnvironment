@@ -40,9 +40,11 @@ QtObject {
     Behavior on subtext0 { ColorAnimation { duration: root.themeTransitionMs; easing.type: Easing.InOutCubic } }
 
     // Translucent & glass tokens derived from active palette
-    readonly property color baseTranslucent: Qt.rgba(base.r, base.g, base.b, 0.92)
+    property real surfaceOpacity: 0.92
+    readonly property real clampedSurfaceOpacity: Math.max(0.50, Math.min(1.00, isNaN(surfaceOpacity) ? 0.92 : surfaceOpacity))
+    readonly property color baseTranslucent: Qt.rgba(base.r, base.g, base.b, clampedSurfaceOpacity)
     readonly property color taskbarBg: Qt.rgba(crust.r, crust.g, crust.b, 0.88)
-    readonly property color surfaceTranslucent: Qt.rgba(surface0.r, surface0.g, surface0.b, 0.92)
+    readonly property color surfaceTranslucent: Qt.rgba(surface0.r, surface0.g, surface0.b, clampedSurfaceOpacity)
     readonly property color surfaceElevated: Qt.rgba(mantle.r, mantle.g, mantle.b, 0.96)
     readonly property color surfaceHover: Qt.rgba(surface1.r, surface1.g, surface1.b, 0.68)
 

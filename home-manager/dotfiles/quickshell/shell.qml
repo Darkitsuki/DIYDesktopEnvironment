@@ -18,6 +18,12 @@ ShellRoot {
 
     Component.onCompleted: StateOverrides.applyAllOnStartup()
 
+    Binding {
+        target: Theme
+        property: "surfaceOpacity"
+        value: ShellConfig.surfaceOpacity
+    }
+
     Variants {
         model: Quickshell.screens
 

@@ -1,8 +1,6 @@
 pragma ComponentBehavior: Bound
 
 import Quickshell
-import Quickshell.Io
-import Quickshell.Services.Pipewire
 import Quickshell.Services.SystemTray
 import Quickshell.Services.UPower
 import Quickshell.Widgets
@@ -18,7 +16,7 @@ RowLayout {
     required property var popoutHost
 
     readonly property bool trayVisible: ShellConfig.showTray && trayRepeater.count > 0
-    readonly property bool gdriveVisible: ShellConfig.showGdrive && root.gdriveText.length > 0 && root.gdriveClass !== "disabled"
+    readonly property bool gdriveVisible: ShellConfig.showGdrive && TrayStatusService.gdriveText.length > 0 && TrayStatusService.gdriveClass !== "disabled"
     readonly property bool driveOpen: root.popoutHost !== null
         && root.popoutHost.isOpen
         && root.popoutHost.activeKind === "drive"
@@ -26,120 +24,35 @@ RowLayout {
     Binding {
         target: root.popoutHost
         property: "gdriveText"
-        value: root.gdriveText
+        value: TrayStatusService.gdriveText
         when: root.popoutHost !== null
     }
     Binding {
         target: root.popoutHost
         property: "gdriveTooltip"
-        value: root.gdriveTooltip
+        value: TrayStatusService.gdriveTooltip
         when: root.popoutHost !== null
     }
     Binding {
         target: root.popoutHost
         property: "gdriveClass"
-        value: root.gdriveClass
+        value: TrayStatusService.gdriveClass
         when: root.popoutHost !== null
     }
 
     spacing: Theme.spaceSm
 
     // -------------------------------------------------------------------------
-    // PipeWire Audio State
+    // PipeWire Audio State (shared AudioService singleton)
     // -------------------------------------------------------------------------
-    PwObjectTracker {
-        objects: Pipewire.defaultAudioSink ? [Pipewire.defaultAudioSink] : []
-    }
-
-    readonly property var audioSink: Pipewire.defaultAudioSink
-    readonly property bool audioMuted: audioSink && audioSink.audio ? audioSink.audio.muted : false
-    readonly property int audioVolumePct: {
-        if (!audioSink || !audioSink.audio || isNaN(audioSink.audio.volume))
-            return 0;
-        return Math.round(audioSink.audio.volume * 100);
-    }
     readonly property string audioIcon: {
-        if (audioMuted)
+        if (AudioService.sinkMuted)
             return "";
-        if (audioVolumePct >= 66)
+        if (AudioService.sinkVolumePct >= 66)
             return "";
-        if (audioVolumePct >= 33)
+        if (AudioService.sinkVolumePct >= 33)
             return "";
         return "";
-    }
-
-    // -------------------------------------------------------------------------
-    // fcitx5 Input Method State (event-driven on tray change + click)
-    // -------------------------------------------------------------------------
-    property string fcitxImName: ""
-    readonly property bool isVietnamese: fcitxImName.indexOf("unikey") !== -1
-        || fcitxImName.indexOf("bamboo") !== -1
-        || fcitxImName.indexOf("viet") !== -1
-
-    Process {
-        id: fcitxProc
-        command: ["fcitx5-remote", "-n"]
-        stdout: StdioCollector {
-            onStreamFinished: {
-                root.fcitxImName = text.trim().toLowerCase();
-            }
-        }
-    }
-
-    function refreshFcitx() {
-        if (!fcitxProc.running)
-            fcitxProc.running = true;
-    }
-
-    Timer {
-        id: fcitxRefreshDelay
-        interval: 80
-        repeat: false
-        onTriggered: root.refreshFcitx()
-    }
-
-    Component.onCompleted: root.refreshFcitx()
-
-    // -------------------------------------------------------------------------
-    // Google Drive Sync State (waybar-gdrive-sync 4s poll)
-    // -------------------------------------------------------------------------
-    property string gdriveText: ""
-    property string gdriveTooltip: ""
-    property string gdriveClass: "disabled"
-
-    Process {
-        id: gdriveProcess
-        command: [EnvConfig.scriptPath("waybar-gdrive-sync")]
-        stdout: StdioCollector {
-            onStreamFinished: {
-                const raw = text.trim();
-                if (!raw) {
-                    root.gdriveText = "";
-                    root.gdriveClass = "disabled";
-                    return;
-                }
-                try {
-                    const parsed = JSON.parse(raw);
-                    root.gdriveText = parsed.text || "";
-                    root.gdriveTooltip = parsed.tooltip || "";
-                    root.gdriveClass = parsed.class || "idle";
-                } catch (e) {
-                    root.gdriveText = "";
-                    root.gdriveClass = "disabled";
-                }
-            }
-        }
-    }
-
-    Timer {
-        interval: 4000
-        running: ShellConfig.showGdrive
-        repeat: true
-        triggeredOnStart: true
-        onTriggered: {
-            if (!gdriveProcess.running)
-                gdriveProcess.running = true;
-        }
     }
 
     // -------------------------------------------------------------------------
@@ -240,13 +153,13 @@ RowLayout {
                         (trayItem.modelData.icon || "")
                     ).toLowerCase()
                     readonly property bool isFcitx: trayMeta.indexOf("fcitx") !== -1 || trayMeta.indexOf("keyboard") !== -1
-                    readonly property bool isVietnamese: root.isVietnamese
+                    readonly property bool isVietnamese: TrayStatusService.isVietnamese
                         || (isFcitx && (trayMeta.indexOf("unikey") !== -1 || trayMeta.indexOf("bamboo") !== -1 || trayMeta.indexOf("viet") !== -1))
                     readonly property string fallbackGlyph: isFcitx ? "" : "󰀻"
 
                     onTrayMetaChanged: {
                         if (isFcitx)
-                            root.refreshFcitx();
+                            TrayStatusService.refreshFcitx();
                     }
 
                     width: isFcitx ? Math.max(28, imBadgeText.implicitWidth + 8) : 22
@@ -319,12 +232,12 @@ RowLayout {
                                 } else {
                                     trayItem.modelData.activate();
                                     if (trayItem.isFcitx)
-                                        fcitxRefreshDelay.restart();
+                                        TrayStatusService.scheduleFcitxRefresh();
                                 }
                             } else if (mouse.button === Qt.MiddleButton) {
                                 trayItem.modelData.secondaryActivate();
                                 if (trayItem.isFcitx)
-                                    fcitxRefreshDelay.restart();
+                                    TrayStatusService.scheduleFcitxRefresh();
                             } else if (mouse.button === Qt.RightButton) {
                                 if (trayItem.modelData.hasMenu)
                                     trayItem.openMenu();
@@ -366,11 +279,11 @@ RowLayout {
                     font.family: Theme.fontFamily
                     font.pixelSize: Theme.fontSizeMd
                     color: {
-                        if (root.gdriveClass === "syncing")
+                        if (TrayStatusService.gdriveClass === "syncing")
                             return Theme.accent;
-                        if (root.gdriveClass === "error")
+                        if (TrayStatusService.gdriveClass === "error")
                             return Theme.red;
-                        if (root.gdriveClass === "synced")
+                        if (TrayStatusService.gdriveClass === "synced")
                             return Theme.green;
                         return Theme.text;
                     }
@@ -573,10 +486,10 @@ RowLayout {
                 Text {
                     id: audioLabel
                     anchors.centerIn: parent
-                    text: root.audioIcon + " " + root.audioVolumePct + "%"
+                    text: root.audioIcon + " " + AudioService.sinkVolumePct + "%"
                     font.family: Theme.fontFamily
                     font.pixelSize: Theme.fontSizeMd
-                    color: root.audioMuted ? Theme.subtext0 : Theme.text
+                    color: AudioService.sinkMuted ? Theme.subtext0 : Theme.text
 
                     Behavior on color {
                         CAnim { kind: "effects" }
@@ -595,20 +508,19 @@ RowLayout {
                             Quickshell.execDetached(["quickshell", "ipc", "call", "popups", "toggleQuickSettings"]);
                         } else if (mouse.button === Qt.RightButton) {
                             Quickshell.execDetached(["quickshell", "ipc", "call", "popups", "toggleAudioMenu"]);
-                        } else if (mouse.button === Qt.MiddleButton && root.audioSink && root.audioSink.audio) {
-                            root.audioSink.audio.muted = !root.audioSink.audio.muted;
+                        } else if (mouse.button === Qt.MiddleButton) {
+                            AudioService.toggleSinkMute();
                         }
                     }
 
                     property var audioWheelState: ({ accum: 0 })
 
                     onWheel: function(wheel) {
-                        if (!root.audioSink || !root.audioSink.audio)
+                        if (!AudioService.defaultSinkNode || !AudioService.defaultSinkNode.audio)
                             return;
                         const step = Theme.consumeWheelStep(audioMouse.audioWheelState, wheel);
                         if (step !== 0) {
-                            const nextVol = Math.max(0.0, Math.min(1.0, root.audioSink.audio.volume + step * 0.05));
-                            root.audioSink.audio.volume = nextVol;
+                            AudioService.setSinkVolume(AudioService.sinkVolumePct + step * 5);
                         }
                     }
                 }
