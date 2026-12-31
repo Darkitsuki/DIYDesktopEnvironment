@@ -34,7 +34,7 @@ Applies when editing `shell.qml`, `Theme.qml`, `qmldir`, `services/*.qml`, or `w
   - `target: "launcher"` -> `openApps()`, `openClipboard()` (delegates to `clipboardPopup.openTab("clipboard")`), `toggle()`
   - `target: "clipboard"` -> `open()`, `openEmoji()`, `openKaomoji()`, `openSymbols()`, `toggle()`
   - `target: "wallpaper"` -> `open()`, `close()`, `toggle()`
-  - `target: "settings"` -> `open(tab)` (`network`, `sound`, `display`, `power`, `appearance`, `keybinds`, `hyprland`), `close()`, `toggle()`
+  - `target: "settings"` -> `open(tab)` (`home`, `network`, `sound`, `display`, `power`, `input`, `storage`, `appearance`, `keybinds`, `hyprland`, `apps`, `services`, `about`), `close()`, `toggle()`
   - `target: "popups"` -> `toggleQuickSettings()`, `toggleAudioMenu()`, `togglePowerMenu()`, `togglePerfOverlay()`, `closeAll()`, `showOsd(kind, value, muted)`, `showVolume()`, `showMic()`, `showBrightness()`
   - `target: "snipping"` -> `open()`, `close()`, `toggle()`
   - `target: "edges"` -> `toggleRight()`, `toggleBottom()`, `closeAll()`
@@ -47,15 +47,20 @@ Applies when editing `shell.qml`, `Theme.qml`, `qmldir`, `services/*.qml`, or `w
   - **Pinned:** Set `root.temporarilyUnfocusedForPaste = true` (switches `WlrLayershell.keyboardFocus` to `WlrKeyboardFocus.None`), restart `pasteDispatchTimer` (`85ms`) and `restoreFocusTimer` (`140ms`).
 - `pasteDispatchTimer` inspects `hyprctl activewindow -j` and sends `CTRL SHIFT V` for terminals (`kitty`, `alacritty`, `foot`, `wezterm`, `ghostty`, `konsole`, `gnome-terminal`) or `CTRL V` otherwise (`hl.dsp.send_shortcut` with `wtype` fallback). Never remove these delays or paste will target the popup itself.
 
-## Rollback Target (`waybar`)
+## Rollback Targets (`waybar` & `ags`)
 
-- Keep `home-manager/dotfiles/waybar/` and `/usr/lib/systemd/user/waybar.service` intact. Never delete or break `waybar` configs; `waybar-gdrive-sync` is also polled by `TrayStatusService.qml`.
-- Rollback command: `systemctl --user stop quickshell.service && systemctl --user start waybar.service`.
+- Keep `home-manager/dotfiles/waybar/`, `home-manager/dotfiles/ags/`, and user units `waybar.service` and `ags.service` intact (disabled/stopped during normal Quickshell operation; `waybar-gdrive-sync` is also polled by `TrayStatusService.qml`). Never run `waybar.service` or `ags.service` concurrently with `quickshell.service`.
+- Rollback via `systemctl --user`:
+  - `systemctl --user stop quickshell.service && systemctl --user start waybar.service` (status bar only)
+  - `systemctl --user stop quickshell.service && systemctl --user start waybar.service ags.service` (full legacy pair)
 
 ## Validation
 
+- Always lint with **Qt6 `qmllint`** (on Arch Linux it may live at `/usr/lib/qt6/bin/qmllint` while `qmllint` on `PATH` can be Qt5; on other distros/NixOS resolve `qmllint6` or Qt6 `qmllint` via `PATH`):
+
 ```bash
-/usr/lib/qt6/bin/qmllint "$HOME/.config/home-manager/dotfiles/quickshell/shell.qml" "$HOME/.config/home-manager/dotfiles/quickshell/Theme.qml" "$HOME/.config/home-manager/dotfiles/quickshell/services/"*.qml "$HOME/.config/home-manager/dotfiles/quickshell/widgets/"*.qml "$HOME/.config/home-manager/dotfiles/quickshell/widgets/controlcenter/"*.qml "$HOME/.config/home-manager/dotfiles/quickshell/widgets/controlcenter/pages/"*.qml "$HOME/.config/home-manager/dotfiles/quickshell/widgets/popups/"*.qml
+QMLLINT="$(command -v qmllint6 || ([ -x /usr/lib/qt6/bin/qmllint ] && echo /usr/lib/qt6/bin/qmllint) || command -v qmllint)"
+"$QMLLINT" "$HOME/.config/home-manager/dotfiles/quickshell/shell.qml" "$HOME/.config/home-manager/dotfiles/quickshell/Theme.qml" "$HOME/.config/home-manager/dotfiles/quickshell/services/"*.qml "$HOME/.config/home-manager/dotfiles/quickshell/widgets/"*.qml "$HOME/.config/home-manager/dotfiles/quickshell/widgets/controlcenter/"*.qml "$HOME/.config/home-manager/dotfiles/quickshell/widgets/controlcenter/pages/"*.qml "$HOME/.config/home-manager/dotfiles/quickshell/widgets/popups/"*.qml
 journalctl --user -u quickshell.service -n 50 --no-pager
 lsof /dev/nvidia* /dev/dri/renderD129 2>/dev/null | grep -i quickshell || true
 ```
