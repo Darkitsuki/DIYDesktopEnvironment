@@ -8,7 +8,7 @@ Load domain rules from `$HOME/.config/.antigravity/rules/` only when editing tha
 | Path | Target / Wiring (`home.nix`) | Role |
 | :--- | :--- | :--- |
 | `home-manager/flake.nix`, `home.nix` | Flake root (`nixpkgs-unstable`) | Declares `Colloid-Catppuccin-Dark` icons and `xdg.configFile` / `home.file` symlinks |
-| `home-manager/dotfiles/hypr/` | `~/.config/hypr` (`mkOutOfStoreSymlink`) | Hyprland Lua config (`hyprland.lua`), `hyprlock.conf`, `hypridle.conf`, `hyprpaper.conf`, `hyprlauncher.conf` |
+| `home-manager/dotfiles/hypr/` | `~/.config/hypr` (`mkOutOfStoreSymlink`) | Hyprland Lua config (`hyprland.lua` + `modules/*.lua`), `hyprlock.conf`, `hypridle.conf`, `hyprpaper.conf`, `hyprlauncher.conf` |
 | `home-manager/dotfiles/quickshell/` | `~/.config/quickshell` (`mkOutOfStoreSymlink`) | Active Single-Runtime Qt6/QML desktop shell (status bar, launcher, 4-tab clipboard, 13-tab Control Center, Quick Settings with Wi-Fi/BT sub-layers, audio/power popups, OSD, perf overlay, snipping overlay, wallpaper picker) |
 | `home-manager/dotfiles/ags/` | `~/.config/ags` (`mkOutOfStoreSymlink`) | Legacy rollback target (`ags.service` disabled/stopped); kept intact alongside `waybar/` for instant rollback, never run concurrently with `quickshell.service` |
 | `home-manager/dotfiles/waybar/` | `~/.config/waybar` (`mkOutOfStoreSymlink`) | Legacy rollback status bar (`waybar.service` disabled/stopped); MUST stay intact as rollback target |
@@ -30,12 +30,12 @@ Load domain rules from `$HOME/.config/.antigravity/rules/` only when editing tha
   - Mesa/iGPU isolation variables (`MESA_VK_DEVICE_SELECT`, `__EGL_VENDOR_LIBRARY_FILENAMES`, `__GLX_VENDOR_LIBRARY_NAME`) and DRM ordering (`AQ_DRM_DEVICES`) are sourced dynamically from `$HOME/.config/uwsm/env` and host-local `machine-config.env` (with NixOS-compatible fallback paths), selecting iGPU-first in undocked/battery mode and dGPU-first when docked to a dGPU-wired display.
   - In undocked/battery mode, desktop shell services (`quickshell.service`, `swww-daemon.service`) MUST hold **0 handles** on `/dev/nvidia*` and `/dev/dri/renderD129` (verify via `lsof`) so the dGPU enters `D3cold`.
   - Never route desktop shell units onto the dGPU; only explicit offload wrappers (e.g., `prime-run`, dedicated game launchers) unset Mesa isolation.
-- **External Display & HDR Invariant:** Preserve configured bitdepth, color-management (`cm`), VRR (`misc.vrr`), and direct-scanout (`render.direct_scanout`) settings in `home-manager/dotfiles/hypr/hyprland.lua` (with per-host display overrides in gitignored `machine-local.lua` / `machine-config.env`), and keep `render.cm_auto_hdr = 0` (explicit HDR toggling lives in the user helper script `${DIY_SCRIPTS_DIR:-$HOME/.local/bin}/hypr-hdr-toggle`).
+- **External Display & HDR Invariant:** Preserve configured bitdepth, color-management (`cm`), VRR (`misc.vrr`), and direct-scanout (`render.direct_scanout`) settings in `home-manager/dotfiles/hypr/hyprland.lua` + `modules/{monitors,appearance}.lua` (with per-host display overrides in gitignored `machine-local.lua` / `machine-config.env`), and keep `render.cm_auto_hdr = 0` (explicit HDR toggling lives in the user helper script `${DIY_SCRIPTS_DIR:-$HOME/.local/bin}/hypr-hdr-toggle`).
 
 ## Visual & UX Identity
 
 - **Design Language:** **Catppuccin Mocha + Electric Blue** palette, `Colloid-Catppuccin-Dark` icons across GTK3/GTK4/xsettingsd with `QT_QPA_PLATFORMTHEME=gtk3` in `quickshell.service`, and **One UI glide** deceleration (`oneUiGlide`).
-- **Authoritative Styling Sources:** Do not guess or hardcode spacing, pill/bar heights, corner radii, animation durations, or blur parameters; inspect the authoritative source (`quickshell/Theme.qml`, `hypr/hyprland.lua`, or legacy `ags/style.css`) before modifying UI styling.
+- **Authoritative Styling Sources:** Do not guess or hardcode spacing, pill/bar heights, corner radii, animation durations, or blur parameters; inspect the authoritative source (`quickshell/Theme.qml`, `hypr/modules/appearance.lua`, or legacy `ags/style.css`) before modifying UI styling.
 - **GTK CSS Scoping Invariant:** In `gtk-3.0/gtk.css` and `gtk-4.0/gtk.css`, only `@define-color` tokens and the Matugen `@import` may be global; every layout/geometry/surface rule (`padding`, `min-height`, `border`, `font-size`, widget selectors) MUST be scoped to a target container (e.g., `filechooser`, `.nautilus-window`) to prevent breaking complex GTK3/GTK4 apps (LibreOffice, GIMP, Inkscape, Pavucontrol).
 - **Session Qt Theming:** `uwsm/env` exports `QT_QPA_PLATFORMTHEME="${QT_QPA_PLATFORMTHEME:-gtk3}"` so Qt5/Qt6 apps inherit the active dark palette and `Colloid-Catppuccin-Dark` icons.
 

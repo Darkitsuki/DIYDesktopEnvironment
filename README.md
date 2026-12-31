@@ -52,7 +52,7 @@ flowchart TD
 
 | Subsystem | Components & Ownership | Status |
 | :--- | :--- | :--- |
-| **Compositor & Session** | Hyprland (`hyprland.lua` + `hyprland-gui.lua` + gitignored `machine-local.lua`), UWSM (`uwsm/env`), SDDM (`hyprlock-mocha`), `hyprlock`, `hypridle`, `hyprlauncher` | Active |
+| **Compositor & Session** | Hyprland (`hyprland.lua` + `modules/*.lua` + `hyprland-gui.lua` + gitignored `machine-local.lua`), UWSM (`uwsm/env`), SDDM (`hyprlock-mocha`), `hyprlock`, `hypridle`, `hyprlauncher` | Active |
 | **Single-Runtime Shell (`quickshell`)** | `BarWindow` (`WorkspacesWidget`, `MprisWidget` Media Island, `StatusCluster`, `ClockWidget`, `BarPopoutHost`, `WorkspacePopout`), `LauncherPopup` (Apps, `>` Command, `@` Window Switcher, `?` Web, `f ` File, `=` Calc, `:hidden`), standalone 4-tab `ClipboardPopup` (`InsertCatalog.js`), 13-tab 2-level responsive `ControlCenterWindow`, Flat Borderless Popups (`QuickSettingsPopup` with modular `QuickSettingsWifiLayer` & `QuickSettingsBtLayer`, `AudioMenuPopup`, `PowerMenuPopup`), `OsdOverlay`, `PerfOverlay`, `SnippingOverlay`, `WallpaperPicker`, `RightEdgeRail`, `BottomEdgeDock` | Active |
 | **Quickshell Shared Singletons (`services/`)** | 9 runtime singletons registered via `services/qmldir`: `EnvConfig`, `ShellConfig`, `NetworkService`, `ThemeHyprService`, `AudioService`, `DisplayService`, `PowerThermalService`, `StateOverrides`, `TrayStatusService` | Active |
 | **Dynamic Theming & Apps** | `matugen` + `awww` (`~/.cache/diy-theme/`), scoped GTK3/GTK4 CSS (`@define-color` + Matugen `@import` global only; all layout/surface rules scoped to containers like `filechooser` / `.nautilus-window` to protect LibreOffice, GIMP, Inkscape, Pavucontrol), `QT_QPA_PLATFORMTHEME=gtk3`, `kitty`, `cava`, `mangohud`, `brave-flags.conf` | Active |
@@ -151,7 +151,7 @@ home-manager switch --flake "$HOME/.config/home-manager#$USER"
 | `snipping` | `open()`, `menu()`, `close()`, `toggle()` | Interactive region/screen capture bar |
 | `edges` | `toggleRight()`, `toggleBottom()`, `closeAll()` | Monitor-aware edge drawers (`RightEdgeRail`, `BottomEdgeDock`) |
 
-### Core Hyprland Keybinds (`home-manager/dotfiles/hypr/hyprland.lua`)
+### Core Hyprland Keybinds (`home-manager/dotfiles/hypr/modules/keybinds.lua`)
 
 | Keybind | Action |
 | :--- | :--- |
@@ -209,7 +209,7 @@ systemctl --user list-units --type=service --state=running 'quickshell*' 'waybar
 
 ```bash
 # 1. Hyprland Lua syntax & live config errors
-luac -p "$HOME/.config/home-manager/dotfiles/hypr/hyprland.lua"
+for f in "$HOME/.config/home-manager/dotfiles/hypr/"*.lua "$HOME/.config/home-manager/dotfiles/hypr/modules/"*.lua; do luac -p "$f" || exit 1; done
 hyprctl configerrors
 
 # 2. Qt6 QML lint (Arch Linux may keep Qt6 qmllint at /usr/lib/qt6/bin/qmllint; other distros/NixOS use qmllint6 or Qt6 qmllint on PATH)

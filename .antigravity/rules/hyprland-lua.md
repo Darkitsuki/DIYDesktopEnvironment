@@ -1,13 +1,13 @@
 # Hyprland 0.57.2 Lua Rules (`home-manager/dotfiles/hypr/`)
 
-Applies when editing `hyprland.lua`, `hyprland-gui.lua`, `hyprlock.conf`, `hyprlauncher.conf`, or `hypr/scripts/`.
+Applies when editing `hyprland.lua`, `modules/*.lua`, `hyprland-gui.lua`, `hyprlock.conf`, `hyprlauncher.conf`, or `hypr/scripts/`.
 
 ## Hyprland 0.57.2 Lua API Conventions
 
 - **Use Native Lua Bindings:** Configure options with `hl.config({...})`, variables with `hl.env(k, v)`, curves with `hl.curve(name, {...})`, animations with `hl.animation({...})`, monitors with `hl.monitor({...})`, and binds with `hl.bind(keys, dispatcher, opts)`.
 - **Structured Dispatchers (`hl.dsp.*`):** Prefer `hl.dsp.exec_cmd(...)`, `hl.dsp.window.close()`, `hl.dsp.window.float({ action = "toggle" })`, `hl.dsp.window.fullscreen("0")`, `hl.dsp.window.move({...})`, `hl.dsp.focus({...})`, `hl.dsp.layout(...)` over legacy raw string dispatchers.
 - **Rule Tables & Handles:** Use `hl.window_rule({ name = "...", match = { ... }, ... })` and `hl.layer_rule({ name = "...", match = { namespace = "^...$" }, ... })`. Store handles when toggling via `:set_enabled(bool)`.
-- **Include Order:** Keep `pcall(require, "machine-local")` (gitignored per-machine overrides) and `require("hyprland-gui")` (HyprMod managed overrides) at the bottom of `hyprland.lua`.
+- **Include Order & Module Layout:** `hyprland.lua` loads `modules/{env,monitors,autostart,appearance,input,keybinds,rules}.lua` in order; keep `scroll-sync.lua` and `steam-ws-follow.lua` at top level (for Quickshell `hyprctl eval` `require()` calls), with `pcall(require, "machine-local")` (gitignored) and `pcall(require, "hyprland-gui")` (HyprMod) at the bottom.
 - **Single-Instance Services:** Do NOT start `quickshell` or `ags run` via `hl.on("hyprland.start", ...)` — Quickshell runs as the single active desktop shell under `systemd/user/quickshell.service` (`ags.service` is disabled as a preserved rollback target).
 
 ## UWSM Session & Launch Prefix
@@ -43,7 +43,7 @@ Applies when editing `hyprland.lua`, `hyprland-gui.lua`, `hyprlock.conf`, `hyprl
 ## Validation
 
 ```bash
-luac -p "$HOME/.config/home-manager/dotfiles/hypr/hyprland.lua"
+for f in "$HOME/.config/home-manager/dotfiles/hypr/"*.lua "$HOME/.config/home-manager/dotfiles/hypr/modules/"*.lua; do luac -p "$f" || exit 1; done
 hyprctl configerrors
 hyprctl layers
 ```
