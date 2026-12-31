@@ -66,7 +66,9 @@ flowchart TD
 
 | Repository Path | Target / Wiring | Role |
 | :--- | :--- | :--- |
-| `home-manager/flake.nix`, `home.nix` | Flake root (`nixpkgs-unstable`) | Declares `Colloid-Catppuccin-Dark` icons and all 14 `mkOutOfStoreSymlink` targets |
+| `home-manager/flake.nix`, `home.nix` | Flake root (`nixpkgs-unstable`) | Declares `Colloid-Catppuccin-Dark` icons, imports `modules/services`, and wires all 14 `mkOutOfStoreSymlink` targets |
+| `home-manager/modules/services/` | Imported by `home.nix` | Declarative systemd user services (`default.nix`, `core.nix`, `wallpaper.nix`, `optional.nix`) with `diy.desktop.runtime` and `diy.desktop.useSystemBinaries` (Arch `PATH` vs. NixOS `packages.*`) |
+| `home-manager/hosts/example/` | Unimported template | Zero-secret host-local templates (`services.nix`, `machine-config.env.example`, `README.md`) |
 | `home-manager/dotfiles/quickshell/` | `~/.config/quickshell` (`xdg.configFile`) | Active Single-Runtime Qt6/QML desktop shell |
 | `home-manager/dotfiles/hypr/` | `~/.config/hypr` (`xdg.configFile`) | Hyprland Lua config, `hyprlock`, `hypridle`, `hyprpaper`, `hyprlauncher` |
 | `home-manager/dotfiles/ags/` | `~/.config/ags` (`xdg.configFile`) | **Legacy / rollback target** (AGS v3 / Astal GTK4; disabled by default) |
@@ -86,6 +88,7 @@ flowchart TD
 | `.antigravity/rules.md`, `.antigravity/rules/` | Symlinked at `AGENTS.md` & `.agents/rules` | Core + domain progressive-disclosure AI agent rules |
 | `opencode/` | `~/.config/opencode` | OpenCode CLI config (`cli.json`, `opencode.jsonc`, `package.json`; secrets ignored) |
 | `.gitleaks.toml` | Repo root | Scoped Gitleaks allowlist for verified `nmcli` false positives |
+| `.github/workflows/ci.yml` | GitHub Actions CI | Automated `luac -p`, `shellcheck`, full-history `gitleaks`, and repo hygiene checks |
 
 ---
 
@@ -126,11 +129,11 @@ home-manager switch --flake "$HOME/.config/home-manager#$USER"
 
 ### 3. Systemd User Service Topology
 
-> **Note:** `systemd/` is gitignored and currently managed locally under `$HOME/.config/systemd/user/` while declarative Home Manager service modules are planned.
+> **Declarative Services:** Core and wallpaper user units are managed declaratively via [`home-manager/modules/services/`](home-manager/modules/services/) (`diy.desktop.runtime = "quickshell"`, `diy.desktop.useSystemBinaries = true` on Arch Linux or `false` with `diy.desktop.packages.*` on NixOS). Host-local units stay outside Git; see [`home-manager/hosts/example/README.md`](home-manager/hosts/example/README.md) for sanitized templates and safe migration from manual `~/.config/systemd/user/` files.
 
-- **Active Core Units:** `quickshell.service`, `swww-daemon.service`, `diy-wallpaper-rotate.{service,timer}`
-- **Disabled Rollback Units:** `ags.service`, `waybar.service` (never run concurrently with `quickshell.service`)
-- **Host-Local / Optional Integrations:** `machine-config.env` (per-host monitor/GPU/path overrides), `machine-local.lua` (per-host Hyprland overrides), `rclone-*` backup units, `sd-card-automount.service`, `diy-hotspot`, and `diy-fan-boost`. All optional helpers are feature-detected by Quickshell services and degrade cleanly when absent.
+- **Active Core & Wallpaper Units (Declarative via `modules/services/`):** `quickshell.service`, `swww-daemon.service` (`awww-daemon`), `diy-wallpaper-rotate.{service,timer}`
+- **Disabled Rollback Units (`diy.desktop.runtime` or manual switch):** `ags.service` (`legacy-ags`), `waybar.service` (`legacy-waybar`) — mutually exclusive with `quickshell.service`
+- **Host-Local / Optional Integrations (Outside Git; see `hosts/example/`):** `machine-config.env` (per-host monitor/GPU/path overrides), `machine-local.lua` (per-host Hyprland overrides), `rclone-*` backup units, `sd-card-automount.service`, `diy-hotspot`, and `diy-fan-boost` (feature-detected with graceful degradation).
 
 ---
 
@@ -191,6 +194,11 @@ systemctl --user list-units --type=service --state=running 'quickshell*' 'waybar
 ---
 
 ## Validation, Security Hygiene & AI Agent Governance
+
+### Automated CI vs. Local Validation
+
+- **GitHub Actions CI ([`.github/workflows/ci.yml`](.github/workflows/ci.yml), `ubuntu-latest`):** Runs on pushes/PRs to `main` and manual dispatch — Lua syntax (`luac -p`), shell linting (`bash -n` + `shellcheck`), full-history secret scanning (`gitleaks` with `.gitleaks.toml`), and repository hygiene (0 ignored-but-tracked files, 0 tracked files `>= 10 MiB`, valid `AGENTS.md`/`.agents/rules` symlinks, agent rule line budgets).
+- **Local-Only Validation:** Qt6 `qmllint`, `home-manager` / `nix build` dry-builds, live `hyprctl configerrors`, and `DGPU_CLEAN` (`lsof`) checks run locally on the host.
 
 ### Subsystem Validation Commands
 

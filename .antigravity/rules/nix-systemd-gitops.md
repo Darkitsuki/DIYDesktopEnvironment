@@ -1,6 +1,6 @@
 # Nix Home Manager, Systemd & GitOps Rules
 
-Applies when editing `home-manager/flake.nix`, `home-manager/home.nix`, `systemd/user/*`, or sync scripts.
+Applies when editing `home-manager/flake.nix`, `home-manager/home.nix`, `home-manager/modules/services/*`, `home-manager/hosts/example/*`, `systemd/user/*`, or sync scripts.
 
 ## Home Manager `mkOutOfStoreSymlink` Rules
 
@@ -9,18 +9,18 @@ Applies when editing `home-manager/flake.nix`, `home-manager/home.nix`, `systemd
 - **Flake Visibility:** Nix flakes only read Git-tracked files. Stage new files explicitly (`git -C "$HOME/.config" add <path>`) BEFORE running `home-manager switch --flake "$HOME/.config/home-manager#$USER"`.
 - **Local Machine Overrides:** `home-manager/flake.nix` sets the host-local `username` (default `"your-username"` in `home.nix`) and `.gitignore` excludes `machine-config.env` and `home-manager/dotfiles/hypr/machine-local.lua`. Keep machine-specific edits unstaged unless intentionally updating defaults, and never run `git add -A` or `git add .`.
 
-## Systemd User Service Topology & GPU Affinity
+## Declarative User Services & GPU Affinity
 
-- `systemd/` is gitignored; host-local unit files live under `$HOME/.config/systemd/user/` outside Git.
-- **Active core units:** `quickshell.service`, `swww-daemon.service`, `diy-wallpaper-rotate.{service,timer}`
-- **Disabled rollback units:** `ags.service`, `waybar.service` (kept intact; never run concurrently with `quickshell.service`)
-- **Host-local backup/storage units (outside Git):** `rclone-config-sync.{service,timer}`, `rclone-gdrive-sd.{service,timer}`, `rclone-gdrive-sd-fast.service`, `rclone-gdrive-sd-watch.service`, `sd-card-automount.service`
-- Verify unit syntax locally before reloading:
-  ```bash
-  systemd-analyze --user verify "$HOME/.config/systemd/user/"*.service "$HOME/.config/systemd/user/"*.timer
-  systemctl --user daemon-reload
-  ```
-- Keep `quickshell.service` (`QT_QPA_PLATFORM=wayland`, `QSG_RHI_BACKEND=opengl`, `QT_QPA_PLATFORMTHEME=gtk3`) bound to `graphical-session.target` with Mesa/iGPU isolation variables sourced dynamically from `$HOME/.config/uwsm/env` and host-local `machine-config.env` (with NixOS-compatible fallback paths) so the dGPU enters `D3cold` (`DGPU_CLEAN`, 0 handles on `/dev/nvidia*` and `/dev/dri/renderD129` in undocked mode).
+- **Declarative Core & Wallpaper Modules (`home-manager/modules/services/`):**
+  - `default.nix`, `core.nix`, `wallpaper.nix`, `optional.nix` are imported by `home.nix` under `diy.desktop.*`.
+  - `diy.desktop.runtime` (`"quickshell"` | `"legacy-ags"` | `"legacy-waybar"`) declares **exclusively one** active shell service so two desktop shell runtimes are never enabled simultaneously.
+  - `diy.desktop.useSystemBinaries` (`true` on Arch Linux via `${pkgs.coreutils}/bin/env` + `PATH`; `false` on NixOS using `diy.desktop.packages.*`, guarded by non-null `assertions`).
+  - **Active core & wallpaper units (declarative):** `quickshell.service`, `swww-daemon.service` (`awww-daemon`), `diy-wallpaper-rotate.{service,timer}`.
+  - **Disabled rollback units:** `ags.service`, `waybar.service` (never run concurrently with `quickshell.service`).
+- **Host-Local Units & Templates (Outside Git):**
+  - `home-manager/hosts/example/` (`services.nix`, `machine-config.env.example`, `README.md`) is an unimported zero-secret template.
+  - `systemd/` is gitignored; host-local backup/storage units (`rclone-config-sync.{service,timer}`, `rclone-gdrive-sd.{service,timer}`, `rclone-gdrive-sd-fast.service`, `rclone-gdrive-sd-watch.service`, `sd-card-automount.service`) remain outside Git.
+- Keep `quickshell.service` (`QT_QPA_PLATFORM=wayland`, `QSG_RHI_BACKEND=opengl`, `QT_QPA_PLATFORMTHEME=gtk3`) and `swww-daemon.service` bound to `graphical-session.target` with Mesa/iGPU isolation sourced dynamically from `$HOME/.config/uwsm/env` and optional `EnvironmentFile=-%h/.config/machine-config.env` so the dGPU enters `D3cold` (`DGPU_CLEAN`, 0 handles on `/dev/nvidia*` and `/dev/dri/renderD129` in undocked mode).
 
 ## 2-Layer Backup Architecture (`rclone`) & Opt-In GitOps
 
@@ -35,6 +35,8 @@ Applies when editing `home-manager/flake.nix`, `home-manager/home.nix`, `systemd
 ## Validation
 
 ```bash
+nix build "path:$HOME/.config/home-manager#homeConfigurations.$USER.activationPackage" --no-link
+systemd-analyze --user verify "$HOME/.config/systemd/user/"*.service "$HOME/.config/systemd/user/"*.timer
 systemctl --user status quickshell.service swww-daemon.service --no-pager
 git -C "$HOME/.config" status -s
 ```
