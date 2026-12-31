@@ -88,7 +88,7 @@ flowchart TD
 | `.antigravity/rules.md`, `.antigravity/rules/` | Symlinked at `AGENTS.md` & `.agents/rules` | Core + domain progressive-disclosure AI agent rules |
 | `opencode/` | `~/.config/opencode` | OpenCode CLI config (`cli.json`, `opencode.jsonc`, `package.json`; secrets ignored) |
 | `.gitleaks.toml` | Repo root | Scoped Gitleaks allowlist for verified `nmcli` false positives |
-| `.github/workflows/ci.yml` | GitHub Actions CI | Automated `luac -p`, `shellcheck`, full-history `gitleaks`, and repo hygiene checks |
+| `.github/workflows/ci.yml` | GitHub Actions CI | Automated 5-job CI (`lua-syntax`, `shellcheck`, `secret-scan`, `repo-hygiene`, `nix-eval`) |
 
 ---
 
@@ -197,8 +197,13 @@ systemctl --user list-units --type=service --state=running 'quickshell*' 'waybar
 
 ### Automated CI vs. Local Validation
 
-- **GitHub Actions CI ([`.github/workflows/ci.yml`](.github/workflows/ci.yml), `ubuntu-latest`):** Runs on pushes/PRs to `main` and manual dispatch — Lua syntax (`luac -p`), shell linting (`bash -n` + `shellcheck`), full-history secret scanning (`gitleaks` with `.gitleaks.toml`), and repository hygiene (0 ignored-but-tracked files, 0 tracked files `>= 10 MiB`, valid `AGENTS.md`/`.agents/rules` symlinks, agent rule line budgets).
-- **Local-Only Validation:** Qt6 `qmllint`, `home-manager` / `nix build` dry-builds, live `hyprctl configerrors`, and `DGPU_CLEAN` (`lsof`) checks run locally on the host.
+- **GitHub Actions CI ([`.github/workflows/ci.yml`](.github/workflows/ci.yml), `ubuntu-latest`, `actions/checkout@v7` on Node.js 24):** Runs **5 automated jobs** on pushes/PRs to `main` and manual dispatch:
+  1. **`lua-syntax`:** Lua 5.4 syntax checks (`luac -p`) across all tracked `*.lua` files.
+  2. **`shellcheck`:** `bash -n` plus `shellcheck` across all tracked `*.sh` files.
+  3. **`secret-scan`:** Full-history `gitleaks` scan using `.gitleaks.toml`.
+  4. **`repo-hygiene`:** Verifies 0 ignored-but-tracked files, 0 tracked files `>= 10 MiB`, valid `AGENTS.md`/`.agents/rules` symlinks, and agent rule line budgets.
+  5. **`nix-eval` (`Home Manager Nix Eval`):** Installs Nix via `DeterminateSystems/nix-installer-action@v23` and dynamically evaluates `activationPackage.drvPath` for every exported `homeConfigurations` attribute in `home-manager/flake.nix`.
+- **Local-Only Validation:** Qt6 `qmllint`, full `home-manager switch` activation, live `hyprctl configerrors`, and `DGPU_CLEAN` (`lsof`) checks run locally on the host.
 
 ### Subsystem Validation Commands
 
@@ -244,7 +249,15 @@ Agent instructions are maintained in [`.antigravity/rules.md`](.antigravity/rule
 
 ### Screenshots
 
-Real session screenshots are currently pending. See [`screenshots/README.md`](screenshots/README.md) for capture guidelines, privacy rules, and planned preview slots.
+Real `1920x1080` captures from a live Single-Runtime Quickshell session (see [`screenshots/README.md`](screenshots/README.md) for the full catalog and capture/privacy guidelines):
+
+| Desktop Overview (Hyprland + Kitty) | Quickshell Status Bar & Dynamic Wallpaper |
+| :---: | :---: |
+| ![Desktop Overview](screenshots/desktop-overview.png) | ![Quickshell Status Bar](screenshots/quickshell-status-bar.png) |
+| **Quick Settings (Flat Borderless 1+2 Popup)** | **Application Launcher (`LauncherPopup`)** |
+| ![Quick Settings](screenshots/quick-settings.png) | ![Application Launcher](screenshots/application-launcher.png) |
+| **File Manager (Scoped GTK4 Nautilus)** | **System Monitoring (`PerfOverlay` + Control Center)** |
+| ![File Manager](screenshots/file-manager.png) | ![System Monitoring](screenshots/system-monitoring.png) |
 
 ### License
 
