@@ -99,9 +99,8 @@ PanelWindow {
                     width: 356
                     implicitHeight: Math.min(parent.height - 96, panelCol.implicitHeight + Theme.spaceMd * 2)
                     radius: Theme.radiusLg
-                    color: Qt.rgba(Theme.base.r, Theme.base.g, Theme.base.b, Math.max(0.75, Math.min(1.0, ShellConfig.surfaceOpacity)))
-                    border.width: Theme.borderWidth
-                    border.color: Theme.borderColor
+                    color: Theme.baseTranslucent
+                    border.width: 0
                     clip: true
                     scale: root.isOpen ? 1.0 : 0.97
                     transformOrigin: Item.TopRight
@@ -145,9 +144,10 @@ PanelWindow {
                                     radius: Theme.radiusSm
                                     color: AudioService.sinkMuted
                                         ? Qt.rgba(Theme.red.r, Theme.red.g, Theme.red.b, 0.18)
-                                        : Theme.surfaceElevated
-                                    border.width: Theme.borderWidth
-                                    border.color: AudioService.sinkMuted ? Theme.red : Theme.glassBorder
+                                        : (outMuteMouse.containsMouse ? Theme.surfaceHover : Theme.surfaceElevated)
+                                    border.width: 0
+
+                                    Behavior on color { CAnim { kind: "effectsFast" } }
 
                                     Text {
                                         anchors.centerIn: parent
@@ -158,7 +158,9 @@ PanelWindow {
                                     }
 
                                     MouseArea {
+                                        id: outMuteMouse
                                         anchors.fill: parent
+                                        hoverEnabled: true
                                         cursorShape: Qt.PointingHandCursor
                                         onClicked: AudioService.toggleSinkMute()
                                     }
@@ -242,12 +244,12 @@ PanelWindow {
                                         radius: Theme.radiusMd
                                         scale: sinkBtnMouse.pressed ? Theme.pressScale : 1.0
                                         color: sinkBtn.modelData.isDefault
-                                            ? Qt.rgba(Theme.accent.r, Theme.accent.g, Theme.accent.b, 0.16)
+                                            ? Qt.rgba(Theme.accent.r, Theme.accent.g, Theme.accent.b, sinkBtnMouse.containsMouse ? 0.28 : 0.22)
                                             : (sinkBtnMouse.containsMouse ? Theme.surfaceHover : Theme.surfaceElevated)
-                                        border.width: Theme.borderWidth
-                                        border.color: sinkBtn.modelData.isDefault ? Theme.accent : Theme.glassBorder
+                                        border.width: 0
 
                                         Behavior on scale { Anim { kind: "spatialFast" } }
+                                        Behavior on color { CAnim { kind: "effectsFast" } }
 
                                         RowLayout {
                                             anchors.fill: parent
@@ -300,9 +302,10 @@ PanelWindow {
                                     radius: Theme.radiusSm
                                     color: AudioService.sourceMuted
                                         ? Qt.rgba(Theme.red.r, Theme.red.g, Theme.red.b, 0.18)
-                                        : Theme.surfaceElevated
-                                    border.width: Theme.borderWidth
-                                    border.color: AudioService.sourceMuted ? Theme.red : Theme.glassBorder
+                                        : (inMuteMouse.containsMouse ? Theme.surfaceHover : Theme.surfaceElevated)
+                                    border.width: 0
+
+                                    Behavior on color { CAnim { kind: "effectsFast" } }
 
                                     Text {
                                         anchors.centerIn: parent
@@ -313,7 +316,9 @@ PanelWindow {
                                     }
 
                                     MouseArea {
+                                        id: inMuteMouse
                                         anchors.fill: parent
+                                        hoverEnabled: true
                                         cursorShape: Qt.PointingHandCursor
                                         onClicked: AudioService.toggleSourceMute()
                                     }
@@ -410,8 +415,7 @@ PanelWindow {
                                         implicitHeight: streamInner.implicitHeight + Theme.spaceXs * 2
                                         radius: Theme.radiusSm
                                         color: Theme.surfaceElevated
-                                        border.width: Theme.borderWidth
-                                        border.color: Theme.glassBorder
+                                        border.width: 0
 
                                         ColumnLayout {
                                             id: streamInner
@@ -503,14 +507,14 @@ PanelWindow {
                             // Footer: Sound Settings
                             Rectangle {
                                 Layout.fillWidth: true
-                                implicitHeight: 32
+                                implicitHeight: 34
                                 radius: Theme.radiusMd
                                 scale: soundSettingsMouse.pressed ? Theme.pressScale : 1.0
                                 color: soundSettingsMouse.containsMouse ? Theme.surfaceHover : Theme.surfaceElevated
-                                border.width: Theme.borderWidth
-                                border.color: soundSettingsMouse.containsMouse ? Theme.accent : Theme.glassBorder
+                                border.width: 0
 
                                 Behavior on scale { Anim { kind: "spatialFast" } }
+                                Behavior on color { CAnim { kind: "effectsFast" } }
 
                                 Text {
                                     anchors.centerIn: parent

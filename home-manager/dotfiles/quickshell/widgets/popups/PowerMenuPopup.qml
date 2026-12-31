@@ -117,9 +117,8 @@ PanelWindow {
                     width: 210
                     implicitHeight: menuCol.implicitHeight + Theme.spaceSm * 2
                     radius: Theme.radiusLg
-                    color: Qt.rgba(Theme.base.r, Theme.base.g, Theme.base.b, Math.max(0.75, Math.min(1.0, ShellConfig.surfaceOpacity)))
-                    border.width: Theme.borderWidth
-                    border.color: Theme.borderColor
+                    color: Theme.baseTranslucent
+                    border.width: 0
                     scale: root.isOpen ? 1.0 : 0.96
                     transformOrigin: Item.TopRight
 
@@ -151,8 +150,7 @@ PanelWindow {
                                 color: itemBtn.isArmed
                                     ? Theme.red
                                     : (itemMouse.containsMouse ? Theme.surfaceHover : "transparent")
-                                border.width: itemBtn.isArmed ? Theme.borderWidth : 0
-                                border.color: Theme.red
+                                border.width: 0
 
                                 Behavior on scale { Anim { kind: "spatialFast" } }
                                 Behavior on color { CAnim { kind: "effectsFast" } }

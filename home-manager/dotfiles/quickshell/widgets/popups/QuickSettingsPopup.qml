@@ -126,9 +126,8 @@ PanelWindow {
                     width: 356
                     implicitHeight: panelCol.implicitHeight + Theme.spaceMd * 2
                     radius: Theme.radiusLg
-                    color: Qt.rgba(Theme.base.r, Theme.base.g, Theme.base.b, Math.max(0.75, Math.min(1.0, ShellConfig.surfaceOpacity)))
-                    border.width: Theme.borderWidth
-                    border.color: Theme.borderColor
+                    color: Theme.baseTranslucent
+                    border.width: 0
                     scale: root.isOpen ? 1.0 : 0.97
                     transformOrigin: Item.TopRight
 
@@ -161,10 +160,16 @@ PanelWindow {
 
                             Text {
                                 visible: PowerThermalService.batteryPresent
-                                text: "󰁹 " + PowerThermalService.batteryPercent + "%"
+                                readonly property bool isChargingOrFull: {
+                                    const st = (PowerThermalService.batteryStatus || "").toLowerCase();
+                                    return st === "charging" || st === "full";
+                                }
+                                text: (isChargingOrFull ? "󰃨 " : "󰁹 ") + PowerThermalService.batteryPercent + "%"
                                 font.family: Theme.fontFamily
                                 font.pixelSize: Theme.fontSizeSm
-                                color: PowerThermalService.batteryPercent <= 15 ? Theme.red : Theme.subtext1
+                                color: isChargingOrFull
+                                    ? Theme.green
+                                    : (PowerThermalService.batteryPercent <= 15 ? Theme.red : Theme.subtext1)
                             }
                         }
 
@@ -178,14 +183,14 @@ PanelWindow {
                             // 1. Wi-Fi Tile
                             Rectangle {
                                 Layout.fillWidth: true
+                                Layout.preferredWidth: 1
                                 implicitHeight: 52
                                 radius: Theme.radiusMd
                                 scale: wifiTileMouse.pressed ? Theme.pressScale : 1.0
                                 color: NetworkService.wifiEnabled
-                                    ? Qt.rgba(Theme.accent.r, Theme.accent.g, Theme.accent.b, 0.20)
+                                    ? Qt.rgba(Theme.accent.r, Theme.accent.g, Theme.accent.b, wifiTileMouse.containsMouse ? 0.28 : 0.22)
                                     : (wifiTileMouse.containsMouse ? Theme.surfaceHover : Theme.surfaceElevated)
-                                border.width: Theme.borderWidth
-                                border.color: NetworkService.wifiEnabled ? Theme.accent : Theme.glassBorder
+                                border.width: 0
 
                                 Behavior on scale { Anim { kind: "spatialFast" } }
                                 Behavior on color { CAnim { kind: "effectsFast" } }
@@ -196,6 +201,8 @@ PanelWindow {
                                     spacing: Theme.spaceSm
 
                                     Text {
+                                        Layout.preferredWidth: 22
+                                        horizontalAlignment: Text.AlignHCenter
                                         text: NetworkService.wifiEnabled ? "󰤨" : "󰤭"
                                         font.family: Theme.fontFamily
                                         font.pixelSize: Theme.fontSizeLg
@@ -206,6 +213,8 @@ PanelWindow {
                                         Layout.fillWidth: true
                                         spacing: 1
                                         Text {
+                                            Layout.fillWidth: true
+                                            elide: Text.ElideRight
                                             text: "Wi-Fi"
                                             font.family: Theme.fontFamilySans
                                             font.pixelSize: Theme.fontSizeSm
@@ -239,14 +248,14 @@ PanelWindow {
                             Rectangle {
                                 visible: NetworkService.btAvailable
                                 Layout.fillWidth: true
+                                Layout.preferredWidth: 1
                                 implicitHeight: 52
                                 radius: Theme.radiusMd
                                 scale: btTileMouse.pressed ? Theme.pressScale : 1.0
                                 color: NetworkService.btPowered
-                                    ? Qt.rgba(Theme.accent.r, Theme.accent.g, Theme.accent.b, 0.20)
+                                    ? Qt.rgba(Theme.accent.r, Theme.accent.g, Theme.accent.b, btTileMouse.containsMouse ? 0.28 : 0.22)
                                     : (btTileMouse.containsMouse ? Theme.surfaceHover : Theme.surfaceElevated)
-                                border.width: Theme.borderWidth
-                                border.color: NetworkService.btPowered ? Theme.accent : Theme.glassBorder
+                                border.width: 0
 
                                 Behavior on scale { Anim { kind: "spatialFast" } }
                                 Behavior on color { CAnim { kind: "effectsFast" } }
@@ -257,6 +266,8 @@ PanelWindow {
                                     spacing: Theme.spaceSm
 
                                     Text {
+                                        Layout.preferredWidth: 22
+                                        horizontalAlignment: Text.AlignHCenter
                                         text: NetworkService.btPowered ? "󰂯" : "󰂲"
                                         font.family: Theme.fontFamily
                                         font.pixelSize: Theme.fontSizeLg
@@ -267,6 +278,8 @@ PanelWindow {
                                         Layout.fillWidth: true
                                         spacing: 1
                                         Text {
+                                            Layout.fillWidth: true
+                                            elide: Text.ElideRight
                                             text: "Bluetooth"
                                             font.family: Theme.fontFamilySans
                                             font.pixelSize: Theme.fontSizeSm
@@ -274,6 +287,8 @@ PanelWindow {
                                             color: Theme.text
                                         }
                                         Text {
+                                            Layout.fillWidth: true
+                                            elide: Text.ElideRight
                                             text: NetworkService.btPowered ? "On" : "Off"
                                             font.family: Theme.fontFamilySans
                                             font.pixelSize: Theme.fontSizeXs
@@ -295,15 +310,15 @@ PanelWindow {
                             Rectangle {
                                 visible: EnvConfig.hasHotspot
                                 Layout.fillWidth: true
+                                Layout.preferredWidth: 1
                                 implicitHeight: 52
                                 radius: Theme.radiusMd
                                 opacity: NetworkService.hotspotBusy ? 0.6 : 1.0
                                 scale: hsTileMouse.pressed ? Theme.pressScale : 1.0
                                 color: NetworkService.hotspotActive
-                                    ? Qt.rgba(Theme.accent.r, Theme.accent.g, Theme.accent.b, 0.20)
+                                    ? Qt.rgba(Theme.accent.r, Theme.accent.g, Theme.accent.b, hsTileMouse.containsMouse ? 0.28 : 0.22)
                                     : (hsTileMouse.containsMouse ? Theme.surfaceHover : Theme.surfaceElevated)
-                                border.width: Theme.borderWidth
-                                border.color: NetworkService.hotspotActive ? Theme.accent : Theme.glassBorder
+                                border.width: 0
 
                                 Behavior on scale { Anim { kind: "spatialFast" } }
                                 Behavior on color { CAnim { kind: "effectsFast" } }
@@ -314,6 +329,8 @@ PanelWindow {
                                     spacing: Theme.spaceSm
 
                                     Text {
+                                        Layout.preferredWidth: 22
+                                        horizontalAlignment: Text.AlignHCenter
                                         text: "󰀃"
                                         font.family: Theme.fontFamily
                                         font.pixelSize: Theme.fontSizeLg
@@ -324,6 +341,8 @@ PanelWindow {
                                         Layout.fillWidth: true
                                         spacing: 1
                                         Text {
+                                            Layout.fillWidth: true
+                                            elide: Text.ElideRight
                                             text: "Hotspot"
                                             font.family: Theme.fontFamilySans
                                             font.pixelSize: Theme.fontSizeSm
@@ -357,15 +376,15 @@ PanelWindow {
                             Rectangle {
                                 visible: EnvConfig.hasFanBoost && PowerThermalService.fanBoostAvailable
                                 Layout.fillWidth: true
+                                Layout.preferredWidth: 1
                                 implicitHeight: 52
                                 radius: Theme.radiusMd
                                 opacity: PowerThermalService.fanBoostBusy ? 0.6 : 1.0
                                 scale: fanTileMouse.pressed ? Theme.pressScale : 1.0
                                 color: PowerThermalService.fanBoostEnabled
-                                    ? Qt.rgba(Theme.accent.r, Theme.accent.g, Theme.accent.b, 0.20)
+                                    ? Qt.rgba(Theme.accent.r, Theme.accent.g, Theme.accent.b, fanTileMouse.containsMouse ? 0.28 : 0.22)
                                     : (fanTileMouse.containsMouse ? Theme.surfaceHover : Theme.surfaceElevated)
-                                border.width: Theme.borderWidth
-                                border.color: PowerThermalService.fanBoostEnabled ? Theme.accent : Theme.glassBorder
+                                border.width: 0
 
                                 Behavior on scale { Anim { kind: "spatialFast" } }
                                 Behavior on color { CAnim { kind: "effectsFast" } }
@@ -376,6 +395,8 @@ PanelWindow {
                                     spacing: Theme.spaceSm
 
                                     Text {
+                                        Layout.preferredWidth: 22
+                                        horizontalAlignment: Text.AlignHCenter
                                         text: "󰈐"
                                         font.family: Theme.fontFamily
                                         font.pixelSize: Theme.fontSizeLg
@@ -386,6 +407,8 @@ PanelWindow {
                                         Layout.fillWidth: true
                                         spacing: 1
                                         Text {
+                                            Layout.fillWidth: true
+                                            elide: Text.ElideRight
                                             text: "Max Fan"
                                             font.family: Theme.fontFamilySans
                                             font.pixelSize: Theme.fontSizeSm
@@ -418,14 +441,14 @@ PanelWindow {
                             // 5. Theme Mode Tile
                             Rectangle {
                                 Layout.fillWidth: true
+                                Layout.preferredWidth: 1
                                 implicitHeight: 52
                                 radius: Theme.radiusMd
                                 scale: themeTileMouse.pressed ? Theme.pressScale : 1.0
                                 color: ThemeHyprService.themeMode === "dynamic"
-                                    ? Qt.rgba(Theme.accent.r, Theme.accent.g, Theme.accent.b, 0.20)
+                                    ? Qt.rgba(Theme.accent.r, Theme.accent.g, Theme.accent.b, themeTileMouse.containsMouse ? 0.28 : 0.22)
                                     : (themeTileMouse.containsMouse ? Theme.surfaceHover : Theme.surfaceElevated)
-                                border.width: Theme.borderWidth
-                                border.color: ThemeHyprService.themeMode === "dynamic" ? Theme.accent : Theme.glassBorder
+                                border.width: 0
 
                                 Behavior on scale { Anim { kind: "spatialFast" } }
                                 Behavior on color { CAnim { kind: "effectsFast" } }
@@ -436,6 +459,8 @@ PanelWindow {
                                     spacing: Theme.spaceSm
 
                                     Text {
+                                        Layout.preferredWidth: 22
+                                        horizontalAlignment: Text.AlignHCenter
                                         text: "󰏘"
                                         font.family: Theme.fontFamily
                                         font.pixelSize: Theme.fontSizeLg
@@ -446,6 +471,8 @@ PanelWindow {
                                         Layout.fillWidth: true
                                         spacing: 1
                                         Text {
+                                            Layout.fillWidth: true
+                                            elide: Text.ElideRight
                                             text: "Theme"
                                             font.family: Theme.fontFamilySans
                                             font.pixelSize: Theme.fontSizeSm
@@ -453,6 +480,8 @@ PanelWindow {
                                             color: Theme.text
                                         }
                                         Text {
+                                            Layout.fillWidth: true
+                                            elide: Text.ElideRight
                                             text: ThemeHyprService.themeMode === "dynamic" ? "Dynamic" : "Static"
                                             font.family: Theme.fontFamilySans
                                             font.pixelSize: Theme.fontSizeXs
@@ -476,15 +505,15 @@ PanelWindow {
                             Rectangle {
                                 visible: PowerThermalService.powerProfilesAvailable && PowerThermalService.availableProfiles.length > 0
                                 Layout.fillWidth: true
+                                Layout.preferredWidth: 1
                                 implicitHeight: 52
                                 radius: Theme.radiusMd
                                 opacity: PowerThermalService.profileBusy ? 0.6 : 1.0
                                 scale: profTileMouse.pressed ? Theme.pressScale : 1.0
                                 color: PowerThermalService.activeProfile === "performance"
-                                    ? Qt.rgba(Theme.accent.r, Theme.accent.g, Theme.accent.b, 0.20)
+                                    ? Qt.rgba(Theme.accent.r, Theme.accent.g, Theme.accent.b, profTileMouse.containsMouse ? 0.28 : 0.22)
                                     : (profTileMouse.containsMouse ? Theme.surfaceHover : Theme.surfaceElevated)
-                                border.width: Theme.borderWidth
-                                border.color: PowerThermalService.activeProfile === "performance" ? Theme.accent : Theme.glassBorder
+                                border.width: 0
 
                                 Behavior on scale { Anim { kind: "spatialFast" } }
                                 Behavior on color { CAnim { kind: "effectsFast" } }
@@ -495,6 +524,8 @@ PanelWindow {
                                     spacing: Theme.spaceSm
 
                                     Text {
+                                        Layout.preferredWidth: 22
+                                        horizontalAlignment: Text.AlignHCenter
                                         text: root.profileIcon(PowerThermalService.activeProfile)
                                         font.family: Theme.fontFamily
                                         font.pixelSize: Theme.fontSizeLg
@@ -505,6 +536,8 @@ PanelWindow {
                                         Layout.fillWidth: true
                                         spacing: 1
                                         Text {
+                                            Layout.fillWidth: true
+                                            elide: Text.ElideRight
                                             text: "Profile"
                                             font.family: Theme.fontFamilySans
                                             font.pixelSize: Theme.fontSizeSm
@@ -539,8 +572,7 @@ PanelWindow {
                             implicitHeight: slidersCol.implicitHeight + Theme.spaceSm * 2
                             radius: Theme.radiusMd
                             color: Theme.surfaceTranslucent
-                            border.width: Theme.borderWidth
-                            border.color: Theme.glassBorder
+                            border.width: 0
 
                             ColumnLayout {
                                 id: slidersCol
@@ -559,9 +591,10 @@ PanelWindow {
                                         radius: Theme.radiusSm
                                         color: AudioService.sinkMuted
                                             ? Qt.rgba(Theme.red.r, Theme.red.g, Theme.red.b, 0.18)
-                                            : Theme.surfaceElevated
-                                        border.width: Theme.borderWidth
-                                        border.color: AudioService.sinkMuted ? Theme.red : Theme.glassBorder
+                                            : (qsVolMuteMouse.containsMouse ? Theme.surfaceHover : Theme.surfaceElevated)
+                                        border.width: 0
+
+                                        Behavior on color { CAnim { kind: "effectsFast" } }
 
                                         Text {
                                             anchors.centerIn: parent
@@ -572,7 +605,9 @@ PanelWindow {
                                         }
 
                                         MouseArea {
+                                            id: qsVolMuteMouse
                                             anchors.fill: parent
+                                            hoverEnabled: true
                                             cursorShape: Qt.PointingHandCursor
                                             onClicked: AudioService.toggleSinkMute()
                                         }
@@ -650,8 +685,7 @@ PanelWindow {
                                         implicitHeight: 28
                                         radius: Theme.radiusSm
                                         color: Theme.surfaceElevated
-                                        border.width: Theme.borderWidth
-                                        border.color: Theme.glassBorder
+                                        border.width: 0
 
                                         Text {
                                             anchors.centerIn: parent
@@ -732,8 +766,7 @@ PanelWindow {
                             radius: Theme.radiusMd
                             scale: ccBtnMouse.pressed ? Theme.pressScale : 1.0
                             color: ccBtnMouse.containsMouse ? Theme.surfaceHover : Theme.surfaceElevated
-                            border.width: Theme.borderWidth
-                            border.color: ccBtnMouse.containsMouse ? Theme.accent : Theme.glassBorder
+                            border.width: 0
 
                             Behavior on scale { Anim { kind: "spatialFast" } }
                             Behavior on color { CAnim { kind: "effectsFast" } }
