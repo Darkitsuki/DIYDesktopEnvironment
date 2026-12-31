@@ -29,6 +29,20 @@ PanelWindow {
         return screens[0];
     }
 
+    readonly property bool focusedHasFullscreen: {
+        const mon = Hyprland.focusedMonitor;
+        if (mon && mon.activeWorkspace)
+            return !!mon.activeWorkspace.hasFullscreen;
+        if (Hyprland.focusedWorkspace)
+            return !!Hyprland.focusedWorkspace.hasFullscreen;
+        return false;
+    }
+
+    onFocusedHasFullscreenChanged: {
+        if (root.focusedHasFullscreen && root.isOpen)
+            root.close();
+    }
+
     function open(): void {
         root.isOpen = true;
     }
@@ -240,7 +254,15 @@ PanelWindow {
                                     anchors.fill: parent
                                     hoverEnabled: true
                                     cursorShape: Qt.PointingHandCursor
-                                    onClicked: NetworkService.toggleWifi()
+                                    acceptedButtons: Qt.LeftButton | Qt.RightButton
+                                    onClicked: function(mouse) {
+                                        if (mouse.button === Qt.RightButton) {
+                                            root.close();
+                                            root.openControlCenterRequested("network");
+                                        } else {
+                                            NetworkService.toggleWifi();
+                                        }
+                                    }
                                 }
                             }
 
@@ -302,7 +324,15 @@ PanelWindow {
                                     anchors.fill: parent
                                     hoverEnabled: true
                                     cursorShape: Qt.PointingHandCursor
-                                    onClicked: NetworkService.toggleBluetooth()
+                                    acceptedButtons: Qt.LeftButton | Qt.RightButton
+                                    onClicked: function(mouse) {
+                                        if (mouse.button === Qt.RightButton) {
+                                            root.close();
+                                            root.openControlCenterRequested("network");
+                                        } else {
+                                            NetworkService.toggleBluetooth();
+                                        }
+                                    }
                                 }
                             }
 
@@ -368,7 +398,15 @@ PanelWindow {
                                     enabled: !NetworkService.hotspotBusy
                                     hoverEnabled: true
                                     cursorShape: Qt.PointingHandCursor
-                                    onClicked: NetworkService.toggleHotspot()
+                                    acceptedButtons: Qt.LeftButton | Qt.RightButton
+                                    onClicked: function(mouse) {
+                                        if (mouse.button === Qt.RightButton) {
+                                            root.close();
+                                            root.openControlCenterRequested("network");
+                                        } else {
+                                            NetworkService.toggleHotspot();
+                                        }
+                                    }
                                 }
                             }
 
@@ -434,7 +472,15 @@ PanelWindow {
                                     enabled: !PowerThermalService.fanBoostBusy
                                     hoverEnabled: true
                                     cursorShape: Qt.PointingHandCursor
-                                    onClicked: PowerThermalService.toggleFanBoost()
+                                    acceptedButtons: Qt.LeftButton | Qt.RightButton
+                                    onClicked: function(mouse) {
+                                        if (mouse.button === Qt.RightButton) {
+                                            root.close();
+                                            root.openControlCenterRequested("power");
+                                        } else {
+                                            PowerThermalService.toggleFanBoost();
+                                        }
+                                    }
                                 }
                             }
 
@@ -495,9 +541,17 @@ PanelWindow {
                                     anchors.fill: parent
                                     hoverEnabled: true
                                     cursorShape: Qt.PointingHandCursor
-                                    onClicked: ThemeHyprService.setThemeMode(
-                                        ThemeHyprService.themeMode === "dynamic" ? "static" : "dynamic"
-                                    )
+                                    acceptedButtons: Qt.LeftButton | Qt.RightButton
+                                    onClicked: function(mouse) {
+                                        if (mouse.button === Qt.RightButton) {
+                                            root.close();
+                                            root.openControlCenterRequested("appearance");
+                                        } else {
+                                            ThemeHyprService.setThemeMode(
+                                                ThemeHyprService.themeMode === "dynamic" ? "static" : "dynamic"
+                                            );
+                                        }
+                                    }
                                 }
                             }
 
@@ -561,7 +615,15 @@ PanelWindow {
                                     enabled: !PowerThermalService.profileBusy
                                     hoverEnabled: true
                                     cursorShape: Qt.PointingHandCursor
-                                    onClicked: root.cyclePowerProfile()
+                                    acceptedButtons: Qt.LeftButton | Qt.RightButton
+                                    onClicked: function(mouse) {
+                                        if (mouse.button === Qt.RightButton) {
+                                            root.close();
+                                            root.openControlCenterRequested("power");
+                                        } else {
+                                            root.cyclePowerProfile();
+                                        }
+                                    }
                                 }
                             }
                         }
@@ -609,7 +671,15 @@ PanelWindow {
                                             anchors.fill: parent
                                             hoverEnabled: true
                                             cursorShape: Qt.PointingHandCursor
-                                            onClicked: AudioService.toggleSinkMute()
+                                            acceptedButtons: Qt.LeftButton | Qt.RightButton
+                                            onClicked: function(mouse) {
+                                                if (mouse.button === Qt.RightButton) {
+                                                    root.close();
+                                                    root.openControlCenterRequested("sound");
+                                                } else {
+                                                    AudioService.toggleSinkMute();
+                                                }
+                                            }
                                         }
                                     }
 
@@ -654,12 +724,20 @@ PanelWindow {
                                         }
 
                                         MouseArea {
+                                            id: qsVolSliderMouse
                                             anchors.fill: parent
                                             cursorShape: Qt.PointingHandCursor
+                                            property var wheelState: ({ accum: 0 })
                                             onPressed: function(mouse) { qsVolSlider.applyX(mouse.x); }
                                             onPositionChanged: function(mouse) {
                                                 if (pressed)
                                                     qsVolSlider.applyX(mouse.x);
+                                            }
+                                            onWheel: function(wheel) {
+                                                wheel.accepted = true;
+                                                const steps = Theme.consumeWheelStep(qsVolSliderMouse.wheelState, wheel);
+                                                if (steps !== 0)
+                                                    AudioService.setSinkVolume(Math.max(0, Math.min(100, AudioService.sinkVolumePct + steps * 5)));
                                             }
                                         }
                                     }
@@ -684,8 +762,10 @@ PanelWindow {
                                         implicitWidth: 28
                                         implicitHeight: 28
                                         radius: Theme.radiusSm
-                                        color: Theme.surfaceElevated
+                                        color: qsBrightBtnMouse.containsMouse ? Theme.surfaceHover : Theme.surfaceElevated
                                         border.width: 0
+
+                                        Behavior on color { CAnim { kind: "effectsFast" } }
 
                                         Text {
                                             anchors.centerIn: parent
@@ -693,6 +773,18 @@ PanelWindow {
                                             font.family: Theme.fontFamily
                                             font.pixelSize: Theme.fontSizeSm
                                             color: Theme.accent
+                                        }
+
+                                        MouseArea {
+                                            id: qsBrightBtnMouse
+                                            anchors.fill: parent
+                                            hoverEnabled: true
+                                            cursorShape: Qt.PointingHandCursor
+                                            acceptedButtons: Qt.LeftButton | Qt.RightButton
+                                            onClicked: {
+                                                root.close();
+                                                root.openControlCenterRequested("display");
+                                            }
                                         }
                                     }
 
@@ -737,12 +829,20 @@ PanelWindow {
                                         }
 
                                         MouseArea {
+                                            id: qsBrightSliderMouse
                                             anchors.fill: parent
                                             cursorShape: Qt.PointingHandCursor
+                                            property var wheelState: ({ accum: 0 })
                                             onPressed: function(mouse) { qsBrightSlider.applyX(mouse.x); }
                                             onPositionChanged: function(mouse) {
                                                 if (pressed)
                                                     qsBrightSlider.applyX(mouse.x);
+                                            }
+                                            onWheel: function(wheel) {
+                                                wheel.accepted = true;
+                                                const steps = Theme.consumeWheelStep(qsBrightSliderMouse.wheelState, wheel);
+                                                if (steps !== 0)
+                                                    DisplayService.setBacklight(Math.max(1, Math.min(100, DisplayService.brightnessPercent + steps * 5)));
                                             }
                                         }
                                     }

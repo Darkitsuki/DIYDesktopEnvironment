@@ -37,6 +37,20 @@ PanelWindow {
         return screens[0];
     }
 
+    readonly property bool focusedHasFullscreen: {
+        const mon = Hyprland.focusedMonitor;
+        if (mon && mon.activeWorkspace)
+            return !!mon.activeWorkspace.hasFullscreen;
+        if (Hyprland.focusedWorkspace)
+            return !!Hyprland.focusedWorkspace.hasFullscreen;
+        return false;
+    }
+
+    onFocusedHasFullscreenChanged: {
+        if (root.focusedHasFullscreen && root.isOpen)
+            root.close();
+    }
+
     function open(): void {
         root.armedAction = "";
         confirmResetTimer.stop();

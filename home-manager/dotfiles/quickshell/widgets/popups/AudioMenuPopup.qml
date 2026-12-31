@@ -29,6 +29,20 @@ PanelWindow {
         return screens[0];
     }
 
+    readonly property bool focusedHasFullscreen: {
+        const mon = Hyprland.focusedMonitor;
+        if (mon && mon.activeWorkspace)
+            return !!mon.activeWorkspace.hasFullscreen;
+        if (Hyprland.focusedWorkspace)
+            return !!Hyprland.focusedWorkspace.hasFullscreen;
+        return false;
+    }
+
+    onFocusedHasFullscreenChanged: {
+        if (root.focusedHasFullscreen && root.isOpen)
+            root.close();
+    }
+
     function open(): void {
         root.isOpen = true;
     }
@@ -207,12 +221,20 @@ PanelWindow {
                                     }
 
                                     MouseArea {
+                                        id: outSliderMouse
                                         anchors.fill: parent
                                         cursorShape: Qt.PointingHandCursor
+                                        property var wheelState: ({ accum: 0 })
                                         onPressed: function(mouse) { outSlider.applyX(mouse.x); }
                                         onPositionChanged: function(mouse) {
                                             if (pressed)
                                                 outSlider.applyX(mouse.x);
+                                        }
+                                        onWheel: function(wheel) {
+                                            wheel.accepted = true;
+                                            const steps = Theme.consumeWheelStep(outSliderMouse.wheelState, wheel);
+                                            if (steps !== 0)
+                                                AudioService.setSinkVolume(Math.max(0, Math.min(100, AudioService.sinkVolumePct + steps * 5)));
                                         }
                                     }
                                 }
@@ -365,12 +387,20 @@ PanelWindow {
                                     }
 
                                     MouseArea {
+                                        id: inSliderMouse
                                         anchors.fill: parent
                                         cursorShape: Qt.PointingHandCursor
+                                        property var wheelState: ({ accum: 0 })
                                         onPressed: function(mouse) { inSlider.applyX(mouse.x); }
                                         onPositionChanged: function(mouse) {
                                             if (pressed)
                                                 inSlider.applyX(mouse.x);
+                                        }
+                                        onWheel: function(wheel) {
+                                            wheel.accepted = true;
+                                            const steps = Theme.consumeWheelStep(inSliderMouse.wheelState, wheel);
+                                            if (steps !== 0)
+                                                AudioService.setSourceVolume(Math.max(0, Math.min(100, AudioService.sourceVolumePct + steps * 5)));
                                         }
                                     }
                                 }
@@ -489,12 +519,23 @@ PanelWindow {
                                                     }
 
                                                     MouseArea {
+                                                        id: appSliderMouse
                                                         anchors.fill: parent
                                                         cursorShape: Qt.PointingHandCursor
+                                                        property var wheelState: ({ accum: 0 })
                                                         onPressed: function(mouse) { appSlider.applyX(mouse.x); }
                                                         onPositionChanged: function(mouse) {
                                                             if (pressed)
                                                                 appSlider.applyX(mouse.x);
+                                                        }
+                                                        onWheel: function(wheel) {
+                                                            wheel.accepted = true;
+                                                            const steps = Theme.consumeWheelStep(appSliderMouse.wheelState, wheel);
+                                                            if (steps !== 0)
+                                                                AudioService.setStreamVolume(
+                                                                    appStream.modelData.index,
+                                                                    Math.max(0, Math.min(100, appStream.modelData.volume + steps * 5))
+                                                                );
                                                         }
                                                     }
                                                 }
