@@ -1,0 +1,130 @@
+# Lightweight GitHub Actions CI for DIYDesktopEnvironment (ubuntu-latest).
+# Note: Qt6 qmllint, Home Manager / Nix dry-builds, and DGPU_CLEAN (lsof) checks
+# are platform/runtime-specific and run locally on the host.
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  lua-syntax:
+    name: Lua Syntax (luac -p)
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Install Lua 5.4
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends lua5.4
+
+      - name: Check syntax of tracked Lua files
+        run: |
+          LUAC="$(command -v luac5.4 || command -v luac)"
+          "$LUAC" -v
+          git ls-files -z '*.lua' | xargs -0 -r -n 1 "$LUAC" -p
+
+  shellcheck:
+    name: Shell Script Lint (bash -n & shellcheck)
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Ensure shellcheck is available
+        run: |
+          if ! command -v shellcheck >/dev/null 2>&1; then
+            sudo apt-get update
+            sudo apt-get install -y --no-install-recommends shellcheck
+          fi
+          shellcheck --version
+
+      - name: Check bash syntax of tracked shell scripts
+        run: |
+          git ls-files -z '*.sh' | xargs -0 -r -n 1 bash -n
+
+      - name: Run shellcheck (fail on errors)
+        run: |
+          git ls-files -z '*.sh' | xargs -0 -r shellcheck --severity=error
+
+      - name: Report shellcheck warnings (advisory)
+        run: |
+          git ls-files -z '*.sh' | xargs -0 -r shellcheck --severity=warning || true
+
+  secret-scan:
+    name: Full-History Secret Scan (gitleaks)
+    runs-on: ubuntu-latest
+    env:
+      GITLEAKS_VERSION: "8.30.1"
+    steps:
+      - name: Checkout full history
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Install pinned gitleaks release binary
+        run: |
+          curl -fsSL \
+            "https://github.com/gitleaks/gitleaks/releases/download/v${GITLEAKS_VERSION}/gitleaks_${GITLEAKS_VERSION}_linux_x64.tar.gz" \
+            | tar -xz -C /tmp gitleaks
+          chmod +x /tmp/gitleaks
+          /tmp/gitleaks version
+
+      - name: Run full-history secret scan
+        run: |
+          /tmp/gitleaks detect --source . --config .gitleaks.toml --no-banner --redact
+
+  repo-hygiene:
+    name: Repository Hygiene
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Verify zero ignored-but-tracked files
+        run: |
+          ignored="$(git ls-files -i -c --exclude-standard)"
+          if [ -n "$ignored" ]; then
+            echo "ERROR: Ignored-but-tracked files found:"
+            echo "$ignored"
+            exit 1
+          fi
+
+      - name: Verify zero tracked files >= 10 MiB
+        run: |
+          oversized="$(git ls-files -z | xargs -0 -r stat -c '%s %n' | awk '$1 >= 10485760')"
+          if [ -n "$oversized" ]; then
+            echo "ERROR: Tracked files >= 10 MiB found:"
+            echo "$oversized"
+            exit 1
+          fi
+
+      - name: Verify AGENTS.md and .agents/rules symlinks
+        run: |
+          test -L AGENTS.md && test -f "$(readlink -e AGENTS.md)"
+          test -L .agents/rules && test -d "$(readlink -e .agents/rules)"
+
+      - name: Verify agent rule line budgets
+        run: |
+          core_lines="$(wc -l < .antigravity/rules.md)"
+          echo ".antigravity/rules.md: ${core_lines} lines (max 120)"
+          if [ "$core_lines" -gt 120 ]; then
+            echo "ERROR: .antigravity/rules.md exceeds 120 lines"
+            exit 1
+          fi
+          for f in .antigravity/rules/*.md; do
+            n="$(wc -l < "$f")"
+            echo "${f}: ${n} lines (max 90)"
+            if [ "$n" -gt 90 ]; then
+              echo "ERROR: ${f} exceeds 90 lines"
+              exit 1
+            fi
+          done
