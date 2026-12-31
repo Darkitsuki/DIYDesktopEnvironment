@@ -2108,7 +2108,17 @@ QtObject {
             "-c",
             "nmcli -t -f DEVICE,TYPE,STATE,CONNECTION device; " +
             "echo '---DIY-HOTSPOT---'; " +
-            "if [ -n \"$1\" ]; then sudo -n \"$1\" status 2>/dev/null || true; fi; " +
+            "if [ -n \"$1\" ] && command -v iw >/dev/null 2>&1; then " +
+            "  ap_if=$(iw dev 2>/dev/null | awk '$1==\"Interface\"{iface=$2;typ=\"\";has_chan=0} $1==\"type\"{typ=$2} $1==\"channel\"{has_chan=1} (typ==\"P2P-GO\" && has_chan) || typ==\"AP\"{print iface; exit}'); " +
+            "  if [ -z \"$ap_if\" ] && iw dev ap0 info >/dev/null 2>&1; then ap_if=\"ap0\"; fi; " +
+            "  if [ -n \"$ap_if\" ]; then " +
+            "    hs_ssid=$(iw dev \"$ap_if\" info 2>/dev/null | sed -n 's/^[[:space:]]*ssid //p' | head -n 1 | sed 's/\\\\/\\\\\\\\/g; s/\"/\\\\\"/g'); " +
+            "    hs_if=$(printf '%s' \"$ap_if\" | sed 's/\\\\/\\\\\\\\/g; s/\"/\\\\\"/g'); " +
+            "    printf '{\"active\":true,\"ssid\":\"%s\",\"iface\":\"%s\"}\\n' \"$hs_ssid\" \"$hs_if\"; " +
+            "  else " +
+            "    printf '{\"active\":false,\"ssid\":\"\",\"iface\":\"\"}\\n'; " +
+            "  fi; " +
+            "fi; " +
             "echo '---MODE---'; " +
             "nmcli -t -f TYPE,UUID connection show --active | while IFS=: read -r t u; do " +
             "  if [ \"$t\" = \"802-11-wireless\" ]; then " +
@@ -2145,7 +2155,8 @@ QtObject {
                         if (parsed.iface)
                             hsIface = parsed.iface.trim();
                     } catch (e) {}
-                } else {
+                }
+                if (!hsActive) {
                     const modeLine = (sigSplit[0] || "").trim();
                     if (modeLine.indexOf("ap:") === 0) {
                         hsActive = true;

@@ -221,7 +221,7 @@ QtObject {
             "else echo 'PP_MISSING'; fi; " +
             "echo '---SEP---'; " +
             // 4. Optional fan boost
-            "if [ -n \"$2\" ]; then sudo -n \"$2\" status 2>/dev/null || true; fi",
+            "if [ -n \"$2\" ]; then \"$2\" status 2>/dev/null || true; fi",
             "--",
             EnvConfig.batteryDevice,
             EnvConfig.hasFanBoost ? EnvConfig.fanBoostPath : ""

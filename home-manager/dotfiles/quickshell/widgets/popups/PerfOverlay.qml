@@ -122,7 +122,7 @@ PanelWindow {
             "if [ \"$found\" = \"0\" ]; then echo 'NO_GPU'; fi; " +
             "echo '---SEP---'; " +
             // 6. Optional fan RPM
-            "if [ -n \"$2\" ]; then sudo -n \"$2\" status 2>/dev/null || true; fi",
+            "if [ -n \"$2\" ]; then \"$2\" status 2>/dev/null || true; fi",
             "--",
             EnvConfig.batteryDevice,
             EnvConfig.hasFanBoost ? EnvConfig.fanBoostPath : ""
