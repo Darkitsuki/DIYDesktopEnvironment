@@ -1,6 +1,15 @@
 { config, pkgs, username ? "your-username", ... }:
 
 {
+  imports = [
+    ./modules/services
+  ];
+
+  diy.desktop = {
+    runtime = "quickshell";
+    useSystemBinaries = true;
+  };
+
   # Username is configured once in home-manager/flake.nix and passed via extraSpecialArgs.
   home.username = username;
   home.homeDirectory = "/home/${username}";
