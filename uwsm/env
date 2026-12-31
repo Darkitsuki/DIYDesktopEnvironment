@@ -8,7 +8,7 @@ fi
 
 # Hybrid-GPU DRM priority: honor explicit AQ_DRM_DEVICES; otherwise route
 # /dev/dri/dgpu:/dev/dri/igpu (dGPU primary) when an external display is
-# connected to RTX 3050 Ti to avoid cross-GPU PCIe blit stutter, and fall back
+# connected to the dGPU to avoid cross-GPU PCIe blit stutter, and fall back
 # to /dev/dri/igpu:/dev/dri/dgpu with Mesa EGL/Vulkan/GLX isolation when undocked.
 if [ -z "${AQ_DRM_DEVICES:-}" ] && [ -e /dev/dri/igpu ]; then
   if [ -e /dev/dri/dgpu ]; then
@@ -24,13 +24,47 @@ if [ -z "${AQ_DRM_DEVICES:-}" ] && [ -e /dev/dri/igpu ]; then
       export AQ_DRM_DEVICES="/dev/dri/dgpu:/dev/dri/igpu"
     else
       export AQ_DRM_DEVICES="/dev/dri/igpu:/dev/dri/dgpu"
-      if [ -f /usr/share/glvnd/egl_vendor.d/50_mesa.json ]; then
-        export __EGL_VENDOR_LIBRARY_FILENAMES="/usr/share/glvnd/egl_vendor.d/50_mesa.json"
+      if [ -z "${__EGL_VENDOR_LIBRARY_FILENAMES:-}" ]; then
+        if [ -n "${DIY_IGPU_EGL_VENDOR_JSON:-}" ] && [ -f "$DIY_IGPU_EGL_VENDOR_JSON" ] && [ -r "$DIY_IGPU_EGL_VENDOR_JSON" ]; then
+          export __EGL_VENDOR_LIBRARY_FILENAMES="$DIY_IGPU_EGL_VENDOR_JSON"
+        else
+          for _egl_json in \
+            /usr/share/glvnd/egl_vendor.d/50_mesa.json \
+            /run/opengl-driver/share/glvnd/egl_vendor.d/50_mesa.json
+          do
+            if [ -f "$_egl_json" ] && [ -r "$_egl_json" ]; then
+              export __EGL_VENDOR_LIBRARY_FILENAMES="$_egl_json"
+              break
+            fi
+          done
+        fi
       fi
-      export MESA_VK_DEVICE_SELECT="8086:46a6!"
-      export __GLX_VENDOR_LIBRARY_NAME="mesa"
+      if [ -z "${MESA_VK_DEVICE_SELECT:-}" ]; then
+        if [ -n "${DIY_IGPU_VK_DEVICE_SELECT:-}" ]; then
+          export MESA_VK_DEVICE_SELECT="$DIY_IGPU_VK_DEVICE_SELECT"
+        else
+          _igpu_path=$(readlink -f /dev/dri/igpu 2>/dev/null || true)
+          _igpu_card=${_igpu_path##*/}
+          if [ -n "$_igpu_card" ] \
+            && [ -r "/sys/class/drm/$_igpu_card/device/vendor" ] \
+            && [ -r "/sys/class/drm/$_igpu_card/device/device" ] \
+            && read -r _igpu_vendor < "/sys/class/drm/$_igpu_card/device/vendor" \
+            && read -r _igpu_device < "/sys/class/drm/$_igpu_card/device/device"
+          then
+            _igpu_vendor=${_igpu_vendor#0x}
+            _igpu_vendor=${_igpu_vendor#0X}
+            _igpu_device=${_igpu_device#0x}
+            _igpu_device=${_igpu_device#0X}
+            if [ -n "$_igpu_vendor" ] && [ -n "$_igpu_device" ]; then
+              export MESA_VK_DEVICE_SELECT="${_igpu_vendor}:${_igpu_device}!"
+            fi
+          fi
+        fi
+      fi
+      export __GLX_VENDOR_LIBRARY_NAME="${__GLX_VENDOR_LIBRARY_NAME:-mesa}"
     fi
-    unset _dgpu_card _dgpu_connected _drm_status _conn_state
+    unset _dgpu_card _dgpu_connected _drm_status _conn_state \
+      _egl_json _igpu_path _igpu_card _igpu_vendor _igpu_device
   else
     export AQ_DRM_DEVICES="/dev/dri/igpu"
   fi

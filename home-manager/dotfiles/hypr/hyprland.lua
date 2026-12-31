@@ -756,7 +756,7 @@ hl.bind("ALT + R", hl.dsp.exec_cmd("quickshell ipc call popups togglePerfOverlay
 -- Optional local per-machine Lua overrides (gitignored)
 pcall(require, "machine-local")
 
--- Enable auto hardware cursor fallback + CPU-mapped buffer for cross-GPU outputs (HDMI-A-2)
+-- Enable auto hardware cursor fallback + CPU-mapped buffer for cross-GPU outputs (external dGPU outputs)
 hl.config({
   cursor = {
     no_hardware_cursors = 2,
@@ -766,6 +766,3 @@ hl.config({
 
 -- HyprMod managed settings (optional)
 pcall(require, "hyprland-gui")
-
--- HyprMod managed settings
-require("hyprland-gui")

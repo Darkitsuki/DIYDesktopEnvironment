@@ -47,6 +47,11 @@
 # uwsm/env automatically uses /dev/dri/dgpu:/dev/dri/igpu if both symlinks exist):
 # AQ_DRM_DEVICES="/dev/dri/dgpu:/dev/dri/igpu"
 
+# Optional undocked hybrid-GPU iGPU overrides (applied by uwsm/env only when no
+# external display is connected to the dGPU; leave commented for auto-detection):
+# DIY_IGPU_VK_DEVICE_SELECT="VVVV:DDDD!"
+# DIY_IGPU_EGL_VENDOR_JSON="/path/to/50_mesa.json"
+
 # ------------------------------------------------------------------------------
 # Power Supply / Battery Sysfs Device (optional)
 # ------------------------------------------------------------------------------
