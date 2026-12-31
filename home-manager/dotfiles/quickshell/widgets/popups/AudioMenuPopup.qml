@@ -139,12 +139,49 @@ PanelWindow {
                             width: parent.width
                             spacing: Theme.spaceSm
 
-                            Text {
-                                text: "Audio"
-                                font.family: Theme.fontFamilySans
-                                font.pixelSize: Theme.fontSizeLg
-                                font.weight: Font.DemiBold
-                                color: Theme.text
+                            RowLayout {
+                                Layout.fillWidth: true
+                                spacing: Theme.spaceSm
+
+                                Text {
+                                    Layout.fillWidth: true
+                                    text: "Audio"
+                                    font.family: Theme.fontFamilySans
+                                    font.pixelSize: Theme.fontSizeLg
+                                    font.weight: Font.DemiBold
+                                    color: Theme.text
+                                }
+
+                                Rectangle {
+                                    implicitWidth: 30
+                                    implicitHeight: 30
+                                    radius: Theme.radiusPill
+                                    border.width: 0
+                                    scale: soundSettingsMouse.pressed ? Theme.pressScale : 1.0
+                                    color: soundSettingsMouse.containsMouse ? Theme.surfaceHover : Theme.surfaceElevated
+
+                                    Behavior on scale { Anim { kind: "spatialFast" } }
+                                    Behavior on color { CAnim { kind: "effectsFast" } }
+
+                                    Text {
+                                        anchors.centerIn: parent
+                                        text: "󰒓"
+                                        font.family: Theme.fontFamily
+                                        font.pixelSize: Theme.fontSizeMd
+                                        color: Theme.subtext1
+                                    }
+
+                                    MouseArea {
+                                        id: soundSettingsMouse
+                                        anchors.fill: parent
+                                        hoverEnabled: true
+                                        cursorShape: Qt.PointingHandCursor
+                                        onClicked: {
+                                            root.close();
+                                            root.openControlCenterRequested("sound");
+                                        }
+                                    }
+                                }
                             }
 
                             // Output Volume Slider
@@ -195,7 +232,7 @@ PanelWindow {
                                         anchors.verticalCenter: parent.verticalCenter
                                         anchors.left: parent.left
                                         anchors.right: parent.right
-                                        height: 6
+                                        height: 8
                                         radius: Theme.radiusPill
                                         color: Theme.surface1
 
@@ -203,15 +240,15 @@ PanelWindow {
                                             anchors.left: parent.left
                                             anchors.top: parent.top
                                             anchors.bottom: parent.bottom
-                                            width: Math.max(6, parent.width * outSlider.norm)
+                                            width: Math.max(8, parent.width * outSlider.norm)
                                             radius: Theme.radiusPill
                                             color: AudioService.sinkMuted ? Theme.overlay1 : Theme.accent
                                         }
                                     }
 
                                     Rectangle {
-                                        width: 14
-                                        height: 14
+                                        width: 15
+                                        height: 15
                                         radius: Theme.radiusPill
                                         anchors.verticalCenter: parent.verticalCenter
                                         x: Math.max(0, Math.min(parent.width - width, outSlider.norm * (parent.width - width)))
@@ -361,7 +398,7 @@ PanelWindow {
                                         anchors.verticalCenter: parent.verticalCenter
                                         anchors.left: parent.left
                                         anchors.right: parent.right
-                                        height: 6
+                                        height: 8
                                         radius: Theme.radiusPill
                                         color: Theme.surface1
 
@@ -369,15 +406,15 @@ PanelWindow {
                                             anchors.left: parent.left
                                             anchors.top: parent.top
                                             anchors.bottom: parent.bottom
-                                            width: Math.max(6, parent.width * inSlider.norm)
+                                            width: Math.max(8, parent.width * inSlider.norm)
                                             radius: Theme.radiusPill
                                             color: AudioService.sourceMuted ? Theme.overlay1 : Theme.accent
                                         }
                                     }
 
                                     Rectangle {
-                                        width: 14
-                                        height: 14
+                                        width: 15
+                                        height: 15
                                         radius: Theme.radiusPill
                                         anchors.verticalCenter: parent.verticalCenter
                                         x: Math.max(0, Math.min(parent.width - width, inSlider.norm * (parent.width - width)))
@@ -541,39 +578,6 @@ PanelWindow {
                                                 }
                                             }
                                         }
-                                    }
-                                }
-                            }
-
-                            // Footer: Sound Settings
-                            Rectangle {
-                                Layout.fillWidth: true
-                                implicitHeight: 34
-                                radius: Theme.radiusMd
-                                scale: soundSettingsMouse.pressed ? Theme.pressScale : 1.0
-                                color: soundSettingsMouse.containsMouse ? Theme.surfaceHover : Theme.surfaceElevated
-                                border.width: 0
-
-                                Behavior on scale { Anim { kind: "spatialFast" } }
-                                Behavior on color { CAnim { kind: "effectsFast" } }
-
-                                Text {
-                                    anchors.centerIn: parent
-                                    text: "󰕾 Sound Settings"
-                                    font.family: Theme.fontFamilySans
-                                    font.pixelSize: Theme.fontSizeSm
-                                    font.weight: Font.Medium
-                                    color: Theme.text
-                                }
-
-                                MouseArea {
-                                    id: soundSettingsMouse
-                                    anchors.fill: parent
-                                    hoverEnabled: true
-                                    cursorShape: Qt.PointingHandCursor
-                                    onClicked: {
-                                        root.close();
-                                        root.openControlCenterRequested("sound");
                                     }
                                 }
                             }

@@ -87,6 +87,7 @@ ShellRoot {
         onOpenControlCenterRequested: function(tab) {
             controlCenter.open(tab);
         }
+        onOpenPowerMenuRequested: powerMenuPopup.open()
     }
 
     AudioMenuPopup {

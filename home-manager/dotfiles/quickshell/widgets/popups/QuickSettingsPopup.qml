@@ -14,6 +14,7 @@ PanelWindow {
 
     property bool isOpen: false
     signal openControlCenterRequested(string tab)
+    signal openPowerMenuRequested()
 
     readonly property var focusedScreen: {
         const screens = Quickshell.screens;
@@ -159,31 +160,149 @@ PanelWindow {
                         anchors.margins: Theme.spaceMd
                         spacing: Theme.spaceSm
 
-                        // Header
+                        // Utility Header
                         RowLayout {
                             Layout.fillWidth: true
+                            spacing: Theme.spaceXs
 
-                            Text {
-                                Layout.fillWidth: true
-                                text: "Quick Settings"
-                                font.family: Theme.fontFamilySans
-                                font.pixelSize: Theme.fontSizeLg
-                                font.weight: Font.DemiBold
-                                color: Theme.text
+                            // Battery Pill
+                            Rectangle {
+                                visible: PowerThermalService.batteryPresent
+                                implicitWidth: batPillLabel.implicitWidth + Theme.spaceMd * 2
+                                implicitHeight: 30
+                                radius: Theme.radiusPill
+                                border.width: 0
+                                scale: batPillMouse.pressed ? Theme.pressScale : 1.0
+                                color: batPillMouse.containsMouse ? Theme.surfaceHover : Theme.surfaceElevated
+
+                                Behavior on scale { Anim { kind: "spatialFast" } }
+                                Behavior on color { CAnim { kind: "effectsFast" } }
+
+                                Text {
+                                    id: batPillLabel
+                                    anchors.centerIn: parent
+                                    readonly property bool isChargingOrFull: {
+                                        const st = (PowerThermalService.batteryStatus || "").toLowerCase();
+                                        return st === "charging" || st === "full";
+                                    }
+                                    text: (isChargingOrFull ? "󰃨 " : "󰁹 ") + PowerThermalService.batteryPercent + "%"
+                                    font.family: Theme.fontFamily
+                                    font.pixelSize: Theme.fontSizeSm
+                                    color: isChargingOrFull
+                                        ? Theme.green
+                                        : (PowerThermalService.batteryPercent <= 15 ? Theme.red : Theme.subtext1)
+                                }
+
+                                MouseArea {
+                                    id: batPillMouse
+                                    anchors.fill: parent
+                                    hoverEnabled: true
+                                    cursorShape: Qt.PointingHandCursor
+                                    onClicked: {
+                                        root.close();
+                                        root.openControlCenterRequested("power");
+                                    }
+                                }
                             }
 
-                            Text {
-                                visible: PowerThermalService.batteryPresent
-                                readonly property bool isChargingOrFull: {
-                                    const st = (PowerThermalService.batteryStatus || "").toLowerCase();
-                                    return st === "charging" || st === "full";
+                            Item { Layout.fillWidth: true }
+
+                            // Settings Button
+                            Rectangle {
+                                implicitWidth: 30
+                                implicitHeight: 30
+                                radius: Theme.radiusPill
+                                border.width: 0
+                                scale: hdrSettingsMouse.pressed ? Theme.pressScale : 1.0
+                                color: hdrSettingsMouse.containsMouse ? Theme.surfaceHover : Theme.surfaceElevated
+
+                                Behavior on scale { Anim { kind: "spatialFast" } }
+                                Behavior on color { CAnim { kind: "effectsFast" } }
+
+                                Text {
+                                    anchors.centerIn: parent
+                                    text: "󰒓"
+                                    font.family: Theme.fontFamily
+                                    font.pixelSize: Theme.fontSizeMd
+                                    color: Theme.subtext1
                                 }
-                                text: (isChargingOrFull ? "󰃨 " : "󰁹 ") + PowerThermalService.batteryPercent + "%"
-                                font.family: Theme.fontFamily
-                                font.pixelSize: Theme.fontSizeSm
-                                color: isChargingOrFull
-                                    ? Theme.green
-                                    : (PowerThermalService.batteryPercent <= 15 ? Theme.red : Theme.subtext1)
+
+                                MouseArea {
+                                    id: hdrSettingsMouse
+                                    anchors.fill: parent
+                                    hoverEnabled: true
+                                    cursorShape: Qt.PointingHandCursor
+                                    onClicked: {
+                                        root.close();
+                                        root.openControlCenterRequested("home");
+                                    }
+                                }
+                            }
+
+                            // Lock Button
+                            Rectangle {
+                                implicitWidth: 30
+                                implicitHeight: 30
+                                radius: Theme.radiusPill
+                                border.width: 0
+                                scale: hdrLockMouse.pressed ? Theme.pressScale : 1.0
+                                color: hdrLockMouse.containsMouse ? Theme.surfaceHover : Theme.surfaceElevated
+
+                                Behavior on scale { Anim { kind: "spatialFast" } }
+                                Behavior on color { CAnim { kind: "effectsFast" } }
+
+                                Text {
+                                    anchors.centerIn: parent
+                                    text: "󰌾"
+                                    font.family: Theme.fontFamily
+                                    font.pixelSize: Theme.fontSizeMd
+                                    color: Theme.subtext1
+                                }
+
+                                MouseArea {
+                                    id: hdrLockMouse
+                                    anchors.fill: parent
+                                    hoverEnabled: true
+                                    cursorShape: Qt.PointingHandCursor
+                                    onClicked: {
+                                        root.close();
+                                        PowerThermalService.lock();
+                                    }
+                                }
+                            }
+
+                            // Power Button
+                            Rectangle {
+                                implicitWidth: 30
+                                implicitHeight: 30
+                                radius: Theme.radiusPill
+                                border.width: 0
+                                scale: hdrPowerMouse.pressed ? Theme.pressScale : 1.0
+                                color: hdrPowerMouse.containsMouse
+                                    ? Qt.rgba(Theme.red.r, Theme.red.g, Theme.red.b, 0.20)
+                                    : Theme.surfaceElevated
+
+                                Behavior on scale { Anim { kind: "spatialFast" } }
+                                Behavior on color { CAnim { kind: "effectsFast" } }
+
+                                Text {
+                                    anchors.centerIn: parent
+                                    text: "󰐥"
+                                    font.family: Theme.fontFamily
+                                    font.pixelSize: Theme.fontSizeMd
+                                    color: Theme.red
+                                }
+
+                                MouseArea {
+                                    id: hdrPowerMouse
+                                    anchors.fill: parent
+                                    hoverEnabled: true
+                                    cursorShape: Qt.PointingHandCursor
+                                    onClicked: {
+                                        root.close();
+                                        root.openPowerMenuRequested();
+                                    }
+                                }
                             }
                         }
 
@@ -194,143 +313,245 @@ PanelWindow {
                             columnSpacing: Theme.spaceSm
                             rowSpacing: Theme.spaceSm
 
-                            // 1. Wi-Fi Tile
+                            // 1. Wi-Fi Split Tile
                             Rectangle {
                                 Layout.fillWidth: true
                                 Layout.preferredWidth: 1
                                 implicitHeight: 52
                                 radius: Theme.radiusMd
-                                scale: wifiTileMouse.pressed ? Theme.pressScale : 1.0
+                                border.width: 0
+                                clip: true
+                                scale: (wifiTileMouse.pressed || wifiChevMouse.pressed) ? Theme.pressScale : 1.0
                                 color: NetworkService.wifiEnabled
                                     ? Qt.rgba(Theme.accent.r, Theme.accent.g, Theme.accent.b, wifiTileMouse.containsMouse ? 0.28 : 0.22)
                                     : (wifiTileMouse.containsMouse ? Theme.surfaceHover : Theme.surfaceElevated)
-                                border.width: 0
 
                                 Behavior on scale { Anim { kind: "spatialFast" } }
                                 Behavior on color { CAnim { kind: "effectsFast" } }
 
                                 RowLayout {
                                     anchors.fill: parent
-                                    anchors.margins: Theme.spaceSm
-                                    spacing: Theme.spaceSm
+                                    spacing: 0
 
-                                    Text {
-                                        Layout.preferredWidth: 22
-                                        horizontalAlignment: Text.AlignHCenter
-                                        text: NetworkService.wifiEnabled ? "󰤨" : "󰤭"
-                                        font.family: Theme.fontFamily
-                                        font.pixelSize: Theme.fontSizeLg
-                                        color: NetworkService.wifiEnabled ? Theme.accent : Theme.subtext0
-                                    }
-
-                                    ColumnLayout {
+                                    Item {
                                         Layout.fillWidth: true
-                                        spacing: 1
-                                        Text {
-                                            Layout.fillWidth: true
-                                            elide: Text.ElideRight
-                                            text: "Wi-Fi"
-                                            font.family: Theme.fontFamilySans
-                                            font.pixelSize: Theme.fontSizeSm
-                                            font.weight: Font.DemiBold
-                                            color: Theme.text
+                                        Layout.fillHeight: true
+
+                                        RowLayout {
+                                            anchors.fill: parent
+                                            anchors.leftMargin: Theme.spaceSm
+                                            anchors.rightMargin: Theme.spaceXs
+                                            anchors.topMargin: Theme.spaceSm
+                                            anchors.bottomMargin: Theme.spaceSm
+                                            spacing: Theme.spaceSm
+
+                                            Text {
+                                                Layout.preferredWidth: 22
+                                                horizontalAlignment: Text.AlignHCenter
+                                                text: NetworkService.wifiEnabled ? "󰤨" : "󰤭"
+                                                font.family: Theme.fontFamily
+                                                font.pixelSize: Theme.fontSizeLg
+                                                color: NetworkService.wifiEnabled ? Theme.accent : Theme.subtext0
+                                            }
+
+                                            ColumnLayout {
+                                                Layout.fillWidth: true
+                                                spacing: 1
+                                                Text {
+                                                    Layout.fillWidth: true
+                                                    elide: Text.ElideRight
+                                                    text: "Wi-Fi"
+                                                    font.family: Theme.fontFamilySans
+                                                    font.pixelSize: Theme.fontSizeSm
+                                                    font.weight: Font.DemiBold
+                                                    color: Theme.text
+                                                }
+                                                Text {
+                                                    Layout.fillWidth: true
+                                                    elide: Text.ElideRight
+                                                    text: !NetworkService.wifiEnabled
+                                                        ? "Off"
+                                                        : (NetworkService.netType === "wifi" && NetworkService.netConnection.length > 0
+                                                            ? NetworkService.netConnection : "On")
+                                                    font.family: Theme.fontFamilySans
+                                                    font.pixelSize: Theme.fontSizeXs
+                                                    color: Theme.subtext0
+                                                }
+                                            }
                                         }
-                                        Text {
-                                            Layout.fillWidth: true
-                                            elide: Text.ElideRight
-                                            text: !NetworkService.wifiEnabled
-                                                ? "Off"
-                                                : (NetworkService.netType === "wifi" && NetworkService.netConnection.length > 0
-                                                    ? NetworkService.netConnection : "On")
-                                            font.family: Theme.fontFamilySans
-                                            font.pixelSize: Theme.fontSizeXs
-                                            color: Theme.subtext0
+
+                                        MouseArea {
+                                            id: wifiTileMouse
+                                            anchors.fill: parent
+                                            hoverEnabled: true
+                                            cursorShape: Qt.PointingHandCursor
+                                            acceptedButtons: Qt.LeftButton | Qt.RightButton
+                                            onClicked: function(mouse) {
+                                                if (mouse.button === Qt.RightButton) {
+                                                    root.close();
+                                                    root.openControlCenterRequested("network");
+                                                } else {
+                                                    NetworkService.toggleWifi();
+                                                }
+                                            }
                                         }
                                     }
-                                }
 
-                                MouseArea {
-                                    id: wifiTileMouse
-                                    anchors.fill: parent
-                                    hoverEnabled: true
-                                    cursorShape: Qt.PointingHandCursor
-                                    acceptedButtons: Qt.LeftButton | Qt.RightButton
-                                    onClicked: function(mouse) {
-                                        if (mouse.button === Qt.RightButton) {
-                                            root.close();
-                                            root.openControlCenterRequested("network");
-                                        } else {
-                                            NetworkService.toggleWifi();
+                                    Rectangle {
+                                        Layout.alignment: Qt.AlignVCenter
+                                        implicitWidth: 1
+                                        implicitHeight: 22
+                                        color: Qt.rgba(Theme.text.r, Theme.text.g, Theme.text.b, 0.14)
+                                    }
+
+                                    Rectangle {
+                                        implicitWidth: 26
+                                        Layout.fillHeight: true
+                                        color: wifiChevMouse.containsMouse
+                                            ? Qt.rgba(Theme.text.r, Theme.text.g, Theme.text.b, 0.08)
+                                            : "transparent"
+
+                                        Behavior on color { CAnim { kind: "effectsFast" } }
+
+                                        Text {
+                                            anchors.centerIn: parent
+                                            text: "›"
+                                            font.family: Theme.fontFamily
+                                            font.pixelSize: Theme.fontSizeMd
+                                            color: Theme.subtext1
+                                        }
+
+                                        MouseArea {
+                                            id: wifiChevMouse
+                                            anchors.fill: parent
+                                            hoverEnabled: true
+                                            cursorShape: Qt.PointingHandCursor
+                                            acceptedButtons: Qt.LeftButton | Qt.RightButton
+                                            onClicked: {
+                                                root.close();
+                                                root.openControlCenterRequested("network");
+                                            }
                                         }
                                     }
                                 }
                             }
 
-                            // 2. Bluetooth Tile
+                            // 2. Bluetooth Split Tile
                             Rectangle {
                                 visible: NetworkService.btAvailable
                                 Layout.fillWidth: true
                                 Layout.preferredWidth: 1
                                 implicitHeight: 52
                                 radius: Theme.radiusMd
-                                scale: btTileMouse.pressed ? Theme.pressScale : 1.0
+                                border.width: 0
+                                clip: true
+                                scale: (btTileMouse.pressed || btChevMouse.pressed) ? Theme.pressScale : 1.0
                                 color: NetworkService.btPowered
                                     ? Qt.rgba(Theme.accent.r, Theme.accent.g, Theme.accent.b, btTileMouse.containsMouse ? 0.28 : 0.22)
                                     : (btTileMouse.containsMouse ? Theme.surfaceHover : Theme.surfaceElevated)
-                                border.width: 0
 
                                 Behavior on scale { Anim { kind: "spatialFast" } }
                                 Behavior on color { CAnim { kind: "effectsFast" } }
 
                                 RowLayout {
                                     anchors.fill: parent
-                                    anchors.margins: Theme.spaceSm
-                                    spacing: Theme.spaceSm
+                                    spacing: 0
 
-                                    Text {
-                                        Layout.preferredWidth: 22
-                                        horizontalAlignment: Text.AlignHCenter
-                                        text: NetworkService.btPowered ? "󰂯" : "󰂲"
-                                        font.family: Theme.fontFamily
-                                        font.pixelSize: Theme.fontSizeLg
-                                        color: NetworkService.btPowered ? Theme.accent : Theme.subtext0
-                                    }
-
-                                    ColumnLayout {
+                                    Item {
                                         Layout.fillWidth: true
-                                        spacing: 1
-                                        Text {
-                                            Layout.fillWidth: true
-                                            elide: Text.ElideRight
-                                            text: "Bluetooth"
-                                            font.family: Theme.fontFamilySans
-                                            font.pixelSize: Theme.fontSizeSm
-                                            font.weight: Font.DemiBold
-                                            color: Theme.text
+                                        Layout.fillHeight: true
+
+                                        RowLayout {
+                                            anchors.fill: parent
+                                            anchors.leftMargin: Theme.spaceSm
+                                            anchors.rightMargin: Theme.spaceXs
+                                            anchors.topMargin: Theme.spaceSm
+                                            anchors.bottomMargin: Theme.spaceSm
+                                            spacing: Theme.spaceSm
+
+                                            Text {
+                                                Layout.preferredWidth: 22
+                                                horizontalAlignment: Text.AlignHCenter
+                                                text: NetworkService.btPowered ? "󰂯" : "󰂲"
+                                                font.family: Theme.fontFamily
+                                                font.pixelSize: Theme.fontSizeLg
+                                                color: NetworkService.btPowered ? Theme.accent : Theme.subtext0
+                                            }
+
+                                            ColumnLayout {
+                                                Layout.fillWidth: true
+                                                spacing: 1
+                                                Text {
+                                                    Layout.fillWidth: true
+                                                    elide: Text.ElideRight
+                                                    text: "Bluetooth"
+                                                    font.family: Theme.fontFamilySans
+                                                    font.pixelSize: Theme.fontSizeSm
+                                                    font.weight: Font.DemiBold
+                                                    color: Theme.text
+                                                }
+                                                Text {
+                                                    Layout.fillWidth: true
+                                                    elide: Text.ElideRight
+                                                    text: NetworkService.btPowered ? "On" : "Off"
+                                                    font.family: Theme.fontFamilySans
+                                                    font.pixelSize: Theme.fontSizeXs
+                                                    color: Theme.subtext0
+                                                }
+                                            }
                                         }
-                                        Text {
-                                            Layout.fillWidth: true
-                                            elide: Text.ElideRight
-                                            text: NetworkService.btPowered ? "On" : "Off"
-                                            font.family: Theme.fontFamilySans
-                                            font.pixelSize: Theme.fontSizeXs
-                                            color: Theme.subtext0
+
+                                        MouseArea {
+                                            id: btTileMouse
+                                            anchors.fill: parent
+                                            hoverEnabled: true
+                                            cursorShape: Qt.PointingHandCursor
+                                            acceptedButtons: Qt.LeftButton | Qt.RightButton
+                                            onClicked: function(mouse) {
+                                                if (mouse.button === Qt.RightButton) {
+                                                    root.close();
+                                                    root.openControlCenterRequested("network");
+                                                } else {
+                                                    NetworkService.toggleBluetooth();
+                                                }
+                                            }
                                         }
                                     }
-                                }
 
-                                MouseArea {
-                                    id: btTileMouse
-                                    anchors.fill: parent
-                                    hoverEnabled: true
-                                    cursorShape: Qt.PointingHandCursor
-                                    acceptedButtons: Qt.LeftButton | Qt.RightButton
-                                    onClicked: function(mouse) {
-                                        if (mouse.button === Qt.RightButton) {
-                                            root.close();
-                                            root.openControlCenterRequested("network");
-                                        } else {
-                                            NetworkService.toggleBluetooth();
+                                    Rectangle {
+                                        Layout.alignment: Qt.AlignVCenter
+                                        implicitWidth: 1
+                                        implicitHeight: 22
+                                        color: Qt.rgba(Theme.text.r, Theme.text.g, Theme.text.b, 0.14)
+                                    }
+
+                                    Rectangle {
+                                        implicitWidth: 26
+                                        Layout.fillHeight: true
+                                        color: btChevMouse.containsMouse
+                                            ? Qt.rgba(Theme.text.r, Theme.text.g, Theme.text.b, 0.08)
+                                            : "transparent"
+
+                                        Behavior on color { CAnim { kind: "effectsFast" } }
+
+                                        Text {
+                                            anchors.centerIn: parent
+                                            text: "›"
+                                            font.family: Theme.fontFamily
+                                            font.pixelSize: Theme.fontSizeMd
+                                            color: Theme.subtext1
+                                        }
+
+                                        MouseArea {
+                                            id: btChevMouse
+                                            anchors.fill: parent
+                                            hoverEnabled: true
+                                            cursorShape: Qt.PointingHandCursor
+                                            acceptedButtons: Qt.LeftButton | Qt.RightButton
+                                            onClicked: {
+                                                root.close();
+                                                root.openControlCenterRequested("network");
+                                            }
                                         }
                                     }
                                 }
@@ -628,266 +849,225 @@ PanelWindow {
                             }
                         }
 
-                        // Compact Sliders Card
-                        Rectangle {
+                        // Direct Borderless Sliders
+                        ColumnLayout {
+                            id: slidersCol
                             Layout.fillWidth: true
-                            implicitHeight: slidersCol.implicitHeight + Theme.spaceSm * 2
-                            radius: Theme.radiusMd
-                            color: Theme.surfaceTranslucent
-                            border.width: 0
+                            Layout.topMargin: 2
+                            spacing: Theme.spaceSm
 
-                            ColumnLayout {
-                                id: slidersCol
-                                anchors.fill: parent
-                                anchors.margins: Theme.spaceSm
+                            // Volume Slider Row
+                            RowLayout {
+                                Layout.fillWidth: true
                                 spacing: Theme.spaceSm
 
-                                // Volume Slider Row
-                                RowLayout {
-                                    Layout.fillWidth: true
-                                    spacing: Theme.spaceSm
+                                Rectangle {
+                                    implicitWidth: 28
+                                    implicitHeight: 28
+                                    radius: Theme.radiusSm
+                                    color: AudioService.sinkMuted
+                                        ? Qt.rgba(Theme.red.r, Theme.red.g, Theme.red.b, 0.18)
+                                        : (qsVolMuteMouse.containsMouse ? Theme.surfaceHover : Theme.surfaceElevated)
+                                    border.width: 0
 
-                                    Rectangle {
-                                        implicitWidth: 28
-                                        implicitHeight: 28
-                                        radius: Theme.radiusSm
-                                        color: AudioService.sinkMuted
-                                            ? Qt.rgba(Theme.red.r, Theme.red.g, Theme.red.b, 0.18)
-                                            : (qsVolMuteMouse.containsMouse ? Theme.surfaceHover : Theme.surfaceElevated)
-                                        border.width: 0
-
-                                        Behavior on color { CAnim { kind: "effectsFast" } }
-
-                                        Text {
-                                            anchors.centerIn: parent
-                                            text: AudioService.sinkMuted ? "" : (AudioService.sinkVolumePct >= 66 ? "" : (AudioService.sinkVolumePct >= 33 ? "" : ""))
-                                            font.family: Theme.fontFamily
-                                            font.pixelSize: Theme.fontSizeSm
-                                            color: AudioService.sinkMuted ? Theme.red : Theme.accent
-                                        }
-
-                                        MouseArea {
-                                            id: qsVolMuteMouse
-                                            anchors.fill: parent
-                                            hoverEnabled: true
-                                            cursorShape: Qt.PointingHandCursor
-                                            acceptedButtons: Qt.LeftButton | Qt.RightButton
-                                            onClicked: function(mouse) {
-                                                if (mouse.button === Qt.RightButton) {
-                                                    root.close();
-                                                    root.openControlCenterRequested("sound");
-                                                } else {
-                                                    AudioService.toggleSinkMute();
-                                                }
-                                            }
-                                        }
-                                    }
-
-                                    Item {
-                                        id: qsVolSlider
-                                        Layout.fillWidth: true
-                                        implicitHeight: 22
-                                        readonly property real norm: Math.max(0, Math.min(1, AudioService.sinkVolumePct / 100.0))
-
-                                        function applyX(px) {
-                                            const ratio = Math.max(0, Math.min(1, px / Math.max(1, width)));
-                                            AudioService.setSinkVolume(Math.round(ratio * 100));
-                                        }
-
-                                        Rectangle {
-                                            anchors.verticalCenter: parent.verticalCenter
-                                            anchors.left: parent.left
-                                            anchors.right: parent.right
-                                            height: 6
-                                            radius: Theme.radiusPill
-                                            color: Theme.surface1
-
-                                            Rectangle {
-                                                anchors.left: parent.left
-                                                anchors.top: parent.top
-                                                anchors.bottom: parent.bottom
-                                                width: Math.max(6, parent.width * qsVolSlider.norm)
-                                                radius: Theme.radiusPill
-                                                color: AudioService.sinkMuted ? Theme.overlay1 : Theme.accent
-                                            }
-                                        }
-
-                                        Rectangle {
-                                            width: 14
-                                            height: 14
-                                            radius: Theme.radiusPill
-                                            anchors.verticalCenter: parent.verticalCenter
-                                            x: Math.max(0, Math.min(parent.width - width, qsVolSlider.norm * (parent.width - width)))
-                                            color: Theme.text
-                                            border.width: 2
-                                            border.color: AudioService.sinkMuted ? Theme.overlay1 : Theme.accent
-                                        }
-
-                                        MouseArea {
-                                            id: qsVolSliderMouse
-                                            anchors.fill: parent
-                                            cursorShape: Qt.PointingHandCursor
-                                            property var wheelState: ({ accum: 0 })
-                                            onPressed: function(mouse) { qsVolSlider.applyX(mouse.x); }
-                                            onPositionChanged: function(mouse) {
-                                                if (pressed)
-                                                    qsVolSlider.applyX(mouse.x);
-                                            }
-                                            onWheel: function(wheel) {
-                                                wheel.accepted = true;
-                                                const steps = Theme.consumeWheelStep(qsVolSliderMouse.wheelState, wheel);
-                                                if (steps !== 0)
-                                                    AudioService.setSinkVolume(Math.max(0, Math.min(100, AudioService.sinkVolumePct + steps * 5)));
-                                            }
-                                        }
-                                    }
+                                    Behavior on color { CAnim { kind: "effectsFast" } }
 
                                     Text {
-                                        Layout.preferredWidth: 36
-                                        horizontalAlignment: Text.AlignRight
-                                        text: AudioService.sinkVolumePct + "%"
+                                        anchors.centerIn: parent
+                                        text: AudioService.sinkMuted ? "" : (AudioService.sinkVolumePct >= 66 ? "" : (AudioService.sinkVolumePct >= 33 ? "" : ""))
                                         font.family: Theme.fontFamily
-                                        font.pixelSize: Theme.fontSizeXs
-                                        color: Theme.subtext1
+                                        font.pixelSize: Theme.fontSizeSm
+                                        color: AudioService.sinkMuted ? Theme.red : Theme.accent
+                                    }
+
+                                    MouseArea {
+                                        id: qsVolMuteMouse
+                                        anchors.fill: parent
+                                        hoverEnabled: true
+                                        cursorShape: Qt.PointingHandCursor
+                                        acceptedButtons: Qt.LeftButton | Qt.RightButton
+                                        onClicked: function(mouse) {
+                                            if (mouse.button === Qt.RightButton) {
+                                                root.close();
+                                                root.openControlCenterRequested("sound");
+                                            } else {
+                                                AudioService.toggleSinkMute();
+                                            }
+                                        }
                                     }
                                 }
 
-                                // Brightness Slider Row
-                                RowLayout {
-                                    visible: DisplayService.backlightAvailable
+                                Item {
+                                    id: qsVolSlider
                                     Layout.fillWidth: true
-                                    spacing: Theme.spaceSm
+                                    implicitHeight: 22
+                                    readonly property real norm: Math.max(0, Math.min(1, AudioService.sinkVolumePct / 100.0))
+
+                                    function applyX(px) {
+                                        const ratio = Math.max(0, Math.min(1, px / Math.max(1, width)));
+                                        AudioService.setSinkVolume(Math.round(ratio * 100));
+                                    }
 
                                     Rectangle {
-                                        implicitWidth: 28
-                                        implicitHeight: 28
-                                        radius: Theme.radiusSm
-                                        color: qsBrightBtnMouse.containsMouse ? Theme.surfaceHover : Theme.surfaceElevated
-                                        border.width: 0
+                                        anchors.verticalCenter: parent.verticalCenter
+                                        anchors.left: parent.left
+                                        anchors.right: parent.right
+                                        height: 8
+                                        radius: Theme.radiusPill
+                                        color: Theme.surface1
 
-                                        Behavior on color { CAnim { kind: "effectsFast" } }
+                                        Rectangle {
+                                            anchors.left: parent.left
+                                            anchors.top: parent.top
+                                            anchors.bottom: parent.bottom
+                                            width: Math.max(8, parent.width * qsVolSlider.norm)
+                                            radius: Theme.radiusPill
+                                            color: AudioService.sinkMuted ? Theme.overlay1 : Theme.accent
+                                        }
+                                    }
 
-                                        Text {
-                                            anchors.centerIn: parent
-                                            text: "󰃠"
-                                            font.family: Theme.fontFamily
-                                            font.pixelSize: Theme.fontSizeSm
+                                    Rectangle {
+                                        width: 15
+                                        height: 15
+                                        radius: Theme.radiusPill
+                                        anchors.verticalCenter: parent.verticalCenter
+                                        x: Math.max(0, Math.min(parent.width - width, qsVolSlider.norm * (parent.width - width)))
+                                        color: Theme.text
+                                        border.width: 2
+                                        border.color: AudioService.sinkMuted ? Theme.overlay1 : Theme.accent
+                                    }
+
+                                    MouseArea {
+                                        id: qsVolSliderMouse
+                                        anchors.fill: parent
+                                        cursorShape: Qt.PointingHandCursor
+                                        property var wheelState: ({ accum: 0 })
+                                        onPressed: function(mouse) { qsVolSlider.applyX(mouse.x); }
+                                        onPositionChanged: function(mouse) {
+                                            if (pressed)
+                                                qsVolSlider.applyX(mouse.x);
+                                        }
+                                        onWheel: function(wheel) {
+                                            wheel.accepted = true;
+                                            const steps = Theme.consumeWheelStep(qsVolSliderMouse.wheelState, wheel);
+                                            if (steps !== 0)
+                                                AudioService.setSinkVolume(Math.max(0, Math.min(100, AudioService.sinkVolumePct + steps * 5)));
+                                        }
+                                    }
+                                }
+
+                                Text {
+                                    Layout.preferredWidth: 36
+                                    horizontalAlignment: Text.AlignRight
+                                    text: AudioService.sinkVolumePct + "%"
+                                    font.family: Theme.fontFamily
+                                    font.pixelSize: Theme.fontSizeXs
+                                    color: Theme.subtext1
+                                }
+                            }
+
+                            // Brightness Slider Row
+                            RowLayout {
+                                visible: DisplayService.backlightAvailable
+                                Layout.fillWidth: true
+                                spacing: Theme.spaceSm
+
+                                Rectangle {
+                                    implicitWidth: 28
+                                    implicitHeight: 28
+                                    radius: Theme.radiusSm
+                                    color: qsBrightBtnMouse.containsMouse ? Theme.surfaceHover : Theme.surfaceElevated
+                                    border.width: 0
+
+                                    Behavior on color { CAnim { kind: "effectsFast" } }
+
+                                    Text {
+                                        anchors.centerIn: parent
+                                        text: "󰃠"
+                                        font.family: Theme.fontFamily
+                                        font.pixelSize: Theme.fontSizeSm
+                                        color: Theme.accent
+                                    }
+
+                                    MouseArea {
+                                        id: qsBrightBtnMouse
+                                        anchors.fill: parent
+                                        hoverEnabled: true
+                                        cursorShape: Qt.PointingHandCursor
+                                        acceptedButtons: Qt.LeftButton | Qt.RightButton
+                                        onClicked: {
+                                            root.close();
+                                            root.openControlCenterRequested("display");
+                                        }
+                                    }
+                                }
+
+                                Item {
+                                    id: qsBrightSlider
+                                    Layout.fillWidth: true
+                                    implicitHeight: 22
+                                    readonly property real norm: Math.max(0, Math.min(1, DisplayService.brightnessPercent / 100.0))
+
+                                    function applyX(px) {
+                                        const ratio = Math.max(0, Math.min(1, px / Math.max(1, width)));
+                                        DisplayService.setBacklight(Math.max(1, Math.round(ratio * 100)));
+                                    }
+
+                                    Rectangle {
+                                        anchors.verticalCenter: parent.verticalCenter
+                                        anchors.left: parent.left
+                                        anchors.right: parent.right
+                                        height: 8
+                                        radius: Theme.radiusPill
+                                        color: Theme.surface1
+
+                                        Rectangle {
+                                            anchors.left: parent.left
+                                            anchors.top: parent.top
+                                            anchors.bottom: parent.bottom
+                                            width: Math.max(8, parent.width * qsBrightSlider.norm)
+                                            radius: Theme.radiusPill
                                             color: Theme.accent
                                         }
-
-                                        MouseArea {
-                                            id: qsBrightBtnMouse
-                                            anchors.fill: parent
-                                            hoverEnabled: true
-                                            cursorShape: Qt.PointingHandCursor
-                                            acceptedButtons: Qt.LeftButton | Qt.RightButton
-                                            onClicked: {
-                                                root.close();
-                                                root.openControlCenterRequested("display");
-                                            }
-                                        }
                                     }
 
-                                    Item {
-                                        id: qsBrightSlider
-                                        Layout.fillWidth: true
-                                        implicitHeight: 22
-                                        readonly property real norm: Math.max(0, Math.min(1, DisplayService.brightnessPercent / 100.0))
-
-                                        function applyX(px) {
-                                            const ratio = Math.max(0, Math.min(1, px / Math.max(1, width)));
-                                            DisplayService.setBacklight(Math.max(1, Math.round(ratio * 100)));
-                                        }
-
-                                        Rectangle {
-                                            anchors.verticalCenter: parent.verticalCenter
-                                            anchors.left: parent.left
-                                            anchors.right: parent.right
-                                            height: 6
-                                            radius: Theme.radiusPill
-                                            color: Theme.surface1
-
-                                            Rectangle {
-                                                anchors.left: parent.left
-                                                anchors.top: parent.top
-                                                anchors.bottom: parent.bottom
-                                                width: Math.max(6, parent.width * qsBrightSlider.norm)
-                                                radius: Theme.radiusPill
-                                                color: Theme.accent
-                                            }
-                                        }
-
-                                        Rectangle {
-                                            width: 14
-                                            height: 14
-                                            radius: Theme.radiusPill
-                                            anchors.verticalCenter: parent.verticalCenter
-                                            x: Math.max(0, Math.min(parent.width - width, qsBrightSlider.norm * (parent.width - width)))
-                                            color: Theme.text
-                                            border.width: 2
-                                            border.color: Theme.accent
-                                        }
-
-                                        MouseArea {
-                                            id: qsBrightSliderMouse
-                                            anchors.fill: parent
-                                            cursorShape: Qt.PointingHandCursor
-                                            property var wheelState: ({ accum: 0 })
-                                            onPressed: function(mouse) { qsBrightSlider.applyX(mouse.x); }
-                                            onPositionChanged: function(mouse) {
-                                                if (pressed)
-                                                    qsBrightSlider.applyX(mouse.x);
-                                            }
-                                            onWheel: function(wheel) {
-                                                wheel.accepted = true;
-                                                const steps = Theme.consumeWheelStep(qsBrightSliderMouse.wheelState, wheel);
-                                                if (steps !== 0)
-                                                    DisplayService.setBacklight(Math.max(1, Math.min(100, DisplayService.brightnessPercent + steps * 5)));
-                                            }
-                                        }
+                                    Rectangle {
+                                        width: 15
+                                        height: 15
+                                        radius: Theme.radiusPill
+                                        anchors.verticalCenter: parent.verticalCenter
+                                        x: Math.max(0, Math.min(parent.width - width, qsBrightSlider.norm * (parent.width - width)))
+                                        color: Theme.text
+                                        border.width: 2
+                                        border.color: Theme.accent
                                     }
 
-                                    Text {
-                                        Layout.preferredWidth: 36
-                                        horizontalAlignment: Text.AlignRight
-                                        text: DisplayService.brightnessPercent + "%"
-                                        font.family: Theme.fontFamily
-                                        font.pixelSize: Theme.fontSizeXs
-                                        color: Theme.subtext1
+                                    MouseArea {
+                                        id: qsBrightSliderMouse
+                                        anchors.fill: parent
+                                        cursorShape: Qt.PointingHandCursor
+                                        property var wheelState: ({ accum: 0 })
+                                        onPressed: function(mouse) { qsBrightSlider.applyX(mouse.x); }
+                                        onPositionChanged: function(mouse) {
+                                            if (pressed)
+                                                qsBrightSlider.applyX(mouse.x);
+                                        }
+                                        onWheel: function(wheel) {
+                                            wheel.accepted = true;
+                                            const steps = Theme.consumeWheelStep(qsBrightSliderMouse.wheelState, wheel);
+                                            if (steps !== 0)
+                                                DisplayService.setBacklight(Math.max(1, Math.min(100, DisplayService.brightnessPercent + steps * 5)));
+                                        }
                                     }
                                 }
-                            }
-                        }
 
-                        // Footer Action: Open Control Center
-                        Rectangle {
-                            Layout.fillWidth: true
-                            implicitHeight: 34
-                            radius: Theme.radiusMd
-                            scale: ccBtnMouse.pressed ? Theme.pressScale : 1.0
-                            color: ccBtnMouse.containsMouse ? Theme.surfaceHover : Theme.surfaceElevated
-                            border.width: 0
-
-                            Behavior on scale { Anim { kind: "spatialFast" } }
-                            Behavior on color { CAnim { kind: "effectsFast" } }
-
-                            Text {
-                                anchors.centerIn: parent
-                                text: "󰒓 Open Control Center"
-                                font.family: Theme.fontFamilySans
-                                font.pixelSize: Theme.fontSizeSm
-                                font.weight: Font.Medium
-                                color: Theme.text
-                            }
-
-                            MouseArea {
-                                id: ccBtnMouse
-                                anchors.fill: parent
-                                hoverEnabled: true
-                                cursorShape: Qt.PointingHandCursor
-                                onClicked: {
-                                    root.close();
-                                    root.openControlCenterRequested("network");
+                                Text {
+                                    Layout.preferredWidth: 36
+                                    horizontalAlignment: Text.AlignRight
+                                    text: DisplayService.brightnessPercent + "%"
+                                    font.family: Theme.fontFamily
+                                    font.pixelSize: Theme.fontSizeXs
+                                    color: Theme.subtext1
                                 }
                             }
                         }
