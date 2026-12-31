@@ -49,7 +49,11 @@ in
         diy-wallpaper-rotate = {
           Unit = {
             Description = "DIYTheme Periodic Wallpaper Rotation";
-            After = [ "swww-daemon.service" ];
+            PartOf = [ "graphical-session.target" ];
+            After = [
+              "graphical-session.target"
+              "swww-daemon.service"
+            ];
             Requires = [ "swww-daemon.service" ];
             ConditionPathExists = "%h/.config/hypr/scripts/diy-theme-apply.sh";
           };
@@ -65,15 +69,18 @@ in
       diy-wallpaper-rotate = {
         Unit = {
           Description = "DIYTheme Periodic Wallpaper Rotation Timer";
+          PartOf = [ "graphical-session.target" ];
+          After = [ "graphical-session.target" ];
         };
         Timer = {
+          Unit = "diy-wallpaper-rotate.service";
           AccuracySec = "1s";
           OnActiveSec = cfg.wallpaper.rotate.interval;
           OnUnitActiveSec = cfg.wallpaper.rotate.interval;
           Persistent = false;
         };
         Install = {
-          WantedBy = [ "timers.target" ];
+          WantedBy = [ "graphical-session.target" ];
         };
       };
     };
