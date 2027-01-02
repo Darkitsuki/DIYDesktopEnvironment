@@ -420,9 +420,9 @@ RowLayout {
                         id: netSpeedLabel
                         visible: NetworkService.netType !== "none"
                         Layout.alignment: Qt.AlignVCenter
-                        Layout.minimumWidth: 48
-                        horizontalAlignment: Text.AlignRight
-                        text: NetworkService.formatNetSpeed(Math.max(NetworkService.netRxBps, NetworkService.netTxBps)) + "/s"
+                        Layout.minimumWidth: 32
+                        horizontalAlignment: Text.AlignLeft
+                        text: NetworkService.formatNetSpeed(Math.max(NetworkService.netRxBps, NetworkService.netTxBps))
                         font.family: Theme.fontFamily
                         font.pixelSize: Theme.fontSizeMd
                         font.weight: Font.Normal
@@ -487,7 +487,7 @@ RowLayout {
             Item {
                 id: audioSegment
                 visible: quickSettingsCluster.showAudio
-                implicitWidth: visible ? (audioLabel.implicitWidth + 12) : 0
+                implicitWidth: visible ? (audioLabel.implicitWidth + 8) : 0
                 implicitHeight: Theme.pillHeight
 
                 Rectangle {
